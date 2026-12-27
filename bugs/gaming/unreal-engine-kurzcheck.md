@@ -1,4 +1,4 @@
-# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 26.12.2026 20:10)
+# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 27.12.2026 22:05)
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
 - MCP ohne Werkzeuge → All Toolsets aktivieren, neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
 - `save_assets` meldet Erfolg, speichert aber nichts → PIE läuft oder Paket nicht dirty; stoppen, speichern, zurücklesen.
@@ -33,3 +33,4 @@ Volltext: `unreal-engine.md`
 - „undeclared identifier OpaqueBasePass“ in eigenem HLSL → Schutzbedingung `defined(IS_BASE_PASS)`, Lumen-Karten übersetzen denselben Stoff (Volltext Abschnitt 29).
 - Videoaufnahme: Abgriff vor Slate, Hardware-Schalter am Sink Writer, fragmentiert schreiben und umpacken; Wasser wirkt unscharf → SkyLight `cubemap_resolution`; Modell zeigt nur Innenseiten → Flächen verkehrt herum (Volltext Abschnitt 28).
 - Kontrollbild mit harten Schattenkanten → erst 8 s nach dem Kamerasprung aufnehmen; Stapel meldet Erfolg trotz grauem Stoff → ganze Ausgabe auf „failed to compile“ prüfen; `import` nur auf oberster Ebene; laufende Bash-Kette nie ändern (Volltext Abschnitt 30).
+- **Viele Helfer, lange Sitzungen (31):** Editor nach großer Karte neu starten (hält 63 GB und 29 GB Grafikspeicher); Editor-Symbole werfen eckige Schatten, unsichtbar schalten; Import setzt Stoff-Eltern zurück; CUDA_VISIBLE_DEVICES nie beim Blender-Start sperren; nach Neustart verwaiste Läufe suchen.

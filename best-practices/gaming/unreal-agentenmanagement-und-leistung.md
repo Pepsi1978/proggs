@@ -1,0 +1,59 @@
+# Agentenmanagement, Rechnerüberwachung und Aufgabenverteilung für große Unreal-Projekte
+
+Stand: 27.12.2026 22:05. Anker: Unreal Engine 5.9.0, Blender 5.3.1, Claude Code mit Unteragenten, Windows 11, i9-13900K, 128 GB, RTX 5090.
+Quelle: eigene Erfahrung und Messungen im Projekt „Schwedischer See“, 25. bis 27.12.2026. [M] gemessen, [E] selbst erlebt, [A] abgeleitet.
+
+**Geltungsbereich (Vorgabe von Frank, 27.12.2026):** nur für Unreal-Projekte mit 3D-Welten, höchstens zehn (das erste ist „Schwedischer See“). Nicht für andere Projekte einschalten.
+**Oberste Regel:** Jede Beschleunigung muss die Qualität zu 100 Prozent erhalten und das durch Vergleich belegen (Bild, Prüfsumme, Zahl).
+
+## 1. Warum es das braucht
+- [E] Ein Rechnerneustart riss neun Helfer ab. Sie warteten stundenlang auf Läufe, die es nicht mehr gab: Die Fertigmeldung kommt nie, der Helfer bleibt still, nichts sieht nach einem Fehler aus. Einer stand acht Stunden unbemerkt.
+- [E] Eine Prüfung nur alle 20 Minuten durch die Hauptsitzung reicht nicht: Sie sieht Warteschleifen, aber nicht, ob das Erwartete tot ist, und sie ruht, solange die Sitzung beschäftigt ist.
+- [E] Fertige Verbesserungen bleiben liegen, wenn niemand ihren Zustand prüft: Die Kartenleihe für Blender war siebeneinhalb Stunden fertig und nie eingeschaltet.
+
+## 2. Aufbau
+| Teil | Aufgabe | Eigenschaft |
+|---|---|---|
+| Agentenmanager (helferwacht.py) | liest jede Minute alle Helferverläufe und Prozesse | eigener Prozess, unabhängig von der Claude-Sitzung, überlebt Komprimierungen |
+| Rechnerwacht (rechnerwacht.py) | Platten mit Zuwachs und Zeit bis voll, Speicher, Zusage, Prozessor, Karte, Warteschlange | läuft im Agentenmanager mit, schreibt Verlauf als CSV |
+| Mithören (mithoeren.py) | bringt Alarme als Monitor-Ereignis in die Sitzung | startet den Agentenmanager neu, falls er steht; Monitor endet nach 30 min, dann neu starten |
+| Regelprüfung (Zeitplan) | alle 20 min Stand, Kontingent, Rollen | lebt nur in der Sitzung, nach jedem Neustart neu anlegen |
+| Startprüfung (startpruefung.py) | prüft jede Rolle auf wirkliche Funktion, startet Dauerprozesse, nennt den Rest als TUN-Liste | bei Start, Resume, Neustart, nach Komprimierung |
+| Tempo-Agent | Flaschenhälse messen und beseitigen | läuft fast immer, Pause nur mit Grund |
+| Realismus-Agenten „Augen“ und „Wissen“ | Bilder gegen echte Fotos, Recherche | wie oben |
+| Rechenbremse (rechnen.py) | vergibt Rechenplätze nach freiem Speicher und Last | alle Helfer rechnen nur darüber |
+
+Wiederverwendbare Werkzeuge: `~/proggs/Werkzeuge/unreal-agentenmanager`.
+
+## 3. Wie man einen Helfer erkennt, der auf Totes wartet
+1. Im Verlauf jedes Helfers (JSONL unter `<Projektordner>/<Sitzung>/subagents`) stehen die gestarteten Hintergrundläufe („running in background with ID“, „moved to the background“) und die Fertigmeldungen (`<task-id>`). Offen = gestartet minus gemeldet minus mit TaskStop beendet.
+2. Zu jedem offenen Lauf den Prozess suchen: Startzeit der Hülle gleich Anlagezeit der Ausgabedatei (höchstens 3 s daneben).
+3. Kein Prozess und keine Zeile „[exited with code“: abgerissen. Zeile da, Meldung seit über 3 min nicht: Meldung verloren. Beides ist VERWAIST.
+4. Unter Git-Bash reißt die Prozessabstammung ab (Zwischenprozesse enden). Deshalb zusätzlich alle Prozesse zählen, deren Befehl den Arbeitsordner nennt, und prüfen, ob dort noch Dateien entstehen. Sonst gibt es Fehlalarme bei Blender [E].
+5. Schleifen („while ! grep …“) gelten als tot, wenn die erwartete Datei seit über 10 min unverändert ist und kein Prozess ihren Ordner nennt.
+6. Erst melden, wenn ein Befund zweimal nacheinander steht; Wiederholung nach 30 min; erledigte Altfälle mit Grund in eine Liste.
+
+## 4. Speicher und Karte
+- [M] Der Editor hält nach dem Schließen der großen Karte weiter 63 GB Arbeitsspeicher und 29 von 32 GB Grafikspeicher. Eine leere Karte zu laden hilft nicht, nur ein Neustart des Editors. Wirkung: frei 35 auf 85 GB, gleichzeitige Läufe 4 auf 8.
+- [M] Blender (Cycles, OptiX) in Ketten von selbst auf die Karte: Probebild 15,7 s gegen 48,3 s auf dem Prozessor mit vier Fäden, Abweichung 0,04 von 255; einzelne größere Läufe rund elfmal so schnell. Umgesetzt über einen Haken in `BLENDER_SYSTEM_SCRIPTS/startup`, der je Bild Grafikspeicher (6,5 GB frei), laufendes Spiel und eine Sperre prüft und sonst den Prozessor zeichnen lässt.
+- **Falle:** `CUDA_VISIBLE_DEVICES=-1` beim Start und Freigeben im Skript wirkt nicht: Die Karte ist dann für den ganzen Prozess unsichtbar („kein OptiX-Gerät“). Die Sperre darf für Blender gar nicht erst gesetzt sein.
+- [E] Große Speichervorhalte blockieren die Schlange: 28 Läufe warteten bei 37 GB frei, weil der vorderste 14 GB wollte und ein anderer 12 GB vorhielt, aber 0,9 brauchte. Lösung: Bedarf lernen, Vorhalt nach 60 s auf den gezeigten Bedarf senken, kleine Läufe höchstens 10 min vorbeilassen.
+
+## 5. Platten
+Grenzen je Platte, dazu Zuwachs je Stunde und Zeit bis voll. Fab-Scans sind groß: 50 Stück brauchten rund 15 GB. Zwischenspeicher (Zen) ohne Obergrenze wuchs auf 370 GB [M]. Nie von selbst löschen, nur melden.
+
+## 6. Einbauten in Unreal ohne nächtliche Halte
+- Vor jedem Sammeleinbau alle Bauskripte mit nachgebildetem unreal-Modul durchspielen (Importe, Pfade, JSON-Schlüssel, Stoffnamen). Neun echte Halte eines Zugs wurden so nachträglich alle gefunden, ohne falschen Fehler [M].
+- Skripte, die Stoffe neu anlegen, setzen die Eltern anderer Skripte zurück. Reihenfolge fest vorgeben.
+- Editor-Symbole (Billboards von Decals, Nebel, Akteuren) werfen im Editor eckige Schatten auf den Boden. In der Karte unsichtbar schalten [E].
+
+## 7. Kontingent
+Mehr als etwa sechs Helfer zugleich verbrauchten 3,3 % der Wochenmenge je Stunde [M]. Jede Zwischenmeldung liest den ganzen Verlauf neu. Regeln: nie durch Nachsehen warten, Ketten bilden, Bilder in Ausschnitten ansehen, je Helfer höchstens rund 500.000 Token.
+
+## 8. Übergabe bei Komprimierung und Neustart
+Projektregeln (CLAUDE.md im Projektordner) verlangen die Startprüfung als ersten Schritt. Stand der Helfer, des Rechners und der Rollen schreiben sich jede Minute selbst (AGENTENSTAND.md, RECHNERSTAND.md, STARTPRUEFUNG.md), die Übergabe hängt also nicht daran, ob noch Zeit zum Schreiben war.
+
+## 9. Was sich nicht lohnt
+GPU Lightmass mit Lumen, mehr Bauprozesse, Vielecke und Netzbau auf der Karte, kurze Skripte unter 5 s, PCG-GPU für gebackene Inhalte (Recherche vom 26.12.2026).
+
+Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitt 31. Verwandt: `best-practices/claude-tooling/kontext.md`, `agents.md`.

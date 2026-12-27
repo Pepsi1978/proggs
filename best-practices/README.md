@@ -154,6 +154,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Geodaten und Photogrammetrie](gaming/gelaende-geodaten-und-photogrammetrie.md): schwedische Höhendaten, Lizenzen, Weg nach Unreal.
 - [Arcade-Fahrgefühl und Fahrzeug-Innenräume](gaming/arcade-fahrgefuehl.md): Drift- und Gegenlenkhilfe, Kamera, Sprünge, Startwerte.
 - [Angelposen, Bisse und Wurf](gaming/angelposen-bisse-und-wurf.md): Posenarten, Bissbilder je Fischart, Rutenspitze, Zahlen fürs Rechenmodell.
+- [Unreal: Agentenmanagement und Rechnerleistung](gaming/unreal-agentenmanagement-und-leistung.md): Überwachung der Helfer, verwaiste Läufe, Platten, Speicher, Blender auf der Grafikkarte, Startprüfung (nur Unreal-Projekte mit 3D-Welten).
 - [Fab, Megascans, freie Inhalte](gaming/fab-megascans-und-freie-inhalte.md): Lizenz, NoAI, Assetliste Nordwald und See.
 
 ## Einmalige Recherchebelege

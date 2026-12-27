@@ -493,6 +493,15 @@ Quellen: Engine 5.9.0 (`SlateRHIRenderer.cpp`, `SlateRenderer.h`, `Shader.cpp`, 
 6. **Symptom:** `PermissionError [WinError 5]` beim Tausch einer Datendatei, ein zweiter Versuch gelingt. **Ursache:** Ein anderes Programm hatte die Datei kurz offen (vermutet, der Halter wurde nicht ermittelt). **Fix:** `os.replace` mit wenigen kurzen Wiederholungen; erst danach als Fehler melden.
 7. **Symptom:** Eine lange Bash-Kette stirbt mit einem Syntaxfehler, obwohl die Datei in Ordnung ist. **Ursache:** Die Datei wurde während des Laufs geändert, bash liest zeilenweise nach. **Fix:** Kette vor dem Start ganz einlesen oder als Kopie starten, nie eine laufende ändern.
 
+## 31. Betrieb mit vielen Helfern: verwaiste Läufe, volle Karte, Schatten der Editor-Symbole (selbst erlebt, 5.9.0, 27.12.2026 22:05)
+- **Editor behält Speicher:** Nach dem Wechsel in eine leere Karte belegt UnrealEditor weiter 63 GB Arbeitsspeicher und 29 von 32 GB Grafikspeicher. Fix: Karte sichern, Editor neu starten.
+- **Eckige schwarze Schatten auf Wiesen, weißes Blatt im Bild:** Symbolbilder (BillboardComponent, ArrowComponent) von Decals, lokalen Nebeln und leeren Akteuren sind in Viewport-Aufnahmen sichtbar und werfen Schatten. Fix: `visible=False` an diesen Bauteilen (6.018 Stück in der großen Karte), nach jedem Setzlauf wiederholen. Im Spiel gibt es sie nicht.
+- **Stoffe fallen auf den einfarbigen Grundstoff zurück:** Ein Importskript, das Stoffinstanzen neu anlegt, setzt deren Eltern zurück; ein früher gelaufenes Verfeinerungsskript ist damit wirkungslos. Fix: Verfeinerung immer nach jedem Import, Reihenfolge fest in der Schrittliste.
+- **„kein OptiX-Gerät“ in Blender:** `CUDA_VISIBLE_DEVICES=-1` war beim Start gesetzt; Entfernen im Skript kommt zu spät. Fix: Variable für Blender nie setzen.
+- **Helfer warten endlos nach einem Rechnerneustart:** Fertigmeldungen abgerissener Läufe kommen nie. Fix: Wächter, der offene Läufe gegen lebende Prozesse hält.
+- **Wiederkehrende Funktion der Fernsteuerung:** Ausgaben eines Python-Laufs werden auf die letzte Zeile und etwa 800 Zeichen gekürzt. Fix: lange Listen aus Unreal direkt in eine Datei schreiben.
+Best Practice: `best-practices/gaming/unreal-agentenmanagement-und-leistung.md`.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
