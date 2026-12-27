@@ -24,7 +24,8 @@ os.environ["GIT_CONFIG_COUNT"] = "1"
 os.environ["GIT_CONFIG_KEY_0"] = "core.fsmonitor"
 os.environ["GIT_CONFIG_VALUE_0"] = "false"
 
-MOTOR = Path(__file__).resolve().parent / "jarvis_verteilung.py"
+# JV_MOTOR: eine andere Fassung prüfen (etwa die von HEAD, um zu sehen, dass ein neuer Test ohne seinen Fix scheitert).
+MOTOR = Path(os.environ.get("JV_MOTOR") or Path(__file__).resolve().parent / "jarvis_verteilung.py")
 TMP = Path(tempfile.mkdtemp(prefix="jv-test-"))
 ORIGIN = TMP / "origin.git"
 FEHLER = []
@@ -433,6 +434,245 @@ if neu13:
     a13 = neu13[0].read_text(encoding="utf-8")
     pruefe("Rhythmus-Test 1" in a13 and "Rhythmus-Test 2" in a13, "die Sitzung prüft alle gesammelten Commits gemeinsam")
 RHYTHMUS = "0"
+
+
+def innen(ziel, code, *args, rhythmus="0"):
+    """Python-Code im Prozess der Verteilung (j = Modul), für Wege, die es in der Simulation sonst nicht gibt."""
+    env = {**os.environ, "JARVIS_VERTEILUNG_REPO": str(TMP / ziel), "JARVIS_VERTEILUNG_SIM": str(TMP / f"sim-{ziel}"), "JARVIS_VERTEILUNG_ZIEL": ziel,
+           "JARVIS_VERTEILUNG_HOST": ziel, "PYTHONUTF8": "1", "JARVIS_VERTEILUNG_BASIS": BASIS, "JARVIS_VERTEILUNG_RHYTHMUS_TAGE": rhythmus}
+    return subprocess.run([sys.executable, "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import jarvis_verteilung as j\n" + code, str(MOTOR.parent), *args],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+
+
+def buch(plattform):
+    """Alle Einträge einer Plattform auf origin/main."""
+    sh(TMP / "saat", "git", "fetch", "--quiet", "origin")
+    ordner = f"Werkzeuge/jarvis-verteilung/daten/{plattform}/"
+    namen = sh(TMP / "saat", "git", "ls-tree", "-r", "--name-only", "origin/main", "--", ordner).splitlines()
+    roh = {n: subprocess.run(["git", "show", f"origin/main:{n}"], cwd=TMP / "saat", capture_output=True).stdout.decode("utf-8") for n in namen}
+    return {n[len(ordner):-5]: json.loads(v) for n, v in roh.items()}
+
+
+def abschliessen(ziel, plattform):
+    """Laufende Prüfsitzungen früherer Tests schließen: Solange eine läuft, startet zu Recht keine zweite."""
+    offen = [s for s, e in buch(plattform).items() if e.get("status") == "in_arbeit"]
+    if offen:
+        motor(ziel, "melden", "--plattform", plattform, "--quelle", ",".join(offen), "--ergebnis", "uebersprungen", "--grund", "Test", "--trotzdem")
+        if any(e.get("status") == "in_arbeit" for e in buch(plattform).values()):  # Fassung ohne --trotzdem
+            motor(ziel, "melden", "--plattform", plattform, "--quelle", ",".join(offen), "--ergebnis", "uebersprungen", "--grund", "Test")
+
+
+def buch_setzen(eintraege, nachricht):
+    """Einträge (Pfad unter daten/ → Inhalt oder None) von Hand ins Buch schreiben."""
+    repo = TMP / "saat"
+    sh(repo, "git", "pull", "--quiet", "--rebase", "origin", "main")
+    for rel, inhalt in eintraege.items():
+        p = repo / "Werkzeuge/jarvis-verteilung/daten" / rel
+        if inhalt is None:
+            p.unlink(missing_ok=True)
+        else:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(inhalt), encoding="utf-8")
+    sh(repo, "git", "add", "-A")
+    sh(repo, "git", "commit", "--quiet", "-m", nachricht)
+    sh(repo, "git", "push", "--quiet", "origin", "HEAD:main")
+
+
+KT = "Jarvis/app/src/main/java/de/frank/jarvis/X.kt"
+
+# ------------------------------------------------------------------ 14. Auftrag länger als eine Windows-Befehlszeile
+print("14. Sehr langer Wochenauftrag")
+abschliessen("mac", "mac")
+saat14 = TMP / "saat"
+sh(saat14, "git", "pull", "--quiet", "--rebase", "origin", "main")
+sh(saat14, "git", "config", "core.longpaths", "true")
+kennungen14 = []
+for i in range(30):
+    schreibe(saat14, {f"Jarvis/app/src/main/java/de/frank/jarvis/langer_ordnername_fuer_den_test/Datei{n}.kt": f"// {i}\n" for n in range(20)})
+    sh(saat14, "git", "add", "-A")
+    sh(saat14, "git", "commit", "--quiet", "-m", f"Jarvis: Sammeltest {i} " + "mit langem Titel " * 12)
+    kennungen14.append(sh(saat14, "git", "rev-parse", "HEAD")[:12])
+sh(saat14, "git", "push", "--quiet", "origin", "HEAD:main")
+vorher14 = len(sitzungen("mac"))
+motor("mac", "pruefen")
+start14 = [p.read_text(encoding="utf-8") for p in sitzungen("mac")[vorher14:]]
+voll14 = max((TMP / "sim-mac" / "zustand" / "mac" / "auftraege").glob("*.md"), key=lambda p: p.stat().st_size)
+pruefe(len(start14) == 1 and len(start14[0]) < 28000 and voll14.name in start14[0] and "REVIEW: Ja, Standard" in start14[0],
+       f"die erste Nachricht passt in eine Befehlszeile und nennt die Auftragsdatei ({[len(s) for s in start14]} Zeichen)")
+pruefe(all(k in voll14.read_text(encoding="utf-8") for k in kennungen14), "die Auftragsdatei enthält alle gesammelten Commits")
+
+# ------------------------------------------------------------------ 15. Offline ist nicht „aktuell“
+print("15. Offline")
+sh(TMP / "mac", "git", "remote", "set-url", "origin", str(TMP / "gibt-es-nicht.git"))
+_, d15, _ = motor("mac", "status")
+verlauf15 = (TMP / "sim-mac" / "zustand" / "mac" / "verlauf.log").read_text(encoding="utf-8").splitlines()[-1]
+sh(TMP / "mac", "git", "remote", "set-url", "origin", str(ORIGIN))
+_, d15b, _ = motor("mac", "status")
+pruefe(d15.get("online") is False and "offline" in d15.get("text", "") and d15b.get("online") is True and "offline" not in d15b.get("text", ""),
+       f"Status sagt, ob der Stand frisch geholt wurde ({d15.get('online')}, {d15b.get('online')})")
+pruefe("fetch" in verlauf15 and "Exit 128" in verlauf15, f"Protokoll nennt Exit-Code und Ursache in einer Zeile ({verlauf15[-160:]})")
+pruefe(d15b.get("text", "").startswith("Mac (dieser Rechner): "), "die Karte nennt den eigenen Rechner zuerst")
+r15 = innen("mac", """
+def weg(*a, **k): raise OSError("kein Netz")
+j.git = lambda *a, **k: "remote.origin.url https://github.com/x/y.git"
+j.socket.create_connection = weg
+echt = j.lauf
+print(j.holen(schnell=True), j.github_erreichbar())
+j.git = lambda *a, **k: "remote.origin.url https://github.com/x/y.git\\nhttp.proxy http://p:1"
+print(j.github_erreichbar())
+""")
+pruefe(r15.stdout.split() == ["False", "False", "True"], f"ohne Netz gibt das Prüfen sofort auf, hinter einem Proxy nicht ({r15.stdout.strip() or r15.stderr[-200:]})")
+
+# ------------------------------------------------------------------ 16. Eine Reparatur verschiebt die Wochenprüfung nicht
+print("16. Reparatur ohne Rhythmus-Merker")
+abschliessen("mac", "mac")
+m16 = commit("saat", {KT: "// x16\n"}, "Jarvis: Merker (1.8.970)")
+commit("mac", {"JarvisMac/Sources/A.swift": "// a16\n", "JarvisMac/Info.plist": plist("1.0.16")}, f"JarvisMac: Merker portiert (1.0.16)\n\nJarvis-Portierung: {m16[:12]}")
+buch_setzen({f"mac/{m16[:12]}.json": {"quelle": m16, "plattform": "mac", "status": "in_arbeit", "host": "mac", "ziel": "mac", "zeit": alt11, "versuch": 1},
+             "rhythmus/mac.json": None}, "Buch: verfallener Anspruch, kein Merker")
+seit16 = innen("mac", "j.holen(); print(j.letzte_sitzung('mac', j.buch_lesen()))").stdout.strip()
+vorher16 = len(sitzungen("mac"))
+RHYTHMUS = "7"
+motor("mac", "pruefen")
+RHYTHMUS = "0"
+a16 = "".join(p.read_text(encoding="utf-8") for p in sitzungen("mac")[vorher16:])
+pruefe("NUR FREIGABE" in a16 and m16[:12] in a16, "der hängende Port bekommt sofort seine Freigabe-Sitzung")
+pruefe(buch("rhythmus").get("mac", {}).get("zeit") == seit16 != "None", f"die Reparatur hält den bisherigen Wochentakt fest ({seit16}, {buch('rhythmus').get('mac')})")
+kopf16, schritt16 = a16.split("\n\n", 1)[0], a16.split("\n6. ")[-1].split("\n7. ")[0]
+pruefe("außer bei NUR FREIGABE" in kopf16 and "bei NUR FREIGABE immer" in schritt16 and "Dateien der genannten Port-Commits" in schritt16
+       and "vor den Schritten 4 und 5" in a16, "Kopf und Schritt 6 verlangen das Review auch bei NUR FREIGABE, und zwar zuerst")
+
+# ------------------------------------------------------------------ 17. Von selbst blockiert: nur ein bewusster Start versucht es erneut
+print("17. Manuell starten nach zwei abgebrochenen Sitzungen")
+abschliessen("mac", "mac")
+m17, n17 = (commit("saat", {KT: f"// x17{x}\n"}, f"Jarvis: Zweimal abgebrochen {x} (1.8.97{x})") for x in (1, 2))
+buch_setzen({f"mac/{m17[:12]}.json": {"quelle": m17, "plattform": "mac", "status": "in_arbeit", "host": "mac", "ziel": "mac", "zeit": alt11, "versuch": 2},
+             f"mac/{n17[:12]}.json": {"quelle": n17, "plattform": "mac", "status": "blockiert", "host": "mac", "zeit": alt11, "grund": "Test rot"}}, "Buch: zweiter Anspruch verfallen")
+vorher17 = len(sitzungen("mac"))
+RHYTHMUS = "7"
+motor("mac", "pruefen")
+pruefe(buch("mac")[m17[:12]]["status"] == "blockiert" and len(sitzungen("mac")) == vorher17, "nach zwei Versuchen blockiert, ohne neue Sitzung")
+motor("mac", "pruefen", "--manuell")
+RHYTHMUS = "0"
+a17 = "".join(p.read_text(encoding="utf-8") for p in sitzungen("mac")[vorher17:])
+pruefe(m17[:12] in a17 and buch("mac")[m17[:12]]["status"] == "in_arbeit", "„Manuell starten“ versucht es erneut")
+pruefe(n17[:12] not in a17 and buch("mac")[n17[:12]]["status"] == "blockiert", "was eine Sitzung selbst blockiert hat, bleibt blockiert")
+
+# ------------------------------------------------------------------ 18. Direkt installierte Version steht im Buch
+print("18. Stand im Buch")
+(TMP / "sim-power" / "power-installiert.txt").write_text("9.9.9")
+motor("power", "pruefen")
+_, d18, _ = motor("hp", "status")
+pruefe(ziel_status(d18, "power")["installiert"] == "9.9.9", f"andere Rechner sehen die wirklich installierte Version ({ziel_status(d18, 'power')['installiert']})")
+
+# ------------------------------------------------------------------ 19. melden achtet auf den Eigentümer
+print("19. Meldung für die Sitzung eines anderen Rechners")
+abschliessen("hp", "windows")
+m19 = commit("saat", {KT: "// x19\n"}, "Jarvis: Eigentümer (1.8.980)")
+motor("hp", "pruefen")
+pruefe(buch("windows")[m19[:12]]["ziel"] == "hp", "HP hat den Anspruch")
+st, _, r19 = motor("power", "melden", "--plattform", "windows", "--quelle", m19[:12], "--ergebnis", "uebersprungen", "--grund", "fremd")
+pruefe(st == "fehler" and buch("windows")[m19[:12]]["status"] == "in_arbeit", f"Power-PC überschreibt die laufende Sitzung des HP nicht ({st})")
+commit("hp", {"JarvisWindows/Sources/A.cs": "// a19\n", "JarvisWindows/JarvisWindows.csproj": csproj("1.0.19")}, f"JarvisWindows: Eigentümer (1.0.19)\n\nJarvis-Portierung: {m19[:12]}")
+abschliessen_ok = motor("hp", "melden", "--plattform", "windows", "--quelle", m19[:12], "--ergebnis", "freigegeben", "--review", "ok", "--tests", "ok")[0]
+st, _, _ = motor("power", "melden", "--plattform", "windows", "--quelle", m19[:12], "--ergebnis", "blockiert", "--grund", "spät")
+pruefe(abschliessen_ok == "freigegeben" and buch("windows")[m19[:12]]["status"] == "freigegeben", f"eine verspätete Meldung nimmt keine Freigabe zurück ({st})")
+
+# ------------------------------------------------------------------ 20. Erhöhte Zentrale: Übergabe nur, wenn es etwas zu tun gibt
+print("20. Bedarfsprüfung vor der Übergabe")
+abschliessen("mac", "mac")
+RHYTHMUS = "7"
+motor("mac", "pruefen")  # verbucht alles, was der Lauf selbst verbuchen kann
+RHYTHMUS = "0"
+commit("saat", {KT: "// x20\n"}, "Jarvis: gesammelt (1.8.981)")
+erhoeht20 = """
+rufe, echt = [], j.subprocess.run
+def run(b, **k):
+    if b[0] == "schtasks":
+        rufe.append(b[1]); return j.subprocess.CompletedProcess(b, 1, "", "Test")
+    return echt(b, **k)
+j.subprocess.run, j.ist_erhoeht = run, lambda: True
+sys.argv = ["x", *sys.argv[2:]]
+j.main()
+print("RUFE", rufe)
+"""
+r20 = innen("mac", erhoeht20, "pruefen", rhythmus="7")
+pruefe("RUFE []" in r20.stdout and "STATUS=geprueft" in r20.stdout and "wöchentliche" in r20.stdout, f"nur Gesammeltes: Stand sofort, keine Übergabe ({r20.stdout[-120:] or r20.stderr[-300:]})")
+r20 = innen("mac", erhoeht20, "pruefen", "--manuell", rhythmus="7")
+pruefe("RUFE ['/Run']" in r20.stdout, f"mit Bedarf wird übergeben wie bisher ({r20.stdout[-120:] or r20.stderr[-300:]})")
+r20 = innen("mac", erhoeht20, "installieren", rhythmus="7")
+pruefe("RUFE ['/Run']" in r20.stdout, "eine Installation wird immer übergeben")
+
+# ------------------------------------------------------------------ 21. Ein Push für Verbuchen und Anspruch
+print("21. Buch-Pushes")
+abschliessen("mac", "mac")
+commit("saat", {"Jarvis/app/src/main/assets/versionslog.json": "{\"v\":21}\n"}, "Jarvis: nur Log (1.8.982)")
+m21 = commit("saat", {KT: "// x21\n"}, "Jarvis: Push sparen (1.8.983)")
+motor("mac", "pruefen")
+sh(TMP / "saat", "git", "fetch", "--quiet", "origin")
+neu21 = sh(TMP / "saat", "git", "log", "--format=%s", f"{m21}..origin/main").splitlines()
+pruefe(len(neu21) == 1 and buch("mac")[m21[:12]]["status"] == "in_arbeit", f"Verbuchen und Anspruch gehen in einem Push hinaus ({neu21})")
+
+# ------------------------------------------------------------------ 22. Übergabe im Moment des Lesens
+print("22. Übergabe, während die vorige gelesen wird")
+r22 = innen("mac", """
+datei, echt, dran, gesehen = j.zustand_ordner() / "uebergabe", j.uebergabe_lesen, [], []
+eins = j.uebergabe_schreiben(datei, True, True)
+def lesen(d, frist):
+    r = echt(d, frist)
+    if frist == 3 * 3600 and not dran:
+        dran.append(j.uebergabe_schreiben(datei, True, True))
+    return r
+def lauf(args, ziel, sperre, kennungen):
+    gesehen.extend(kennungen); sperre.unlink(); return 0
+j.uebergabe_lesen, j.auto_lauf = lesen, lauf
+sys.argv = ["x", "auto"]
+j.main()
+print(eins in gesehen, dran[0] in gesehen)
+""")
+pruefe(r22.stdout.strip().endswith("True True"), f"keine der beiden Übergaben geht verloren ({r22.stdout.strip()[-60:] or r22.stderr[-300:]})")
+
+# ------------------------------------------------------------------ 23. Trailer mit Zusatz, Auftrag mit Gegenstück
+print("23. Trailer und Hinweise im Auftrag")
+m23 = commit("saat", {KT: "// x23\n"}, "Jarvis: Wetterkarte zeigt stündliche Regenmenge (1.8.984)")
+commit("mac", {"JarvisMac/Sources/A.swift": "// a23\n"}, f"JarvisMac: Zusatz\n\nJarvis-Portierung: {m23[:8]} (Handy 1.8.984, Windows 1.0.20)")
+r23 = innen("mac", "j.holen(); print(j.commits()[-1]['portiert'], j.trailer_quellen(' gleicher Auftrag wie Handy') if hasattr(j, 'trailer_quellen') else '')")
+pruefe(r23.stdout.strip() == f"['{m23[:12]}'] ['gleicher Auftrag wie Handy']", f"Zusätze in Klammern stören nicht, reiner Text bleibt als Sperrgrund ({r23.stdout.strip() or r23.stderr[-200:]})")
+commit("hp", {"JarvisWindows/Sources/A.cs": "// a23\n", "JarvisWindows/JarvisWindows.csproj": csproj("1.0.23")}, "JarvisWindows: Wetterkarte zeigt stündliche Regenmenge (1.0.23)")
+r23 = innen("hp", "j.holen(); a = j.commits(); c = [x for x in j.kandidaten('windows', a) if x['sha'] == sys.argv[2]]; print(j.auftrag_text('windows', c, 'hp', a))", m23)
+pruefe("Vermutlich schon vorhanden" in r23.stdout and "(1.0.23)" in r23.stdout and "--quelle <sha>[,<sha>] --ergebnis uebersprungen" in r23.stdout,
+       f"der Auftrag nennt das vermutete Gegenstück und erlaubt Sammelmeldungen ({r23.stderr[-200:]})")
+
+# ------------------------------------------------------------------ 24. Aufgabe nur neu schreiben, wenn sie abweicht
+print("24. Einrichten")
+r24 = innen("mac", r"""
+xml = ("<Task><Principals><Principal><LogonType>InteractiveToken</LogonType></Principal></Principals><Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"
+       "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT3H</ExecutionTimeLimit><MultipleInstancesPolicy>Queue</MultipleInstancesPolicy>"
+       "<Priority>4</Priority></Settings><Triggers /><Actions><Exec><Command>C:\\py\\pythonw.exe</Command><Arguments>\"C:\\v &amp; w\\j.py\" auto</Arguments></Exec></Actions></Task>")
+def probe(text, anmeldung=1):
+    def run(b, **k):
+        return j.subprocess.CompletedProcess(b, anmeldung if b[3].endswith("Anmeldung") else 0, text, "")
+    j.subprocess.run = run
+    return j.aufgabe_passt("C:\\py\\pythonw.exe", "C:\\v & w\\j.py")
+print(probe(xml), probe(xml.replace(">4<", ">7<")), probe(xml.replace(">Queue<", ">IgnoreNew<")), probe(xml.replace("<Triggers />", "<Triggers><LogonTrigger /></Triggers>")),
+      probe(xml.replace("w\\j.py", "alt\\j.py")), probe(xml, anmeldung=0))
+""")
+pruefe(r24.stdout.split() == ["True"] + ["False"] * 5, f"nur eine genau passende Aufgabe bleibt unberührt ({r24.stdout.strip() or r24.stderr[-300:]})")
+
+# ------------------------------------------------------------------ 25. Protokoll
+print("25. Protokoll")
+r25 = innen("mac", """
+datei = j.zustand_ordner() / "verlauf.log"
+datei.write_text("alte Zeile äöü\\n" * 80000, encoding="utf-8")
+j.log("neueste\\nmit Umbruch")
+text = datei.read_text(encoding="utf-8")
+print(datei.stat().st_size < 1_000_000, text.startswith("alte Zeile"), text.splitlines()[-1].endswith("neueste | mit Umbruch"))
+j.LANGSAM_SEKUNDEN = 0
+j.git("rev-parse", "gibt-es-nicht", pruefen=False)
+j.launcher_starten = lambda d, n: (False, "OpenLauncher-Code 1")
+print(all(w in datei.read_text(encoding="utf-8") for w in ("dauerte", "git rev-parse gibt-es-nicht fehlgeschlagen: Exit 128: fatal")))
+""")
+pruefe(r25.stdout.split() == ["True"] * 4, f"höchstens 1 MB, jede Meldung eine Zeile, Fehlschläge mit Exit-Code, Ursache und Dauer ({r25.stdout.strip() or r25.stderr[-300:]})")
 
 print()
 if FEHLER:
