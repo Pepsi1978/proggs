@@ -97,7 +97,8 @@ fi
 
 WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/opencode-macfix-XXXXXX")"
 
-if [ ! -x "$FINAL_EXE" ]; then
+# --force baut auch dieselbe Version neu (Patch korrigiert, Revision gleich); vorher tat es dann nichts.
+if [ "$FORCE" -eq 1 ] || [ ! -x "$FINAL_EXE" ]; then
   echo "== Baue OpenCode $CUSTOM_VERSION =="
   git clone --depth 1 --branch "v$VERSION" https://github.com/anomalyco/opencode.git "$WORKDIR/oc" >/dev/null 2>&1 \
     || { red "OpenCode v$VERSION konnte nicht geklont werden."; exit 1; }
@@ -256,7 +257,13 @@ pointer, root, upstream, custom, exe, commit = sys.argv[1:7]
 previous = None
 if os.path.exists(pointer):
     try:
-        previous = json.load(open(pointer, encoding="utf-8")).get("active")
+        alt = json.load(open(pointer, encoding="utf-8"))
+        previous = alt.get("active")
+        # Der Rueckfall bleibt eine andere Version: beim erneuten Einspielen derselben zeigte er sonst auf sie selbst.
+        if previous and previous.get("customVersion") == custom:
+            if commit == "unveraendert":
+                commit = previous.get("sourceCommit") or commit
+            previous = alt.get("previous")
     except Exception:
         previous = None
 

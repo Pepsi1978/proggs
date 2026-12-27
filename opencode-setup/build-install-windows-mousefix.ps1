@@ -81,7 +81,10 @@ function Resolve-PointerExe($Entry) {
 function Publish-Candidate([string]$Built, [string]$UpstreamVersion, [string]$CustomVersion, [string]$SourceCommit) {
     $finalDir = Join-Path $versionsDir $CustomVersion
     $finalExe = Join-Path $finalDir "opencode.exe"
-    if (-not (Test-Path -LiteralPath $finalExe)) {
+    $vorhanden = Test-Path -LiteralPath $finalExe
+    # -Force baut dieselbe Version neu (Patch korrigiert, Revision gleich): Ohne diesen Zweig wurde der neue Bau verworfen
+    # und trotzdem "Installiert" gemeldet.
+    if (-not $vorhanden -or $Force) {
         $stage = Join-Path $stagingDir "$CustomVersion-$runId"
         New-Item -ItemType Directory -Path $stage -Force | Out-Null
         Copy-Item -LiteralPath $Built -Destination (Join-Path $stage "opencode.exe") -Force
@@ -89,7 +92,16 @@ function Publish-Candidate([string]$Built, [string]$UpstreamVersion, [string]$Cu
         if ($stagedVersion -ne $CustomVersion) {
             throw "Versionsprüfung fehlgeschlagen: erwartet $CustomVersion, erhalten $stagedVersion"
         }
-        Move-Item -LiteralPath $stage -Destination $finalDir
+        if (-not $vorhanden) { Move-Item -LiteralPath $stage -Destination $finalDir }
+        else {
+            # Eine laufende exe laesst sich nicht ueberschreiben, aber umbenennen: offene Sitzungen laufen mit der alten weiter.
+            Get-ChildItem -LiteralPath $finalDir -Filter 'opencode.exe.alt-*' | Remove-Item -Force -ErrorAction SilentlyContinue
+            $altName = "opencode.exe.alt-$runId"
+            Rename-Item -LiteralPath $finalExe -NewName $altName
+            try { Move-Item -LiteralPath (Join-Path $stage "opencode.exe") -Destination $finalExe }
+            catch { Rename-Item -LiteralPath (Join-Path $finalDir $altName) -NewName "opencode.exe"; throw }
+            Remove-Item -LiteralPath $stage, (Join-Path $finalDir $altName) -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 
     $actual = (& $finalExe --version).Trim()
@@ -115,7 +127,8 @@ function Publish-Candidate([string]$Built, [string]$UpstreamVersion, [string]$Cu
                 cacheTelemetry = "present"
             }
         }
-        previous = $current.active
+        # Der Rueckfall bleibt eine andere Version: beim erneuten Einspielen derselben zeigte er sonst auf sie selbst.
+        previous = $(if ($current.active.customVersion -ne $CustomVersion) { $current.active } else { $current.previous })
         activatedAtUtc = [DateTime]::UtcNow.ToString("o")
     }
     Write-AtomicJson $pointerPath $pointer
