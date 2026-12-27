@@ -468,6 +468,14 @@ foreach ($t in $targets) {
     $O = $Overlays[$t]
     Write-Head "$t  ($($O.Name) -> $($O.Label))"
 
+    # Dieselbe Sperre wie publish.ps1, vom Bau bis zur bestaetigten neuen Fassung. Ein wartender Lauf baut danach den Stand von dann.
+    $sperre = Enter-Einspielsperre "Local\$($O.Name).Deployment"
+    if (-not $sperre) {
+        Write-Err "${t}: Ein anderes Update des Overlays laeuft noch, nichts geaendert."
+        $failed += $t
+        continue
+    }
+
     if (-not (Test-Path $O.Folder)) {
         Write-Err "Ordner fehlt: $($O.Folder)"
         $failed += $t
@@ -599,8 +607,9 @@ foreach ($t in $targets) {
     if (-not $verified) {
         Write-Err "${t}: Konnte NICHT verifizieren dass die NEUE Version laeuft — bitte manuell pruefen (Task-Manager, publish\watcher.log)."
         $failed += $t
-        # Startet die neue Fassung gar nicht, die gesicherte zurueckholen: lieber die alte Spracheingabe als keine.
-        if ($r.Count -lt 1 -and (Restore-Fassung -Ziel $publishDir)) {
+        # Startet die neue Fassung nicht oder antwortet sie nie, die gesicherte zurueckholen: lieber die alte Spracheingabe als
+        # keine. Beendet ist die neue hier immer, die Schleife oben hat sie nach dem letzten Versuch gestoppt.
+        if ((Restore-Fassung -Ziel $publishDir)) {
             Write-Step 'Hole die bisherige Version zurueck und starte sie.'
             try { Start-Overlay -O $O } catch { Write-Err "Neustart der bisherigen Version fehlgeschlagen: $($_.Exception.Message)" }
         }

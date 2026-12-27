@@ -30,7 +30,7 @@ Logik der Karte **„KI-Modelle“** in beiden Update-Zentralen (Windows `Update
    und allen anderen Apps. Landkarte sind frühere Einbauten derselben Art (`konfig.json` → `vorbildCommits`: OpenAI-Wechsel,
    Ersatz, neues Modell).
 5. **Fertig** ist ein Modell, sobald die Sitzung `melden --ergebnis erledigt` ruft. Stirbt sie vorher, entscheidet nach Ablauf
-   des Anspruchs die Restsuche: Nennt keine Datei mehr nur das alte Modell, bucht die Zentrale es selbst als erledigt; sonst zeigt
+   des Anspruchs die Restsuche: Nennt keine Datei mehr das alte Modell, bucht die Zentrale es selbst als erledigt; sonst zeigt
    die Karte „Unvollständig“ und bietet eine Fortsetzung an. `reste` listet auch Umzugstabellen (gekennzeichnet) sowie Skills und
    Regeln unter `OpenLauncher/Profiles`, nicht aber Berichte, Bücher, Lernnotizen und Messwerte.
 

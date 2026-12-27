@@ -1,6 +1,6 @@
 # Durchlauf der beiden Update-Skripte gegen Wegwerf-Repos: python -X utf8 test_bau_aus_git.py [launcher|overlay]
 # Die Skripte werden mit anderen Namen kopiert, damit nie der laufende OpenLauncher oder das laufende Overlay getroffen wird.
-import ctypes, os, re, shutil, subprocess, sys, tempfile, time, unittest, uuid
+import ctypes, os, re, shutil, socket, subprocess, sys, tempfile, time, unittest, uuid
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 AUS = subprocess.CREATE_NO_WINDOW
@@ -143,8 +143,10 @@ class Launcher(Basis):
         self.commit()
         code, aus = self.lauf()
         self.assertEqual(code, 1, aus)
-        self.assertIn('beendete sich sofort wieder; die bisherige Fassung liegt wieder bereit', aus)
+        self.assertIn('beendete sich sofort wieder; die bisherige Fassung ist zurueck und laeuft wieder', aus)
         self.assertIn('1.0.1', lies(self.ziel, self.prozess + '.deps.json'))
+        self.assertEqual(len(self.pids()), 1)
+        self.assertFalse(os.path.exists(self.ziel + '.alt'))
         # 6. Konfliktmarker im Ordner: nichts bauen, nichts beenden.
         git(self.repo, 'checkout', '-qb', 'b')
         schreibe(os.path.join(self.app, 'models.json'), 'b\n')
@@ -166,7 +168,10 @@ class Overlay(Basis):
         self.app = os.path.join(self.repo, self.prozess + '-Windows')
         self.skript = os.path.join(self.repo, 'rebuild-overlay.ps1')
         text = lies(REPO, 'rebuild-overlay.ps1').replace('TerminalVoiceOverlay', self.prozess).replace('ClaudeVoiceOverlay', 'UzTestAlt')
-        text = text.replace('Spracheingabe - ', 'UzTest - ').replace('5723', '58723').replace('5724', '58724')
+        with socket.socket() as frei:   # je Test ein eigener Port: die Tests laufen auch gleichzeitig
+            frei.bind(('127.0.0.1', 0))
+            self.port = str(frei.getsockname()[1])
+        text = text.replace('Spracheingabe - ', 'UzTest - ').replace('5723', self.port).replace('5724', self.port)
         frage = 'switch (Show-UpdateDialog -Names $names)'
         self.assertIn(frage, text)
         schreibe(self.skript, text.replace(frage, "switch ('yes')"))
@@ -216,6 +221,38 @@ class Overlay(Basis):
         self.assertIn('vollstaendig zurueck', aus)
         self.assertEqual(len(self.pids()), 1)
         self.assertNotEqual(self.pids(), alt)
+
+
+    def test_neue_fassung_startet_nicht(self):
+        # Zwei Startversuche scheitern, die gesicherte Fassung kommt zurueck und laeuft. Kurze Frist statt zweimal 90 s.
+        self.commit()
+        text = lies(self.skript)
+        self.assertIn('$StartupTimeoutSeconds = 90', text)
+        self.assertIn('$PortGraceSeconds = 20', text)
+        schreibe(self.skript, text.replace('$StartupTimeoutSeconds = 90', '$StartupTimeoutSeconds = 8').replace('$PortGraceSeconds = 20', '$PortGraceSeconds = 2'))
+        code, aus = self.lauf()
+        self.assertEqual(code, 0, aus)
+        # Haengt mit offenem Port, antwortet aber nie: der Prozess lebt, die Pruefung scheitert trotzdem.
+        self.version('1.0.2', 'var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, ' + self.port + '); l.Start();')
+        self.commit()
+        code, aus = self.lauf()
+        self.assertEqual(code, 1, aus)
+        self.assertIn('Hole die bisherige Version zurueck', aus)
+        self.assertEqual(len(self.pids()), 1)
+        self.assertFalse(os.path.exists(self.ziel + '.alt'))
+
+    def test_zweiter_lauf_wartet_auf_den_ersten(self):
+        halter = subprocess.Popen(['pwsh', '-NoProfile', '-Command', f"$m = [Threading.Mutex]::new($true, 'Local\\{self.prozess}.Deployment'); 'hat'; Start-Sleep 12"],
+                                  stdout=subprocess.PIPE, creationflags=AUS)
+        self.addCleanup(halter.stdout.close)
+        self.assertEqual(halter.stdout.readline().strip(), b'hat')
+        self.commit()
+        beginn = time.monotonic()
+        code, aus = self.lauf()
+        self.assertIn('Ein anderes Update desselben Programms laeuft noch', aus)
+        self.assertEqual(code, 0, aus)
+        self.assertGreater(time.monotonic() - beginn, 10)
+        halter.wait(30)
 
 
 if __name__ == '__main__':

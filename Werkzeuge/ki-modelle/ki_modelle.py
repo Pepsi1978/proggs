@@ -741,7 +741,7 @@ def reste(slugs: list[str], namen: list[str], ref: str = "origin/main", neu: lis
         if pfad in (MODELS_JSON, LAYOUT_JSON):
             inhalt = beobachtete_slugs(pfad, inhalt)
         alte = woerter + kurz if pfad.startswith(PROFILE) else woerter
-        if nennt_altes(inhalt, alte, andere) and not (neu and nennt_altes(inhalt, neu, [])):
+        if nennt_altes(inhalt, alte, andere) and not (neu and pfad not in (MODELS_JSON, LAYOUT_JSON) and nennt_altes(inhalt, neu, [])):
             treffer.append(pfad)
     return treffer
 
@@ -1168,7 +1168,9 @@ def restsuche_buch(n: dict) -> list[str]:
     """Einmal je Lauf und Eintrag: buch_nachfuehren und starten fragen dieselben Reste ab."""
     k = n["schluessel"]
     if k not in _RESTE_CACHE:
-        _RESTE_CACHE[k] = reste_fuer(k, buch_felder(n), ohne_umzug=True)
+        # Mit den Dateien, die beide Modelle nennen: Hier hat nie eine Sitzung gemeldet, und eine Modellliste, in der das alte noch
+        # neben dem neuen steht, sieht aus wie eine Umzugstabelle. Höchstens eine kurze Fortsetzung klärt das.
+        _RESTE_CACHE[k] = reste_fuer(k, buch_felder(n))
     return _RESTE_CACHE[k]
 
 

@@ -23,6 +23,23 @@ function Expand-GitCommit([string]$Repo, [string]$Commit, [string[]]$Pfade, [str
 
 <#
 .SYNOPSIS
+    Ein Update je Programm zur Zeit: Zwei gleichzeitige spiegelten sonst denselben Ordner nach "$Ziel.alt", und keines kaeme zurueck.
+    Rueckgabe: die Sperre (gilt, bis der Prozess endet oder ReleaseMutex), $null nach $Minuten ohne Freigabe.
+#>
+function Enter-Einspielsperre([string]$Name, [int]$Minuten = 5) {
+    $sperre = [Threading.Mutex]::new($false, $Name)
+    try {
+        if ($sperre.WaitOne(0)) { return $sperre }
+        Write-Host "Ein anderes Update desselben Programms laeuft noch, warte hoechstens $Minuten Minuten."
+        if ($sperre.WaitOne([TimeSpan]::FromMinutes($Minuten))) { return $sperre }
+    }
+    catch [Threading.AbandonedMutexException] { return $sperre }   # der Vorgaenger wurde beendet, die Sperre gehoert jetzt uns
+    $sperre.Dispose()
+    return $null
+}
+
+<#
+.SYNOPSIS
     Kopiert den fertigen Bau $Neu ueber $Ziel. Vorher sichert es $Ziel nach "$Ziel.alt"; scheitert das Kopieren, kommt die alte
     Fassung ganz zurueck. Rueckgabe: Ok, Zurueck (alte Fassung vollstaendig vorhanden), Detail.
 .DESCRIPTION
@@ -51,5 +68,7 @@ function Copy-MitRueckbau([string]$Neu, [string]$Ziel, [int]$Versuche = 5) {
 function Restore-Fassung([string]$Ziel) {
     if (-not (Test-Path -LiteralPath "$Ziel.alt")) { return $false }
     robocopy "$Ziel.alt" $Ziel /MIR /R:10 /W:1 /NFL /NDL /NJH /NJS | Out-Null
-    return $LASTEXITCODE -lt 8
+    if ($LASTEXITCODE -ge 8) { return $false }
+    Remove-Item -LiteralPath "$Ziel.alt" -Recurse -Force -ErrorAction SilentlyContinue
+    return $true
 }

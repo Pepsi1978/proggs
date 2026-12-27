@@ -154,6 +154,8 @@ if ($buildAktuell) {
     Write-Output "LAUNCHER_UPDATE_INFO=Build ist bereits aktuell ($(Get-ProjectVersion $commit)) -- es wird nur gestartet."
 }
 else {
+    $sperre = Enter-Einspielsperre 'Local\OpenLauncher.Deployment'
+    if (-not $sperre) { Stop-Update 'failed' 'ein anderes Launcher-Update laeuft noch -- nichts geaendert' }
     # Das Fenster kann Minuten offen gewesen sein: den Stand von jetzt bauen.
     $commit = git -C $repo rev-parse --verify 'HEAD^{commit}'
     $offen = @(git -C $repo status --porcelain -- $ordner ":(exclude)$ordner/Profiles" | Where-Object { $_ -match '\.(cs|xaml|csproj|props|targets|resx|manifest|ico)"?$' })
@@ -205,97 +207,110 @@ if (-not $buildAktuell) {
     Remove-Item -LiteralPath $abzug, $neu -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# Nur die Umgebung des neuen Launchers bereinigen, nicht die aufrufende Sitzung
-# oder persistente Windows-Einstellungen. Sonst erbt jeder neue Terminalprozess
-# die Farbabschaltung aus einem Agenten, selbst bei korrekt ausgeführtem Updater.
-$launcherStart = [System.Diagnostics.ProcessStartInfo]::new()
-$launcherStart.FileName = $launcherExe
-$launcherStart.WorkingDirectory = $projectRoot
-$launcherStart.UseShellExecute = $false
-foreach ($colorOverride in @('NO_COLOR', 'FORCE_COLOR', 'CLICOLOR', 'CLICOLOR_FORCE')) {
-    $launcherStart.EnvironmentVariables.Remove($colorOverride)
-}
-if ($launcherStart.EnvironmentVariables['TERM'] -eq 'dumb') {
-    $launcherStart.EnvironmentVariables.Remove('TERM')
-}
-if ([string]::IsNullOrWhiteSpace($launcherStart.EnvironmentVariables['COLORTERM'])) {
-    $launcherStart.EnvironmentVariables.Remove('COLORTERM')
-}
-# Steht OpenLauncher.exe in Windows auf "Als Administrator ausfuehren" (AppCompat-Flag
-# RUNASADMIN, z.B. ueber die UpdateZentrale gesetzt), scheitert dieser Start mit Win32-Fehler
-# 740: ohne Shell kann Windows keinen UAC-Dialog zeigen. Die Umgebungsbereinigung oben braucht
-# aber UseShellExecute=$false. Also die Rechteanforderung fuer genau dieses Kind aushebeln --
-# der Launcher lief hier noch nie erhoeht. Laeuft dieses Skript erhoeht, erbt er dessen Rechte.
-$launcherStart.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'
+<#
+.SYNOPSIS
+    Startet die exe im Release-Ordner. Rueckgabe: der Prozess, $null, wenn keiner entstand. Meldungen per Write-Host, sonst
+    landeten sie im Rueckgabewert.
+#>
+function Start-Launcher {
+    # Nur die Umgebung des neuen Launchers bereinigen, nicht die aufrufende Sitzung
+    # oder persistente Windows-Einstellungen. Sonst erbt jeder neue Terminalprozess
+    # die Farbabschaltung aus einem Agenten, selbst bei korrekt ausgeführtem Updater.
+    $launcherStart = [System.Diagnostics.ProcessStartInfo]::new()
+    $launcherStart.FileName = $launcherExe
+    $launcherStart.WorkingDirectory = $projectRoot
+    $launcherStart.UseShellExecute = $false
+    foreach ($colorOverride in @('NO_COLOR', 'FORCE_COLOR', 'CLICOLOR', 'CLICOLOR_FORCE')) {
+        $launcherStart.EnvironmentVariables.Remove($colorOverride)
+    }
+    if ($launcherStart.EnvironmentVariables['TERM'] -eq 'dumb') {
+        $launcherStart.EnvironmentVariables.Remove('TERM')
+    }
+    if ([string]::IsNullOrWhiteSpace($launcherStart.EnvironmentVariables['COLORTERM'])) {
+        $launcherStart.EnvironmentVariables.Remove('COLORTERM')
+    }
+    # Steht OpenLauncher.exe in Windows auf "Als Administrator ausfuehren" (AppCompat-Flag
+    # RUNASADMIN, z.B. ueber die UpdateZentrale gesetzt), scheitert dieser Start mit Win32-Fehler
+    # 740: ohne Shell kann Windows keinen UAC-Dialog zeigen. Die Umgebungsbereinigung oben braucht
+    # aber UseShellExecute=$false. Also die Rechteanforderung fuer genau dieses Kind aushebeln --
+    # der Launcher lief hier noch nie erhoeht. Laeuft dieses Skript erhoeht, erbt er dessen Rechte.
+    $launcherStart.EnvironmentVariables['__COMPAT_LAYER'] = 'RunAsInvoker'
 
-$layerKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
-$layerValue = (Get-ItemProperty -Path $layerKey -Name $launcherExe -ErrorAction SilentlyContinue).$launcherExe
-if ($layerValue -and $layerValue -match 'RUNASADMIN') {
-    Write-Output "Hinweis: OpenLauncher.exe steht auf 'Als Administrator ausfuehren'. Dieses Skript startet sie bewusst ohne erhoehte Rechte, sonst bricht der Start mit Fehler 740 ab."
-}
+    $layerKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+    $layerValue = (Get-ItemProperty -Path $layerKey -Name $launcherExe -ErrorAction SilentlyContinue).$launcherExe
+    if ($layerValue -and $layerValue -match 'RUNASADMIN') {
+        Write-Host "Hinweis: OpenLauncher.exe steht auf 'Als Administrator ausfuehren'. Dieses Skript startet sie bewusst ohne erhoehte Rechte, sonst bricht der Start mit Fehler 740 ab."
+    }
 
-# Process.Start mit UseShellExecute=$false vererbt alle vererbbaren Handles -- auch die
-# Ausgabe-Pipe des Aufrufers. Der Launcher laeuft danach weiter und haelt sie offen: das Skript
-# ist fertig, der aufrufende Agent wartet aber bis in sein Timeout. Der gemeinsame Starthelfer
-# schaltet die Vererbung vorher ab (Almanach: bugs/werkzeuge/update-skript-modaler-dialog.md).
-$startHelfer = Join-Path $PSScriptRoot '..\Werkzeuge\start-ohne-pipe\Start-OhnePipe.ps1'
-# Laeuft dieses Skript erhoeht (z.B. aus der UpdateZentrale oder einer Admin-Sitzung), erbte der
-# Launcher frueher dessen Admin-Rechte -- und mit ihm jedes Terminal und jede CLI. Die Sprach-
-# Overlays (TVO/CVO) laufen ohne Admin-Rechte; Windows verwirft dann ihr Strg+V still (UIPI),
-# obwohl ihr Log "ok" meldet. Deshalb erhoeht immer ueber eine einmalige geplante Aufgabe mit
-# normalen Rechten starten: saubere Benutzer-Umgebung, keine vererbte Pipe.
-$istErhoeht = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if ($istErhoeht) {
-    $taskName = 'OpenLauncher-Start-OhneAdmin'
-    $vorher = @(Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue | ForEach-Object Id)
-    # Ueber cmd mit __COMPAT_LAYER=RunAsInvoker: steht die Exe auf RUNASADMIN, scheiterte der
-    # direkte Start aus der Aufgabe sonst mit 740 -- genau wie beim Startweg ohne Admin-Rechte unten.
-    $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\cmd.exe') `
-        -Argument "/d /c `"set __COMPAT_LAYER=RunAsInvoker&& start `"`" `"$launcherExe`"`"" -WorkingDirectory $projectRoot
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-    # Ohne eigene Einstellungen gelten die Windows-Standards: "Nur starten, wenn an Netzstrom" (im
-    # Akkubetrieb verweigert der Aufgabenplaner den Start still -- 05.12.2026, Laptop nach dem
-    # Aufklappen noch ohne Netzteil) und Prioritaet 7 (unter normal, erbt jede CLI des Launchers).
-    # Almanach: bugs/bug-cases/2026-12-05-openlauncher-geplante-aufgabe-akkubetrieb.md
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-        -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4
-    Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
-    $taskErgebnis = $null
-    try {
-        Start-ScheduledTask -TaskName $taskName
-        # Bis zu 20 s: direkt nach dem Aufwachen aus dem Standby startet der Aufgabenplaner traege.
-        $newLauncher = $null
-        for ($i = 0; $i -lt 80 -and -not $newLauncher; $i++) {
-            Start-Sleep -Milliseconds 250
-            $newLauncher = Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue |
-                Where-Object { $vorher -notcontains $_.Id -and -not $_.HasExited } | Select-Object -First 1
+    # Process.Start mit UseShellExecute=$false vererbt alle vererbbaren Handles -- auch die
+    # Ausgabe-Pipe des Aufrufers. Der Launcher laeuft danach weiter und haelt sie offen: das Skript
+    # ist fertig, der aufrufende Agent wartet aber bis in sein Timeout. Der gemeinsame Starthelfer
+    # schaltet die Vererbung vorher ab (Almanach: bugs/werkzeuge/update-skript-modaler-dialog.md).
+    $startHelfer = Join-Path $PSScriptRoot '..\Werkzeuge\start-ohne-pipe\Start-OhnePipe.ps1'
+    # Laeuft dieses Skript erhoeht (z.B. aus der UpdateZentrale oder einer Admin-Sitzung), erbte der
+    # Launcher frueher dessen Admin-Rechte -- und mit ihm jedes Terminal und jede CLI. Die Sprach-
+    # Overlays (TVO/CVO) laufen ohne Admin-Rechte; Windows verwirft dann ihr Strg+V still (UIPI),
+    # obwohl ihr Log "ok" meldet. Deshalb erhoeht immer ueber eine einmalige geplante Aufgabe mit
+    # normalen Rechten starten: saubere Benutzer-Umgebung, keine vererbte Pipe.
+    $istErhoeht = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($istErhoeht) {
+        $taskName = 'OpenLauncher-Start-OhneAdmin'
+        $vorher = @(Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue | ForEach-Object Id)
+        # Ueber cmd mit __COMPAT_LAYER=RunAsInvoker: steht die Exe auf RUNASADMIN, scheiterte der
+        # direkte Start aus der Aufgabe sonst mit 740 -- genau wie beim Startweg ohne Admin-Rechte unten.
+        $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\cmd.exe') `
+            -Argument "/d /c `"set __COMPAT_LAYER=RunAsInvoker&& start `"`" `"$launcherExe`"`"" -WorkingDirectory $projectRoot
+        $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+        # Ohne eigene Einstellungen gelten die Windows-Standards: "Nur starten, wenn an Netzstrom" (im
+        # Akkubetrieb verweigert der Aufgabenplaner den Start still -- 05.12.2026, Laptop nach dem
+        # Aufklappen noch ohne Netzteil) und Prioritaet 7 (unter normal, erbt jede CLI des Launchers).
+        # Almanach: bugs/bug-cases/2026-12-05-openlauncher-geplante-aufgabe-akkubetrieb.md
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4
+        Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+        $taskErgebnis = $null
+        try {
+            Start-ScheduledTask -TaskName $taskName
+            # Bis zu 20 s: direkt nach dem Aufwachen aus dem Standby startet der Aufgabenplaner traege.
+            $newLauncher = $null
+            for ($i = 0; $i -lt 80 -and -not $newLauncher; $i++) {
+                Start-Sleep -Milliseconds 250
+                $newLauncher = Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue |
+                    Where-Object { $vorher -notcontains $_.Id -and -not $_.HasExited } | Select-Object -First 1
+            }
+            if (-not $newLauncher) {
+                $info = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+                if ($info) { $taskErgebnis = '0x{0:X8}' -f [uint32]$info.LastTaskResult }
+            }
+        } finally {
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
         }
         if (-not $newLauncher) {
-            $info = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
-            if ($info) { $taskErgebnis = '0x{0:X8}' -f [uint32]$info.LastTaskResult }
+            Write-Host "LAUNCHER_UPDATE_INFO=Start ueber die geplante Aufgabe (ohne Admin-Rechte) gescheitert, LastTaskResult=$taskErgebnis."
+            return $null
         }
-    } finally {
-        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        Write-Host 'Hinweis: Skript lief mit Admin-Rechten -- Launcher bewusst ohne Admin-Rechte gestartet (sonst tippen TVO/CVO nicht in die CLI).'
+    } elseif (Test-Path -LiteralPath $startHelfer) {
+        . $startHelfer
+        $newLauncher = Start-ProzessOhnePipe -StartInfo $launcherStart
+    } else {
+        Write-Host "LAUNCHER_UPDATE_INFO=Starthelfer fehlt ($startHelfer) -- Start ohne Pipe-Schutz, der Aufruf kann erst mit dem Launcher enden."
+        $newLauncher = [System.Diagnostics.Process]::Start($launcherStart)
     }
-    if (-not $newLauncher) {
-        Stop-Update 'failed' "$(if ($einspielFehler) { "$einspielFehler; " })der Launcher wurde ueber die geplante Aufgabe (ohne Admin-Rechte) nicht gestartet, LastTaskResult=$taskErgebnis"
-    }
-    Write-Output 'Hinweis: Skript lief mit Admin-Rechten -- Launcher bewusst ohne Admin-Rechte gestartet (sonst tippen TVO/CVO nicht in die CLI).'
-} elseif (Test-Path -LiteralPath $startHelfer) {
-    . $startHelfer
-    $newLauncher = Start-ProzessOhnePipe -StartInfo $launcherStart
-} else {
-    Write-Output "LAUNCHER_UPDATE_INFO=Starthelfer fehlt ($startHelfer) -- Start ohne Pipe-Schutz, der Aufruf kann erst mit dem Launcher enden."
-    $newLauncher = [System.Diagnostics.Process]::Start($launcherStart)
+    Start-Sleep -Seconds 1
+    if ($newLauncher.HasExited) { return $null }
+    return $newLauncher
 }
-Start-Sleep -Seconds 1
+
+$newLauncher = Start-Launcher
 if ($einspielFehler) {
-    Stop-Update 'failed' "$einspielFehler; $(if ($newLauncher.HasExited) { 'sie startet nicht' } else { 'sie laeuft wieder' })"
+    Stop-Update 'failed' "$einspielFehler; $(if ($newLauncher) { 'sie laeuft wieder' } else { 'sie startet nicht' })"
 }
-if ($newLauncher.HasExited) {
-    # Die gesicherte Fassung zurueckholen, damit ein kaputter Stand nicht der einzige bleibt.
+if (-not $newLauncher) {
+    # Die gesicherte Fassung zurueckholen (samt ihrem gemerkten Commit): sonst gaelte der kaputte Stand beim naechsten Lauf als aktuell.
     $zurueck = -not $buildAktuell -and -not (Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue) -and (Restore-Fassung -Ziel $releaseDirectory)
-    Stop-Update 'failed' "der aktualisierte Launcher beendete sich sofort wieder$(if ($zurueck) { '; die bisherige Fassung liegt wieder bereit und laesst sich normal starten' })"
+    $wieder = $zurueck -and (Start-Launcher)
+    Stop-Update 'failed' "der Launcher startete nicht oder beendete sich sofort wieder$(if ($zurueck) { '; die bisherige Fassung ist zurueck' + $(if ($wieder) { ' und laeuft wieder' }) })"
 }
 Remove-Item -LiteralPath "$releaseDirectory.alt" -Recurse -Force -ErrorAction SilentlyContinue
 

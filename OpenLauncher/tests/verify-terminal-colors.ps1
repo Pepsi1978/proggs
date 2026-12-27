@@ -7,7 +7,7 @@ if (-not $match.Success) { throw 'Startskript-Bereinigung nicht gefunden.' }
 $scrub = [scriptblock]::Create($match.Groups['body'].Value)
 $updater = Get-Content (Join-Path $project 'update-launcher.ps1') -Raw
 $start = $updater.IndexOf('$launcherStart = ')
-$end = $updater.IndexOf('$newLauncher = ', $start)
+$end = $updater.IndexOf('# Process.Start mit UseShellExecute', $start)
 if ($start -lt 0 -or $end -lt 0) { throw 'Updater-Startumgebung nicht gefunden.' }
 $prepare = [scriptblock]::Create($updater.Substring($start, $end - $start))
 $launcherExe = 'test-only-never-started.exe'

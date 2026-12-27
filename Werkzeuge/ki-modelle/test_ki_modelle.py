@@ -420,6 +420,22 @@ class Restsuche(unittest.TestCase):
         self.assertEqual(sorted(km.reste_fuer("anthropic__opus__5.6.json", self.e, "HEAD", ohne_umzug=True)),
                          ["App/Vergessen ä.kt", "OpenLauncher/Profiles/ClaudeCode/standard/skills/x/SKILL.md"])
 
+    def test_gestorbene_sitzung_mit_beiden_modellen_in_den_listen_gilt_nicht_als_fertig(self):
+        # Das neue Modell steht schon neben dem alten in models.json und in einer App-Liste, dann starb die Sitzung.
+        modelle = json.loads(self.dateien["OpenLauncher/models.json"])
+        modelle[0]["Models"].append({"Slug": "claude-opus-5-5[1m]", "DisplayName": "Claude Opus 5.5"})
+        (self.repo / "OpenLauncher/models.json").write_text(json.dumps(modelle), encoding="utf-8")
+        for weg in ("App/Vergessen ä.kt", "OpenLauncher/Profiles/ClaudeCode/standard/skills/x/SKILL.md"):
+            (self.repo / weg).unlink()
+        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "t2"], check=True, capture_output=True)
+        # models.json ist nie eine Umzugstabelle.
+        self.assertEqual(km.reste_fuer("anthropic__opus__5.6.json", self.e, "HEAD", ohne_umzug=True), ["OpenLauncher/models.json"])
+        km._RESTE_CACHE.clear()
+        self.addCleanup(km._RESTE_CACHE.clear)
+        n = {**km.aus_buch("anthropic__opus__5.6.json", self.e), "schluessel": "anthropic__opus__5.6.json"}
+        with mock.patch.object(km, "reste_fuer", lambda k, e, ref="HEAD", ohne_umzug=False, echt=km.reste_fuer: echt(k, e, "HEAD", ohne_umzug)):
+            self.assertIn("App/Umzug.kt", km.restsuche_buch(n))
+
     def test_nicht_eingebaut_ist_kein_git_fehler(self):
         neu = {"anbieter": "google", "neu": "gemini-boron", "vorbild": "gemini-4-argon", "hinzufuegen": True}
         self.assertEqual(km.reste_fuer("google__boron__0.json", neu, "HEAD"), [km.NICHT_EINGEBAUT])
