@@ -18,7 +18,7 @@ Budget: unter 3 min und 15k Tokens. Nichts Neues und keine Sofort-Korrektur (Sch
 python -X utf8 "<skills>/session-flaschenhals/analyse.py" --diese --letzte=15
 ```
 Mac und Hostinger-Server: `python3`. Zuerst diese Sitzung, darunter der Vergleich der 15 jüngsten Arbeitssitzungen aller drei
-Profile (ohne leere Tests und Konsolidierungen) samt Wirkung der Maßnahmen. Liest nur, ~1 s, < 2k Tokens. `--json` liefert die
+Profile (ohne leere Tests und Konsolidierungen) samt Wirkung der Maßnahmen. Liest nur, ~1 s (Verläufe im GB-Bereich bis ~20 s), < 2k Tokens. `--json` liefert die
 vollen Befehle hinter Fehlern und Treffern; eine Sitzungs-ID statt `--diese` wertet eine andere Sitzung aus.
 - `[bekannt: Mxx]` an einem Fehler: diese Maßnahme verbessern, keine neue.
 - „Hook-Sperren“: jede ansehen. Fehlalarm → Hook schärfen, er kostet jedes Mal eine Neuausgabe des Befehls.

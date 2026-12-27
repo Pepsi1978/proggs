@@ -2035,6 +2035,20 @@
       "ruecknahme": "Tabellenzeile „| 21 |“ im Kurzcheck entfernen",
       "kosten": "keine, nur bei Bedarf gelesen",
       "status": "aktiv"
+    },
+    {
+      "id": "M108",
+      "titel": "analyse.py lief bei GB-großen Verläufen über 60 s und belegte 4,7 GB",
+      "datum": "2026-12-27T17:01",
+      "beleg": "Power-PC, Sitzung 26920f4b: --letzte=15 nach 60 s nicht fertig (Verlauf e09743b8: 1,1 GB, 86 % eingebettete Bilder); danach 19,9 s, 6 Vergleichssitzungen mit gleichem Ergebnis",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/analyse.py"
+      ],
+      "messbar": false,
+      "pruefung": "Eigenaufwand am Ende der Ausgabe von --letzte=15: unter 40 s",
+      "ruecknahme": "BILDDATEN und _nur_lesen in analyse.py entfernen",
+      "kosten": "keine",
+      "status": "aktiv"
     }
   ]
 }

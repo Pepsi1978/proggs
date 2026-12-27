@@ -167,6 +167,13 @@ def ts(s):
 
 
 def nur_lesen(a):
+    """Wie _nur_lesen, je Aufruf nur einmal berechnet: Jede Maßnahme fragt danach."""
+    if "_nur_lesen" not in a:
+        a["_nur_lesen"] = _nur_lesen(a)
+    return a["_nur_lesen"]
+
+
+def _nur_lesen(a):
     """Lese-Werkzeug oder Shell-Befehl, dessen Teile alle nur lesen/suchen (cat, grep, git log …)."""
     if a["name"] in LESE_WERKZEUGE:
         return True
@@ -274,13 +281,21 @@ def kurz(name, eingabe, n=90):
     return name
 
 
+# Eingebettete Bilder (base64) wertet niemand aus. Eine Sitzung mit vielen Bildschirmfotos war 1,1 GB groß, davon 86 % Bilder:
+# Der Lauf belegte 4,7 GB und war nach 60 s nicht fertig (27.12.2026).
+BILDDATEN = re.compile(rb'"[A-Za-z0-9+/=]{2000,}"')
+
+
 def lies(pfad, quelle):
     zeilen = []
-    # errors="replace": die letzte Zeile einer laufenden Sitzung kann mitten in einem Mehrbyte-Zeichen enden
-    with open(pfad, encoding="utf-8", errors="replace") as f:
+    # Binär lesen: erst die Bilder weg, dann dekodieren. "replace": die letzte Zeile einer laufenden Sitzung kann mitten in
+    # einem Mehrbyte-Zeichen enden.
+    with open(pfad, "rb") as f:
         for l in f:
+            if len(l) > 20000:
+                l = BILDDATEN.sub(b'""', l)
             try:
-                d = json.loads(l)
+                d = json.loads(l.decode("utf-8", "replace"))
             except Exception:
                 continue
             if d.get("type") in ("user", "assistant") and d.get("timestamp"):
@@ -316,9 +331,10 @@ def hintergrund_fehler(start, txt):
 def meldungen(pfad):
     """Abschlussmeldungen gescheiterter Hintergrundläufe {tool_use_id: Text}: Deren Ausgabedatei liest oft niemand."""
     erg = {}
-    with open(pfad, encoding="utf-8", errors="replace") as f:
+    with open(pfad, "rb") as f:
         for l in f:
-            if "<task-notification>" in l and "<status>failed" in l:
+            if b"<task-notification>" in l and b"<status>failed" in l:
+                l = l.decode("utf-8", "replace")
                 for k, t in re.findall(r"<tool-use-id>(\w+)</tool-use-id>.*?<status>failed</status>.*?<summary>(.*?)</summary>", l):
                     erg[k] = t.replace('\\"', '"')
     return erg
@@ -330,7 +346,9 @@ def hintergrund_zuordnen(alle):
     laeufe = {}
     for a in alle:
         eingabe = json.dumps(a["eingabe"], ensure_ascii=False)
-        genannt = [start for kennung, start in laeufe.items() if kennung + ".output" in eingabe]
+        # Nachschlagen statt je Aufruf alle Läufe zu durchsuchen. Auch ohne erstes Zeichen: In JSON hängt das „n“ von \\n davor.
+        kennungen = {w for k in re.findall(r"(\w+)\.output", eingabe) for w in (k, k[1:])} & laeufe.keys() if ".output" in eingabe else ()
+        genannt = [laeufe[k] for k in kennungen]
         for start in genannt:
             txt = a.get("roh") or ""
             start["roh"] = (start.get("roh") or "")[:20000] + "\n" + txt
