@@ -32,3 +32,4 @@ Volltext: `unreal-engine.md`
 - Flackernde Kästchen auf fernem Wasser → `r.Water.SingleLayer.Reflection.ScreenSpaceReconstruction 1`, `NeighborhoodClampScale 2`, 24 Bilder glätten: mildert stark, beseitigt nicht. Alt und Neu nur im Wechsel messen, Bild ansehen (Volltext Abschnitt 23).
 - „undeclared identifier OpaqueBasePass“ in eigenem HLSL → Schutzbedingung `defined(IS_BASE_PASS)`, Lumen-Karten übersetzen denselben Stoff (Volltext Abschnitt 29).
 - Videoaufnahme: Abgriff vor Slate, Hardware-Schalter am Sink Writer, fragmentiert schreiben und umpacken; Wasser wirkt unscharf → SkyLight `cubemap_resolution`; Modell zeigt nur Innenseiten → Flächen verkehrt herum (Volltext Abschnitt 28).
+- Kontrollbild mit harten Schattenkanten → erst 8 s nach dem Kamerasprung aufnehmen; Stapel meldet Erfolg trotz grauem Stoff → ganze Ausgabe auf „failed to compile“ prüfen; `import` nur auf oberster Ebene; laufende Bash-Kette nie ändern (Volltext Abschnitt 30).

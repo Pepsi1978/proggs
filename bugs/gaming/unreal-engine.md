@@ -484,6 +484,15 @@ Quellen: Engine 5.9.0 (`SlateRHIRenderer.cpp`, `SlateRenderer.h`, `Shader.cpp`, 
 - **Abhilfe:** `#if MATERIAL_SHADINGMODEL_SINGLELAYERWATER && defined(PreIntegratedGF) && defined(IS_BASE_PASS) && IS_MOBILE_BASE_PASS==0`, sonst ein neutraler Wert.
 - **Vorbeugen:** eigene Prüfung in drei Fällen laufen lassen (Hauptdurchlauf, Kartenaufnahme, mobil); Bauskripte erst nach fehlerfreiem Übersetzen speichern lassen.
 
+## 30. Stapelbau über die Fernsteuerung: falsche Aufnahmen, falsche Erfolge (selbst erlebt, 5.9.0, 27.12.2026, Stand 19:02)
+1. **Symptom:** Kontrollbild zeigt harte, gerade Schattenkanten, fehlende Schatten oder grobe Flächen, live ist alles gut. **Ursache:** Aufnahme zu kurz nach dem Kamerasprung, Schattenkarten und Lumen sind noch nicht nachgezogen. **Fix:** nach jedem Sprung 8 s warten, Rundblicke entsprechend länger. Vor jeder Fehlersuche am selben Ort ein zweites, spätes Bild machen.
+2. **Symptom:** Skript läuft in der Python-Konsole, über die Fernsteuerung aber `NameError` oder „nicht erlaubt“. **Ursache:** `import` innerhalb einer Funktion. **Fix:** alle `import` auf oberster Ebene, vorab mit einem kleinen AST-Prüfer suchen.
+3. **Symptom:** Der Stapel meldet „erledigt“, im Spiel ist die Fläche grau kariert. **Ursache:** Das Skript endet ohne Fehler, der Stoff übersetzt aber nicht; „failed to compile“ steht nur mitten in der Ausgabe. **Fix:** immer die GANZE Ausgabe prüfen, nicht nur Rückgabe und letzte Zeile.
+4. **Symptom:** Werte scheinen geschrieben, sind aber unverändert. **Ursache:** Ein Vermittler zwischen Skript und Daten verwarf unbekannte Schreibzugriffe still. **Fix:** laut warnen und nach dem Schreiben zurücklesen.
+5. **Symptom:** Der Bau hält mit „gehört in die leere Karte“ oder stürzt an der Speichergrenze ab. **Ursache:** Schritte, die viele Stoffe neu übersetzen, liefen in der großen Karte. **Fix:** solche Skripte kennzeichnen und gesammelt in einer leeren Karte ausführen; Kennzeichen und Bauliste vorab gegeneinander prüfen.
+6. **Symptom:** `PermissionError [WinError 5]` beim Tausch einer Datendatei, ein zweiter Versuch gelingt. **Ursache:** Ein anderes Programm hatte die Datei kurz offen (vermutet, der Halter wurde nicht ermittelt). **Fix:** `os.replace` mit wenigen kurzen Wiederholungen; erst danach als Fehler melden.
+7. **Symptom:** Eine lange Bash-Kette stirbt mit einem Syntaxfehler, obwohl die Datei in Ordnung ist. **Ursache:** Die Datei wurde während des Laufs geändert, bash liest zeilenweise nach. **Fix:** Kette vor dem Start ganz einlesen oder als Kopie starten, nie eine laufende ändern.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
