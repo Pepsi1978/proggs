@@ -147,6 +147,12 @@ public sealed partial class HauptViewModel : ObservableObject
             return;
         }
 
+        if (LaufendesUpdate is { } update)
+        {
+            Dialoge.Hinweis("Gerade läuft " + update + ". Der Neustart bräche das mittendrin ab – bitte danach noch einmal.");
+            return;
+        }
+
         if (Rechte.NeuStartenAlsAdmin())
         {
             System.Windows.Application.Current?.Shutdown();
@@ -415,7 +421,8 @@ public sealed partial class HauptViewModel : ObservableObject
         {
             LaeuftSammelvorgang = false;
             LaufArt = null;
-            _ = HintergrundSicherstellenAsync();
+            // The hidden logon start ends right after its check: the setup would be cut off halfway, and it works, or this would not run.
+            if (App.FensterSichtbar || !App.Hintergrundstart) _ = HintergrundSicherstellenAsync();
         }
     }
 
@@ -590,6 +597,8 @@ public sealed partial class HauptViewModel : ObservableObject
             var abgleich = await RepoAbgleich.AbgleichenAsync(Pfade.RepoWurzel, erzwingen: true);
             if (!abgleich.GezogenOk) repoHinweis = abgleich.Meldung;
         }
+        // The pull may just have brought the corrected entry a check failed on (or another session repaired it here).
+        KatalogAuffrischen();
         var repoMs = uhr.ElapsedMilliseconds;
         // All at once: the checks wait on different things (winget, the registries, git).
         // Only winget itself is queued, inside its provider. One after the other the same pass
@@ -734,6 +743,10 @@ public sealed partial class HauptViewModel : ObservableObject
 
     /// <summary>What holds the ownership right now: "pruefung" or "installation" (for the Jarvis remote control), else null.</summary>
     public string? LaufArt { get; private set; }
+
+    /// <summary>What closing the window would interrupt: the update or installation running right now, else null.</summary>
+    public string? LaufendesUpdate
+        => Programme.FirstOrDefault(p => p.Zustand == UpdateZustand.Laeuft)?.Name ?? (LaufArt == "installation" ? "ein Sammellauf" : null);
 
     /// <summary>End of the last complete check of all programs.</summary>
     public DateTime? PruefungEnde { get; private set; }
@@ -927,6 +940,7 @@ public sealed partial class HauptViewModel : ObservableObject
         var uebergabeHinweise = new List<string>();
         var offeneFehler = new List<(ProgrammEintrag Eintrag, UpdateBericht Bericht)>();
         var probleme = new List<string>();   // "Name: reason" of every update not confirmed installed
+        var gescheitert = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // ids that did not get through, see EinerAsync
         // Failures go to a session at once. Only while the own tools and the CLI-critical updates are
         // still ahead do they wait: those steps ask to close all terminals and would end that session.
         // In a CLI-button run every CLI-critical step holds them too, whatever its phase (1.3.134 classification).
@@ -1010,6 +1024,18 @@ public sealed partial class HauptViewModel : ObservableObject
         async Task<UpdateBericht?> EinerAsync(Sammelplan.Schritt s)
         {
             var position = versatz + plan.IndexOf(s) + 1;
+            if (Sammelplan.WartetAufGescheitertes(s.Programm.Eintrag, gescheitert) is { } vorId)
+            {
+                var vorName = plan.FirstOrDefault(x => x.Programm.Eintrag.Id.Equals(vorId, StringComparison.OrdinalIgnoreCase))?.Programm.Name ?? vorId;
+                gescheitert.Add(s.Programm.Eintrag.Id);
+                lock (probleme) probleme.Add(s.Programm.Name + ": ausgelassen, wartet auf " + vorName);
+                Diagnose.Ereignis(Schwere.Warnung, "sammel", "sammel.ausgelassen", s.Programm.Name + " ausgelassen: " + vorName + " ist nicht durchgelaufen.", sammelId);
+                fertig++;
+                Anzeigen();
+                laeufe.Add(new SammelLauf(position, s.Programm.Eintrag.Id, s.Phase, s.Parallel, DateTime.Now, DateTime.Now, 0,
+                                          "ausgelassen, wartet auf " + vorName, Math.Round(s.Programm.ErwarteteDauerSekunden)));
+                return null;
+            }
             laufend.Add((s.Programm.Name, "▶ " + s.Programm.Name + "  ·  Position " + position + " von " + gesamtZahl
                                           + "  ·  " + Sammelplan.PhasenName(s.Phase) + (s.Parallel ? " (parallel)" : "")
                                           + "  ·  gestartet " + DateTime.Now.ToString("HH:mm:ss")
@@ -1032,7 +1058,10 @@ public sealed partial class HauptViewModel : ObservableObject
             finally
             {
                 if (bericht is null || bericht.IstFehler || bericht.Ergebnis == LaufErgebnis.Abgebrochen)
+                {
+                    gescheitert.Add(s.Programm.Eintrag.Id);
                     lock (probleme) probleme.Add(s.Programm.Name + ": " + Grund(bericht));
+                }
                 laufend.RemoveAll(l => l.Name == s.Programm.Name);
                 fertig++;
                 Anzeigen();
@@ -1072,6 +1101,7 @@ public sealed partial class HauptViewModel : ObservableObject
                         ? "Die UpdateZentrale startet in der neuen Fassung neu …"
                         : "Die UpdateZentrale startet neu und setzt die übrigen " + rest.Count + " Updates danach fort …";
                     LaufDetail = "";
+                    vorgang.Beenden("selbstupdate", KopfStatus);
                     // Everything of this run is written (report, restart line): end the app, the
                     // script's helper is waiting for exactly this process to go.
                     await Selbstupdate.AppBeendenAsync();
@@ -1108,6 +1138,7 @@ public sealed partial class HauptViewModel : ObservableObject
                         Diagnose.Ereignis(Schwere.Info, "sammel", "sammel.cli_uebersprungen", schritte.Count + " CLI-kritische Updates übersprungen.", sammelId);
                         Protokollierung.SammellaufSchreiben(new { sammelId, ereignis = "cli-uebersprungen", zeit = DateTime.Now, ids = schritte.Select(s => s.Programm.Eintrag.Id) });
                         fertig += schritte.Count;
+                        foreach (var s in schritte) gescheitert.Add(s.Programm.Eintrag.Id);
                         cliHinweis = "  ·  CLI-kritische Updates übersprungen – sie bleiben offen.";
                         Anzeigen();
                         HalteSchrittFertig(phase.Key);
@@ -1184,7 +1215,13 @@ public sealed partial class HauptViewModel : ObservableObject
         if (offen is null) return;
         _einstellungen.SammelFortsetzen = null;
         _einstellungen.Speichern();
-        if (DateTime.Now - offen.Zeit > TimeSpan.FromMinutes(30)) return;
+        if (DateTime.Now - offen.Zeit > TimeSpan.FromMinutes(30))
+        {
+            Diagnose.Ereignis(Schwere.Warnung, "sammel", "sammel.fortsetzung_verfallen",
+                              offen.ProgrammIds.Count + " Updates nicht fortgesetzt, der Sammellauf ist älter als 30 min: " + string.Join(", ", offen.ProgrammIds), offen.SammelId);
+            KopfStatus += "  ·  Der Sammellauf von " + offen.Zeit.ToString("HH:mm") + " Uhr wurde nicht fortgesetzt (zu lange her) – offene Updates bitte neu starten.";
+            return;
+        }
 
         KatalogAuffrischen();
         var plan = Sammelplan.Planen(Programme.Where(p => p.HatUpdate && offen.ProgrammIds.Contains(p.Eintrag.Id, StringComparer.OrdinalIgnoreCase)

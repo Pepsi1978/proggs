@@ -335,6 +335,10 @@ internal static class NpmGlobal
                                                                      CancellationToken abbruch)
     {
         if (Platzhalter(eintrag, GlobalOrdner).Count == 0) return null;
+        // Nobody watches the hidden check at logon, and it ends the app right afterwards: report only, the next opening repairs.
+        if (App.Hintergrundstart && !App.FensterSichtbar)
+            return new Reparatur("Die Installationsskripte von " + string.Join(", ", SkriptPakete(eintrag))
+                                 + " fehlen – die UpdateZentrale holt sie beim nächsten Öffnen nach.", "");
 
         await ReparaturSperre.WaitAsync(abbruch);
         try

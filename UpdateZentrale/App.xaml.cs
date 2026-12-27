@@ -105,6 +105,12 @@ public partial class App : Application
     /// <summary>Set (UI thread) when the hidden logon check shuts down: a later request to show is not answered.</summary>
     private bool _endet;
 
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        Selbstupdate.EndetVonSelbst = true;   // a question would only hold up the shutdown
+        base.OnSessionEnding(e);
+    }
+
     /// <summary>
     /// True once the window was shown (start by hand, or the hidden logon check made visible). Until then the hidden
     /// logon check must not start anything on its own -- e.g. no Jarvis porting sessions.

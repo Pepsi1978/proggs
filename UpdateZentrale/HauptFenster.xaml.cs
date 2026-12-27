@@ -27,6 +27,30 @@ public partial class HauptFenster : Window
         // while this window is not shown at all.
     }
 
+    private bool _fragtBeenden;
+
+    /// <summary>
+    /// Closing the window ends the app and with it the output pipes of a running installer: winget, npm and
+    /// the build scripts then stop halfway. So a running update asks first; no answer keeps the window open.
+    /// </summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || Selbstupdate.EndetVonSelbst || DataContext is not HauptViewModel { LaufendesUpdate: { } update }) return;
+        e.Cancel = true;
+        if (_fragtBeenden) return;   // a second close request while the question is open
+        _fragtBeenden = true;
+        try
+        {
+            e.Cancel = !Dialoge.Fragen("Gerade läuft: " + update + ".\n\nBeim Beenden bricht das Update mittendrin ab, das Programm kann danach unvollständig sein."
+                                       + "\n\nTrotzdem beenden?", "Update läuft noch");
+        }
+        finally
+        {
+            _fragtBeenden = false;
+        }
+    }
+
     /// <summary>
     /// Die Wunschgröße aus der XAML passt auf einen großen Bildschirm, nicht auf jeden. Auf einem
     /// Laptop mit 1440x852 nutzbarer Fläche (2880x1800 bei 200% Skalierung) ist das Fenster höher

@@ -1,0 +1,133 @@
+using System.Windows.Threading;
+using UpdateZentrale.Models;
+using UpdateZentrale.Providers;
+using UpdateZentrale.Services;
+using UpdateZentrale.ViewModels;
+using Xunit;
+
+namespace UpdateZentrale.Tests;
+
+/// <summary>Findings of the optimizer run of 27.12.2026 in the core: hand-over, batch order, restart after a failure.</summary>
+[Collection("Prozessende")]
+public sealed class KernBefundeTests
+{
+    private static ProgrammViewModel Karte(ProgrammEintrag e, Laufkoordination? k = null)
+        => new(e, new SkriptProvider(new[] { "1" }, new[] { new PruefErgebnis(UpdateZustand.UpdateVerfuegbar, "1", "2") }), new Einstellungen(), k ?? new Laufkoordination());
+
+    /// <summary>Runs on a thread with a message loop, like the app: the hand-over relies on that one thread.</summary>
+    private static void ImUiFaden(Func<Task> arbeit)
+    {
+        Exception? fehler = null;
+        var faden = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var bild = new DispatcherFrame();
+            _ = Lauf();
+            Dispatcher.PushFrame(bild);
+
+            async Task Lauf()
+            {
+                try { await arbeit(); }
+                catch (Exception ex) { fehler = ex; }
+                finally { bild.Continue = false; }
+            }
+        });
+        faden.SetApartmentState(ApartmentState.STA);
+        faden.IsBackground = true;
+        faden.Start();
+        Assert.True(faden.Join(TimeSpan.FromSeconds(30)));
+        if (fehler is not null) throw new Xunit.Sdk.XunitException(fehler.ToString());
+    }
+
+    [Fact]
+    public void Nachpruefung_zweier_Karten_startet_eine_gemeinsame_Sitzung()
+    {
+        var alt = (PruefFehlerUebergabe.Aktiv, PruefFehlerUebergabe.Ruhezeit, PruefFehlerUebergabe.Nachpruefpause, PruefFehlerUebergabe.Takt, PruefFehlerUebergabe.SitzungStarten);
+        var auftraege = new List<string>();
+        try
+        {
+            PruefFehlerUebergabe.Aktiv = true;
+            PruefFehlerUebergabe.Ruhezeit = TimeSpan.FromMilliseconds(100);
+            PruefFehlerUebergabe.Nachpruefpause = TimeSpan.FromMilliseconds(10);
+            PruefFehlerUebergabe.Takt = TimeSpan.FromMilliseconds(20);
+            PruefFehlerUebergabe.SitzungStarten = (_, _, auftrag) =>
+            {
+                auftraege.Add(auftrag());
+                return Task.FromResult<(string?, bool)>((null, false));
+            };
+            ImUiFaden(async () =>
+            {
+                var einstellungen = new Einstellungen();
+                PruefFehlerUebergabe.Fall Fall(string id)
+                {
+                    PruefFehlerUebergabe.Fall? f = null;
+                    f = new PruefFehlerUebergabe.Fall(new ProgrammEintrag { Id = id, Name = id, Art = "cli" }, "kaputt", "", DateTime.Now, () => true, (_, _) => { },
+                        async () =>
+                        {
+                            await Task.Delay(600);   // a slow check: longer than the quiet time
+                            PruefFehlerUebergabe.Melden(f!, einstellungen);
+                            return true;
+                        });
+                    return f;
+                }
+                PruefFehlerUebergabe.Melden(Fall("kern-a"), einstellungen);
+                PruefFehlerUebergabe.Melden(Fall("kern-b"), einstellungen);
+                for (var i = 0; i < 150 && !auftraege.Any(t => t.Contains("kern-b")); i++) await Task.Delay(50);
+            });
+        }
+        finally
+        {
+            (PruefFehlerUebergabe.Aktiv, PruefFehlerUebergabe.Ruhezeit, PruefFehlerUebergabe.Nachpruefpause, PruefFehlerUebergabe.Takt, PruefFehlerUebergabe.SitzungStarten) = alt;
+        }
+        var auftragMitBeiden = Assert.Single(auftraege, t => t.Contains("kern-a") || t.Contains("kern-b"));
+        Assert.Contains("kern-a", auftragMitBeiden);
+        Assert.Contains("kern-b", auftragMitBeiden);
+    }
+
+    [Fact]
+    public void Blockierter_Checkout_steht_auf_der_Karte_der_UpdateZentrale()
+    {
+        var gruen = new PruefErgebnis(UpdateZustand.Aktuell, "1", "1", "Gebauter Stand ist aktuell.");
+        var blockiert = RepoSkriptAktualisierer.MitBlockadeHinweis(gruen, new AbgleichErgebnis(true, false, "Konflikt in models.json", DateTime.Now));
+        Assert.Equal(UpdateZustand.Aktuell, blockiert.Zustand);
+        Assert.Contains("auf altem Stand: Konflikt in models.json", blockiert.Meldung);
+        Assert.Same(gruen, RepoSkriptAktualisierer.MitBlockadeHinweis(gruen, new AbgleichErgebnis(true, true, "ok", DateTime.Now)));
+        Assert.Same(gruen, RepoSkriptAktualisierer.MitBlockadeHinweis(gruen, new AbgleichErgebnis(false, false, "offline", DateTime.Now)));   // offline says so itself
+    }
+
+    [Fact]
+    public void Voraussetzung_und_Wartender_laufen_beide_in_der_seriellen_Bahn()
+    {
+        var plan = Sammelplan.Planen(new[]
+        {
+            Karte(new ProgrammEintrag { Id = "portierer", Name = "P", Art = "cli", Parallel = true, Nach = new() { "optimierer" } }),
+            Karte(new ProgrammEintrag { Id = "optimierer", Name = "O", Art = "cli", Parallel = true }),
+            Karte(new ProgrammEintrag { Id = "frei", Name = "F", Art = "cli", Parallel = true })
+        });
+        Assert.Equal(new[] { "frei" }, plan.Where(s => s.Parallel).Select(s => s.Programm.Eintrag.Id));
+        var seriell = plan.Where(s => !s.Parallel).Select(s => s.Programm.Eintrag.Id).ToList();
+        Assert.True(seriell.IndexOf("optimierer") < seriell.IndexOf("portierer"));
+    }
+
+    [Theory]
+    [InlineData(true, true, "Code 1", false, false, true)]
+    [InlineData(false, true, "Code 1", false, false, false)]   // was not closed by this update
+    [InlineData(true, false, "Code 1", false, false, false)]   // incomplete
+    [InlineData(true, true, "Code 1", true, false, false)]     // runs already
+    [InlineData(true, true, "Code 1", false, true, false)]     // an installer still works
+    [InlineData(true, true, Kommandozeile.BaumBleibtText, false, false, false)]
+    public void Ein_vom_Update_geschlossenes_Programm_kommt_auch_nach_einem_Fehlschlag_zurueck(
+        bool geschlossen, bool vollstaendig, string meldung, bool laeuft, bool installer, bool erwartet)
+        => Assert.Equal(erwartet, ProgrammViewModel.WiederStarten(geschlossen, vollstaendig, meldung, () => laeuft, () => installer));
+
+    [Fact]
+    public void Was_auf_ein_gescheitertes_Update_wartet_wird_im_Sammellauf_ausgelassen()
+    {
+        var npm = new ProgrammEintrag { Id = "npm-npm", Name = "npm", Nach = new() { "NodeJS" } };
+        var gescheitert = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Assert.Null(Sammelplan.WartetAufGescheitertes(npm, gescheitert));
+        gescheitert.Add("nodejs");
+        Assert.Equal("NodeJS", Sammelplan.WartetAufGescheitertes(npm, gescheitert));
+        Assert.Null(Sammelplan.WartetAufGescheitertes(new ProgrammEintrag { Id = "git", Name = "Git" }, gescheitert));
+    }
+}

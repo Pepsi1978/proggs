@@ -457,7 +457,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
         _uebergabeLaeuft = true;
         try
         {
-            Melde("Übergebe das Problem mit " + Name + " an Claude Code …");
+            StatusText = "Übergebe das Problem mit " + Name + " an Claude Code …";   // no window: it would hold the start until someone clicks OK
             var problem = await ClaudeUebergabe.StartenAsync(Eintrag, bericht);
             if (problem is null)
             {
@@ -514,9 +514,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
         // Without the lock the batch may end during the launcher start: mark first, so nothing offers this update again.
         if (ohneSperre) UebergabeMerken(DateTime.Now);
         _uebergabeLaeuft = true;
+        string abschluss;
         try
         {
-            Melde("Übergebe das Update von " + Name + " an Claude Code …");
+            StatusText = "Übergebe das Update von " + Name + " an Claude Code …";
             var (problem, vielleicht) = await ClaudeUebergabe.UpdateStartenAsync(Eintrag, InstallierteVersion, VerfuegbareVersion,
                                                                                  BefehlsBeschreibung(), beendenNoetig, skriptFragen);
             // An unanswered launcher usually started the session anyway: a second click must not start another.
@@ -525,13 +526,14 @@ public sealed partial class ProgrammViewModel : ObservableObject
             Diagnose.Ereignis(problem is null ? Schwere.Info : Schwere.Warnung, "uebergabe", "update.uebergeben",
                               problem ?? Name + " an eine CLI-Sitzung übergeben.", null,
                               new Dictionary<string, object?> { ["programm"] = Eintrag.Id, ["ziel"] = VerfuegbareVersion });
-            Melde(problem ?? "Update von " + Name + " an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand.");
+            abschluss = problem ?? "Update von " + Name + " an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand.";
         }
         finally
         {
             _uebergabeLaeuft = false;
             eigen?.Dispose();
         }
+        Melde(abschluss);   // only once the lock is free: this window may stay open for minutes
     }
 
     /// <summary>
@@ -815,6 +817,7 @@ public sealed partial class ProgrammViewModel : ObservableObject
     {
         if (_aktualisierer is null) return;
         if (IstBeschaeftigt) { Doppelt("pruefung"); return; }
+        if (sammel is null) KatalogAuffrischen();   // the batch reads it once for all cards
         if (!Erwerben(sammel, out var eigen, "pruefung")) return;
         try
         {
@@ -914,19 +917,21 @@ public sealed partial class ProgrammViewModel : ObservableObject
             if (!Dialoge.Fragen(frage, Name + " installieren?")) return;
             if (!Erwerben(null, out var besitz, "installation")) return;
             _uebergabeLaeuft = true;
+            string abschluss;
             try
             {
-                Melde("Übergebe die Installation von " + Name + " an Claude Code …");
+                StatusText = "Übergebe die Installation von " + Name + " an Claude Code …";
                 var (problem, vielleicht) = await ClaudeUebergabe.InstallationStartenAsync(Eintrag);
                 // An unanswered launcher usually started the session anyway.
                 if (problem is null || vielleicht) _installationUebergebenAm = DateTime.Now;
-                Melde(problem ?? "Installation von " + Name + " an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand.");
+                abschluss = problem ?? "Installation von " + Name + " an Claude Code übergeben – die Sitzung läuft im Terminal. Danach bestätigt „Prüfen“ den neuen Stand.";
             }
             finally
             {
                 _uebergabeLaeuft = false;
                 besitz?.Dispose();
             }
+            Melde(abschluss);
             return;
         }
 
@@ -1203,9 +1208,9 @@ public sealed partial class ProgrammViewModel : ObservableObject
 
             // Restart once, after the whole chain -- never between passes, where a running target
             // would block the next installer.
-            // After a cancel too, if this update closed the program: it should not stay closed.
             if (Eintrag.NeuStartenNachUpdate && liefVorher
-                && (urteil.UpdateLiefDurch || (nutzerAbbruch && vomUpdateGeschlossen && !Prozessdienst.Laeuft(Eintrag))))
+                && (urteil.UpdateLiefDurch || WiederStarten(vomUpdateGeschlossen, fehlt is null, urteil.Meldung,
+                                                            () => Prozessdienst.Laeuft(Eintrag), WindowsInstaller.SicherLaeuft)))
             {
                 fortschritt.Report("Startet " + Name + " neu.");
                 Prozessdienst.Starten(Eintrag, AlsAdministrator);
@@ -1253,6 +1258,14 @@ public sealed partial class ProgrammViewModel : ObservableObject
             return urteil.FuerKarte;
         });
     }
+
+    /// <summary>
+    /// After a cancel or a failure: the user was promised "it is started again afterwards", so a program this update closed
+    /// comes back -- unless it is incomplete, runs already, or an installer may still be writing to it.
+    /// </summary>
+    internal static bool WiederStarten(bool vomUpdateGeschlossen, bool vollstaendig, string meldung, Func<bool> laeuft, Func<bool> installerLaeuft)
+        => vomUpdateGeschlossen && vollstaendig && !meldung.Contains(Kommandozeile.BaumBleibtText, StringComparison.Ordinal)
+           && !laeuft() && !installerLaeuft();
 
     /// <summary>
     /// What a cancelled update really left behind, read back without the fired token: an installer

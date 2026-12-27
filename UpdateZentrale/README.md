@@ -61,7 +61,12 @@ Oben stehen zwei voneinander unabhängige Knöpfe; welcher zuerst läuft, entsch
    (sie schreiben den PATH) und sdkmanager (braucht das JDK).
    Parallel daneben (höchstens drei): nur Einträge mit `parallel` – Claude Code, Codex, Antigravity, rustup und der Start
    der OpenCode-Sitzung.
+   Voraussetzungen und das, was auf sie wartet (`nach`), laufen immer beide seriell.
 6. **Zum Schluss** alles mit `zuletzt` (App Installer).
+
+Was auf ein gescheitertes, abgebrochenes oder übersprungenes Update wartet (`nach`), wird ausgelassen und am Ende mit Grund
+genannt. Ein Programm, das für sein Update beendet wurde, startet auch nach einem Fehlschlag wieder. Wer das Fenster während eines
+Updates schließt, wird gefragt; ohne Antwort bleibt es offen (seit 1.3.185).
 
 Die Fußzeile zeigt den Gesamtstand vollständig und darunter je laufendem Update eine Zeile mit Position, Phase, Startzeit und
 erwarteter Dauer.
@@ -290,12 +295,15 @@ alle Terminalfenster samt laufender CLI-Sitzungen.
   startet deshalb eine OpenLauncher-Sitzung mit dem Auftrag, die Version über `opencode-setup/build-install-windows-mousefix.ps1`
   zu bauen und den Fix bei Bedarf anzupassen. Eine zweite Sitzung für dieselbe Version startet frühestens nach drei Stunden.
 * **TVO / CVO** – Updates ausschließlich nach dem Klick auf „Ja" in `rebuild-overlay.ps1`. `update.ps1` leitet dorthin weiter,
-  `publish.ps1` und das Publish-Ziel im csproj verweigern ohne die Freigabe, die erst der Klick setzt. Statuszeilen werden nur
-  am Zeilenanfang gelesen, die letzte zählt.
+  `publish.ps1` und das Publish-Ziel im csproj bauen nur noch den allerersten Stand und verweigern jedes Update. Statuszeilen
+  werden nur am Zeilenanfang gelesen, die letzte zählt.
 * **OpenLauncher / TVO / CVO** – die App ruft ausschließlich die vorhandenen Skripte auf
   (`update-launcher.ps1`, `rebuild-overlay.ps1`), **nie mit `-Force`**, und beendet deren Prozesse
   niemals selbst. Jedes Skript zeigt sein eigenes Ja/Nein-Fenster; die Antwort (`started`,
-  `already-current`, `cancelled`, `no-answer`) wird ausgelesen und im Klartext angezeigt.
+  `already-current`, `cancelled`, `no-answer`, `failed`, `refused`) wird ausgelesen und im Klartext angezeigt. Seit 27.12.2026 bauen
+  beide zuerst den Commit HEAD aus Git (`Werkzeuge/bau-aus-git`) und beenden das laufende Programm erst, wenn der Bau fertig ist;
+  scheitert Bau, Einspielen oder Start, bleibt oder kommt die bisherige Fassung zurück. `quelle-commit.txt` neben der exe des
+  OpenLaunchers sagt, woraus sie gebaut ist.
 
 ---
 

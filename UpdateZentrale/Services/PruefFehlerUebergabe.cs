@@ -84,12 +84,23 @@ public static class PruefFehlerUebergabe
     private static bool Gesperrt(string id, Einstellungen einstellungen)
         => einstellungen.Fuer(id).PruefFehlerUebergebenAm is { } zuletzt && DateTime.Now - zuletzt < ClaudeUebergabe.Sperrfrist;
 
+    /// <summary>Re-checks running right now; UI thread only.</summary>
+    private static int _nachpruefungen;
+
+    /// <summary>How often the waits look again; short in the tests.</summary>
+    internal static TimeSpan Takt { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Starts the session; replaced in the tests, where no launcher may run.</summary>
+    internal static Func<string, string, Func<string>, Task<(string? Problem, bool Vielleicht)>> SitzungStarten { get; set; } = ClaudeUebergabe.SitzungStartenAsync;
+
     private static async Task SammelnAsync(Einstellungen einstellungen)
     {
         try
         {
-            while (SammelpruefungLaeuft || SammelLaeuft?.Invoke() == true || DateTime.Now - _letzterEingang < Ruhezeit)
-                await Task.Delay(TimeSpan.FromSeconds(2));
+            // A re-check walks its cards one by one: without waiting for its end, a slow second card sent the first one's
+            // failure off alone, and two sessions repaired the same app side by side.
+            while (_nachpruefungen > 0 || SammelpruefungLaeuft || SammelLaeuft?.Invoke() == true || DateTime.Now - _letzterEingang < Ruhezeit)
+                await Task.Delay(Takt);
             var faelle = Offen.Values.ToList();
             Offen.Clear();
             _sammler = null;
@@ -151,7 +162,7 @@ public static class PruefFehlerUebergabe
             einstellungen.Speichern();
 
             var kennung = faelle.Count == 1 ? faelle[0].Eintrag.Id : "sammel-" + faelle.Count;
-            (problem, vielleicht) = await ClaudeUebergabe.SitzungStartenAsync("pruefung-" + kennung,
+            (problem, vielleicht) = await SitzungStarten("pruefung-" + kennung,
                 "UpdateZentrale: Prueffehler " + kennung, () => AuftragText(faelle));
             Diagnose.Ereignis(problem is null ? Schwere.Info : Schwere.Warnung, "uebergabe", "pruefung.start",
                               problem ?? "Sitzung gestartet", null,
@@ -186,6 +197,7 @@ public static class PruefFehlerUebergabe
     /// </summary>
     private static async Task NachpruefenAsync(List<Fall> faelle, TimeSpan pause, Einstellungen einstellungen)
     {
+        _nachpruefungen++;
         try
         {
             await Task.Delay(pause);
@@ -193,7 +205,7 @@ public static class PruefFehlerUebergabe
             {
                 // Read before every card: a batch may start while the loop runs.
                 while (SammelpruefungLaeuft || SammelLaeuft?.Invoke() == true)
-                    await Task.Delay(TimeSpan.FromSeconds(2));
+                    await Task.Delay(Takt);
                 if (f.Erneut is null || !f.NochAktuell()) continue;   // fixed or replaced meanwhile: no mark
                 Nachgeprueft.Add(f.Eintrag.Id);
                 var lief = false;
@@ -206,6 +218,10 @@ public static class PruefFehlerUebergabe
         catch (Exception diagAusnahme)
         {
             Diagnose.Gefangen(diagAusnahme, "uebergabe", Schwere.Warnung);
+        }
+        finally
+        {
+            _nachpruefungen--;
         }
     }
 

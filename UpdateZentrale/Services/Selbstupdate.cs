@@ -14,6 +14,9 @@ public static class Selbstupdate
     /// <summary>The argument that tells the script who started it.</summary>
     public static string PidArgument => " -AppPid " + Environment.ProcessId;
 
+    /// <summary>The app ends on purpose (self-update, Windows shutting down): closing then asks nothing.</summary>
+    public static bool EndetVonSelbst { get; set; }
+
     /// <summary>
     /// Ends the app after a short moment, so queued UI updates and log lines still run. The helper
     /// sees the process go and takes over.
@@ -21,6 +24,7 @@ public static class Selbstupdate
     public static async Task AppBeendenAsync()
     {
         Diagnose.Ereignis(Schwere.Info, "selbstupdate", "selbstupdate.beenden", "Selbst-Update: die App beendet sich für den Helfer.");
+        EndetVonSelbst = true;
         await Task.Delay(TimeSpan.FromMilliseconds(500));
         System.Windows.Application.Current?.Dispatcher.Invoke(() => System.Windows.Application.Current.Shutdown());
     }

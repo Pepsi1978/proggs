@@ -44,8 +44,17 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
 
         protokoll.Report("gebaut: " + installiert + " | Quelle: " + quelle);
 
-        return Einordnen(installiert, quelle, hinterstand, quellstandNeuer, !string.IsNullOrWhiteSpace(eintrag.RepoOrdner));
+        var urteil = Einordnen(installiert, quelle, hinterstand, quellstandNeuer, !string.IsNullOrWhiteSpace(eintrag.RepoOrdner));
+        return eintrag.Id.Equals(ViewModels.Sammelplan.SelbstId, StringComparison.OrdinalIgnoreCase) ? MitBlockadeHinweis(urteil, abgleich) : urteil;
     }
+
+    /// <summary>
+    /// The app builds itself past a blocked checkout, but reads programs.json and the helper scripts from it: fixes there do
+    /// not arrive while the card says "current". Said on this one card, with the files that block.
+    /// </summary>
+    internal static PruefErgebnis MitBlockadeHinweis(PruefErgebnis urteil, AbgleichErgebnis? abgleich)
+        => abgleich is not { GeholtOk: true, GezogenOk: false } ? urteil
+            : urteil with { Meldung = (urteil.Meldung + " ⚠ Programmkatalog und Hilfsskripte sind auf altem Stand: " + abgleich.Meldung).Trim() };
 
     /// <summary>
     /// The verdict of a check. A git query that failed is "unknown", never "current": the card
