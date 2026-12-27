@@ -236,7 +236,7 @@ public sealed class RepoVorspulenTests : IDisposable
 
         var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
 
-        Assert.Equal(0, lauf.ExitCode);
+        Assert.True(lauf.ExitCode == 0, lauf.Ausgabe);
         Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
         var inhalt = File.ReadAllText(Path.Combine(klon, "geteilt.md"));
         Assert.Contains("A-oben", inhalt);
@@ -275,13 +275,70 @@ public sealed class RepoVorspulenTests : IDisposable
 
         var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
 
-        Assert.Equal(0, lauf.ExitCode);
+        Assert.True(lauf.ExitCode == 0, lauf.Ausgabe);
         Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
         var inhalt = File.ReadAllText(Path.Combine(klon, "notiz.md"));
         Assert.Contains("B-lokal", inhalt);
         Assert.Contains("ANHANG", inhalt);
         Assert.DoesNotContain("<<<<<<<", inhalt);
         Assert.Empty(Git(klon, "stash list"));
+    }
+
+    [Fact]
+    public async Task Beiderseits_geloeschte_Notizen_sind_kein_halbes_Vorspulen()
+    {
+        // 27.12.2026: 12 notes deleted here and upstream passed for a killed fast-forward. The reset that "finished" it
+        // left the upstream change of settings.json as a local undo -- the next commit would have reverted it.
+        var alt = Enumerable.Range(0, 12).ToDictionary(i => "notiz" + i + ".md", _ => "n\n");
+        alt["settings.json"] = "a\nb\nc\nd\ne\nf\ng\n";
+        var klon = KleinAufbauen(alt, new() { ["settings.json"] = "a\nb\nc\nd\ne\nf\nG-origin\n" });
+        var arbeit = Path.Combine(_wurzel, "arbeit");
+        for (var i = 0; i < 12; i++) { File.Delete(Path.Combine(arbeit, "notiz" + i + ".md")); File.Delete(Path.Combine(klon, "notiz" + i + ".md")); }
+        Git(arbeit, "add -A");
+        Git(arbeit, "commit -m aufgeraeumt");
+        Git(arbeit, "push");
+        Git(klon, "fetch");
+        File.WriteAllText(Path.Combine(klon, "settings.json"), "A-lokal\nb\nc\nd\ne\nf\ng\n");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.True(lauf.ExitCode == 0, lauf.Ausgabe);
+        var inhalt = File.ReadAllText(Path.Combine(klon, "settings.json"));
+        Assert.Contains("A-lokal", inhalt);
+        Assert.Contains("G-origin", inhalt);
+    }
+
+    [Fact]
+    public async Task Eine_lokal_geloeschte_Notiz_blockiert_das_Vorspulen_nicht()
+    {
+        var klon = KleinAufbauen(new() { ["notiz.md"] = "alt\n", ["OpenLauncher/models.json"] = "alt\n" },
+                                 new() { ["notiz.md"] = "neu\n", ["OpenLauncher/models.json"] = "origin\n" });
+        File.Delete(Path.Combine(klon, "notiz.md"));
+        File.WriteAllText(Path.Combine(klon, "OpenLauncher", "models.json"), "lokal\n");   // a runtime file: resolved by the app itself
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.True(lauf.ExitCode == 0, lauf.Ausgabe);
+        Assert.Equal(Git(klon, "rev-parse origin/main"), Git(klon, "rev-parse HEAD"));
+        Assert.Equal("neu", File.ReadAllText(Path.Combine(klon, "notiz.md")).Trim());
+        Assert.Equal("lokal", File.ReadAllText(Path.Combine(klon, "OpenLauncher", "models.json")).Trim());
+    }
+
+    [Fact]
+    public async Task Ein_alter_Autostash_ueberlebt_den_Konflikt_einer_Laufzeitdatei()
+    {
+        var klon = KleinAufbauen(new() { ["OpenLauncher/models.json"] = "alt\n", ["x.txt"] = "x\n" }, new() { ["OpenLauncher/models.json"] = "origin\n" });
+        File.WriteAllText(Path.Combine(klon, "x.txt"), "fremde Arbeit\n");
+        Git(klon, "stash store -m autostash " + Git(klon, "stash create"));   // someone's leftover, named like ours
+        Git(klon, "checkout -- x.txt");
+        File.WriteAllText(Path.Combine(klon, "OpenLauncher", "models.json"), "lokal\n");
+
+        var lauf = await RepoAbgleich.VorspulenAsync(klon, nutzerStart: true, gitLaeuft: () => false);
+
+        Assert.True(lauf.ExitCode == 0, lauf.Ausgabe);
+        Assert.Single(Git(klon, "stash list").Split('\n'));
+        Assert.Contains("fremde Arbeit", Git(klon, "show stash@{0}:x.txt"));
+        Assert.Empty(Git(klon, "diff --cached --name-only"));
     }
 
     [Fact]

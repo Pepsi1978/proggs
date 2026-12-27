@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.IO;
 namespace UpdateZentrale.Services;
 
 /// <summary>
@@ -22,4 +24,32 @@ public static class Selbstupdate
         await Task.Delay(TimeSpan.FromMilliseconds(500));
         System.Windows.Application.Current?.Dispatcher.Invoke(() => System.Windows.Application.Current.Shutdown());
     }
+
+    /// <summary>
+    /// Why the helper could not swap in the new build after <paramref name="seit"/>; null when it did, or has not run. Read
+    /// from its log: without this the self-update stayed "pending" for seven days, and the button with it.
+    /// </summary>
+    internal static string? HelferFehler(string logDatei, DateTime seit)
+    {
+        if (!File.Exists(logDatei)) return null;
+        string? fehler = null;
+        try
+        {
+            foreach (var zeile in Protokollierung.LiesAlleZeilen(logDatei))
+            {
+                if (zeile.Length < 21 || !DateTime.TryParseExact(zeile[..19], "dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var zeit)
+                    || zeit < seit.AddSeconds(-1)) continue;
+                var text = zeile[19..].Trim();
+                if (text.StartsWith("FEHLER:", StringComparison.Ordinal)) fehler = text["FEHLER:".Length..].Trim();
+                else if (text.StartsWith("Neue Fassung gestartet", StringComparison.Ordinal)) fehler = null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnose.Gefangen(ex, "selbstupdate", Schwere.Info);
+        }
+        return fehler;
+    }
+
+    internal static string LogDatei => Path.Combine(Protokollierung.Ordner, "selbstupdate.log");
 }

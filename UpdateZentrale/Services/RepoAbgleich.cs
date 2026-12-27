@@ -141,12 +141,17 @@ public static class RepoAbgleich
             // changing the same note always collide on that one line, and the uncommitted note then
             // blocked every update for good (15.12.2026). Only that line is aligned with HEAD, and only
             // when the re-check proves nothing else conflicts; otherwise the file gets its exact bytes back.
+            // A file deleted here and changed upstream does not hold up a plain fast-forward -- git writes it anew. The
+            // prediction calls it a conflict all the same, so one other colliding file (models.json) blocked the update
+            // because of notes nobody misses. Brought back first, exactly as the fast-forward itself would do.
             var angeglichen = new List<Angeglichen>();
+            var geholt = new List<string>();
             var sauber = false;
             try
             {
+                geholt = await GeloeschteZurueckholenAsync(repoWurzel, kollidiert, abbruch);
                 angeglichen = await StempelAngleichenAsync(repoWurzel, kollidiert, abbruch);
-                if (angeglichen.Count > 0 && !abbruch.IsCancellationRequested)
+                if (angeglichen.Count + geholt.Count > 0 && !abbruch.IsCancellationRequested)
                 {
                     // null = git could not tell (lock, timeout, cancel): no proof, so treated as a conflict.
                     var nochmal = await UeberschneidungAsync(repoWurzel, abbruch);
@@ -157,11 +162,16 @@ public static class RepoAbgleich
             finally
             {
                 if (!sauber && angeglichen.Count > 0) StempelZuruecksetzen(repoWurzel, angeglichen);
+                if (!sauber && geholt.Count > 0) DateienLoeschen(geholt.Select(p => Path.Combine(repoWurzel, p)).ToArray());
             }
             if (sauber)
             {
-                Berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
-                                                     + string.Join(", ", angeglichen.Select(a => a.Pfad)) + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.");
+                if (angeglichen.Count > 0)
+                    Berichten(protokoll, "repo.stempel", "Nur die Zeitstempel-Zeile „modified:“ kollidierte ("
+                                                         + string.Join(", ", angeglichen.Select(a => a.Pfad)) + "): an den Stand von HEAD angeglichen, der übrige lokale Inhalt bleibt.");
+                if (geholt.Count > 0)
+                    Berichten(protokoll, "repo.geloescht", "Lokal gelöscht, auf origin geändert: " + string.Join(", ", geholt.Take(5))
+                                                           + (geholt.Count > 5 ? " …" : "") + " – wie beim normalen Vorspulen wieder angelegt.");
                 kollidiert = [];
             }
             if (kollidiert.Count > 0)
@@ -169,6 +179,7 @@ public static class RepoAbgleich
                                              + (kollidiert.Count > 5 ? " …" : "") + " – nichts vorgespult, nichts gestasht.", false);
         }
 
+        var stashVorher = await ObersterStashAsync(repoWurzel, abbruch);
         var mitStash = await Kommandozeile.AusfuehrenAsync("git", "merge --ff-only --quiet --autostash @{u}",
             VorspulZeitlimit, repoWurzel, abbruch);
         // git reports success here: the tree is at the upstream, the local changes wait in the stash.
@@ -178,18 +189,20 @@ public static class RepoAbgleich
         {
             // Only runtime files collided and they are resolved: the stash is fully applied, the
             // fast-forward succeeded and the stash entry would only be a stale duplicate (as on the Mac).
-            // Dropped only when the top entry really is this autostash -- otherwise it may hold the only
-            // copy of the local work, or be an older stash of someone else.
-            if (await LaufzeitdateienEntkonfliktenAsync(repoWurzel, protokoll, abbruch) && await AutostashObenAsync(repoWurzel, abbruch))
+            if (await LaufzeitdateienEntkonfliktenAsync(repoWurzel, protokoll, abbruch))
             {
                 // A conflicted apply leaves the cleanly merged paths staged; a clean autostash leaves them
                 // unstaged. Otherwise a parallel session's `git commit` without paths takes them along.
-                await Kommandozeile.AusfuehrenAsync("git", "reset --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
-                await Kommandozeile.AusfuehrenAsync("git", "stash drop --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+                var entmerkt = await Kommandozeile.AusfuehrenAsync("git", "reset --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+                // Dropped only when the top entry is this very autostash, i.e. new since the merge began: an older
+                // "autostash" (this checkout holds several) may be the only copy of someone's work.
+                var stashNachher = await ObersterStashAsync(repoWurzel, abbruch);
+                if (entmerkt.ExitCode == 0 && stashNachher is not null && stashNachher != stashVorher && await AutostashObenAsync(repoWurzel, abbruch))
+                    await Kommandozeile.AusfuehrenAsync("git", "stash drop --quiet", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
                 Berichten(protokoll, "repo.laufzeitdatei", "Nur Laufzeitdateien kollidierten, der Autostash ist vollständig übernommen.");
                 return mitStash;
             }
-            return mitStash with { ExitCode = 1 };
+            return mitStash with { ExitCode = 1, Ausgabe = (mitStash.Ausgabe + "\n" + StashKonflikte[1]).Trim() };
         }
         return mitStash;
     }
@@ -338,6 +351,26 @@ public static class RepoAbgleich
                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>Restores the colliding files that are merely missing on disk; returns which. All or none.</summary>
+    private static async Task<List<string>> GeloeschteZurueckholenAsync(string repoWurzel, List<string> kollidiert, CancellationToken abbruch)
+    {
+        var fehlen = kollidiert.Where(p => !File.Exists(Path.Combine(repoWurzel, p))).ToList();
+        if (fehlen.Count == 0) return [];
+        var liste = Path.Combine(Path.GetTempPath(), "updatezentrale-pfade-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await File.WriteAllLinesAsync(liste, fehlen, new UTF8Encoding(false), abbruch);
+            // From the index: a deletion someone staged is a decision, and git then refuses here.
+            var holen = await Kommandozeile.AusfuehrenAsync("git", "checkout --pathspec-from-file=\"" + liste + "\"",
+                TimeSpan.FromMinutes(2), repoWurzel, abbruch);
+            return holen.ExitCode == 0 ? fehlen : [];
+        }
+        finally
+        {
+            DateienLoeschen(liste);
+        }
+    }
+
     /// <summary>The first "modified:" line of a leading YAML frontmatter, without its line break.</summary>
     private static readonly Regex StempelZeile =
         new(@"\A---\r?\n(?:(?!---\r?\n)[^\r\n]*\r?\n)*?(?<zeile>[ \t]*modified:[^\r\n]*)", RegexOptions.Compiled);
@@ -372,11 +405,13 @@ public static class RepoAbgleich
             var datei = Path.Combine(repoWurzel, pfad);
             if (!pfad.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || !File.Exists(datei)) continue;
             // Only HEAD's stamp line, not the whole note: every command's output lands in the diagnostics log.
+            // -n: the line number in front keeps the line's indentation. Kommandozeile trims every output, and the notes'
+            // "  modified:" (below "metadata:") came back without it -- the aligned line then never matched HEAD.
             var head = await Kommandozeile.AusfuehrenAsync("git",
-                $"-c core.quotePath=false grep -h -m 1 -E \"^[[:blank:]]*modified:\" HEAD -- \"{pfad}\"",
+                $"-c core.quotePath=false grep -h -n -m 1 -E \"^[[:blank:]]*modified:\" HEAD -- \"{pfad}\"",
                 TimeSpan.FromMinutes(1), repoWurzel, abbruch);
             if (head.ExitCode != 0 || head.Abgelaufen || head.Abgebrochen) continue;
-            var headZeile = (head.Ausgabe ?? "").Split('\n').Select(z => z.TrimEnd('\r')).FirstOrDefault(StempelAllein.IsMatch);
+            var headZeile = (head.Ausgabe ?? "").Split('\n').Select(z => Regex.Replace(z.TrimEnd('\r'), @"^\d+:", "")).FirstOrDefault(StempelAllein.IsMatch);
             if (headZeile is null) continue;
             try
             {
@@ -431,6 +466,13 @@ public static class RepoAbgleich
     private static bool IstObjektId(string z)
         => z.Length is 40 or 64 && z.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
+    /// <summary>The commit of the topmost stash entry; null when there is none or git cannot tell.</summary>
+    private static async Task<string?> ObersterStashAsync(string repoWurzel, CancellationToken abbruch)
+    {
+        var oben = await Kommandozeile.AusfuehrenAsync("git", "rev-parse -q --verify refs/stash", TimeSpan.FromMinutes(1), repoWurzel, abbruch);
+        return oben.ExitCode == 0 ? GitZeilen(oben.Ausgabe).FirstOrDefault(IstObjektId) : null;
+    }
+
     private static async Task<bool> AutostashObenAsync(string repoWurzel, CancellationToken abbruch)
     {
         var oben = await Kommandozeile.AusfuehrenAsync("git", "stash list -1 --format=%gs", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
@@ -447,7 +489,7 @@ public static class RepoAbgleich
         => StashKonflikte.Any(k => (ausgabe ?? "").Contains(k, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The unmerged paths; empty when there are none or git cannot tell.</summary>
-    private static async Task<List<string>> KonfliktDateienAsync(string repoWurzel, CancellationToken abbruch)
+    internal static async Task<List<string>> KonfliktDateienAsync(string repoWurzel, CancellationToken abbruch)
     {
         var offen = await Kommandozeile.AusfuehrenAsync("git", "diff --name-only --diff-filter=U", TimeSpan.FromMinutes(2), repoWurzel, abbruch);
         return offen.ExitCode == 0 ? GitZeilen(offen.Ausgabe).ToList() : [];
@@ -602,8 +644,14 @@ public static class RepoAbgleich
             DateienLoeschen(tempIndex, tempIndex + ".lock");
         }
 
+        // A killed run WRITES files. Files deleted both here and upstream prove nothing: 12 notes removed on two machines
+        // passed for a half-finished run, and the reset then turned an upstream change of settings.json into a local undo.
+        var geloescht = await Kommandozeile.AusfuehrenAsync("git", nurPfade + " --diff-filter=D", limit, repoWurzel, abbruch);
+        if (geloescht.ExitCode != 0) return null;
+        var fehlen = Pfade(geloescht.Ausgabe);
+
         var eigeneArbeit = geaendert.Count(zuUpstream.Contains);
-        if (!IstHalbesVorspulen(geaendert.Count - eigeneArbeit, eigeneArbeit)) return null;
+        if (!IstHalbesVorspulen(geaendert.Count(p => !zuUpstream.Contains(p) && !fehlen.Contains(p)), eigeneArbeit)) return null;
 
         var nachholen = zuUpstream
             .Where(p => !geaendert.Contains(p) || !File.Exists(Path.Combine(repoWurzel, p)))

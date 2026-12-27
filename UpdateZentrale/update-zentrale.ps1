@@ -57,7 +57,8 @@ if ($LASTEXITCODE -eq 0 -and $orte.Count -eq 2) {
 
 $projektDir = $PSScriptRoot
 $zielDir    = Join-Path $projektDir 'bin\Release\net8.0-windows10.0.19041.0\win-x64'
-$zwischen   = Join-Path $projektDir 'obj\selbstupdate'
+# Je Lauf ein eigener Ordner: ein zweites Selbst-Update raeumte sonst weg, was der Helfer des ersten gerade kopiert.
+$zwischen   = Join-Path $projektDir "obj\selbstupdate-$PID"
 $exe        = Join-Path $zielDir 'UpdateZentrale.exe'
 $helferSkript = Join-Path $projektDir 'werkzeuge\selbstupdate-helfer.ps1'
 $helferLog  = Join-Path $env:LOCALAPPDATA 'UpdateZentrale\logs\selbstupdate.log'
@@ -68,7 +69,25 @@ $antwort = (New-Object -ComObject WScript.Shell).Popup(
 if ($antwort -eq -1) { Write-Output 'UPDATEZENTRALE_UPDATE_STATUS=no-answer'; exit 0 }
 if ($antwort -ne 6)  { Write-Output 'UPDATEZENTRALE_UPDATE_STATUS=cancelled'; exit 0 }
 
+# Reste abgebrochener Laeufe (aelter als eine Stunde, da arbeitet kein Helfer mehr damit).
+Get-ChildItem (Join-Path $projektDir 'obj') -Directory -Filter 'selbstupdate*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 if (Test-Path $zwischen) { Remove-Item $zwischen -Recurse -Force }
+
+# Die laufende Fassung kann vor HEAD liegen: Blockierte fremde Arbeit das Vorspulen, wurde origin/main direkt gebaut. Ein
+# Aufruf ohne -Quelle (eine Sitzung, die App ohne Netz) baute dann das aeltere HEAD und installierte einen Rueckschritt.
+$gemerkt = Join-Path $zielDir 'quelle-commit.txt'
+if ($Quelle -eq 'HEAD' -and (Test-Path $gemerkt)) {
+    $gebaut = (Get-Content $gemerkt -Raw).Trim()
+    $kopf = git -C $projektDir rev-parse HEAD 2>$null
+    if ($gebaut -match '^[0-9a-f]{40}$' -and $gebaut -ne $kopf) {
+        git -C $projektDir merge-base --is-ancestor HEAD $gebaut 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output "Die laufende Fassung ($($gebaut.Substring(0, 9))) liegt vor HEAD -- gebaut wird sie statt des aelteren HEAD."
+            $Quelle = $gebaut
+        }
+    }
+}
 
 # Aus dem committeten Stand (HEAD) bauen, nie aus der Arbeitskopie: parallele Sitzungen lassen dort
 # halbfertige, nicht committete Aenderungen liegen, die nicht kompilieren (08.12.2026: CS0117/CS0103
@@ -76,7 +95,7 @@ if (Test-Path $zwischen) { Remove-Item $zwischen -Recurse -Force }
 # kein worktree (wuerde ganz proggs auschecken). Almanach: bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md.
 # Das tar von Windows (bsdtar) fest: aus Git Bash gestartet fuehrt der PATH sonst zu GNU tar, das
 # "C:\..." als entfernten Rechner "C:" liest (Exit 128).
-$snapshot = Join-Path $projektDir 'obj\selbstupdate-quelle'
+$snapshot = Join-Path $projektDir "obj\selbstupdate-quelle-$PID"
 $csproj   = Join-Path $projektDir 'UpdateZentrale.csproj'
 $offen    = @()
 $abzugOk  = $false

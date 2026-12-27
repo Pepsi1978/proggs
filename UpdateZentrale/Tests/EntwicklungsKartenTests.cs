@@ -26,9 +26,9 @@ public sealed class EntwicklungsKartenTests
     public void Update_per_Install_nutzt_immer_die_Kennung()
     {
         var ps = new ProgrammEintrag { WingetId = "Microsoft.PowerShell", WingetName = "PowerShell", WingetUpdatePerInstall = true };
-        Assert.Equal("install --id Microsoft.PowerShell --exact", WingetAktualisierer.UpdateBefehl(ps));
+        Assert.Equal("install --id Microsoft.PowerShell --exact --force", WingetAktualisierer.UpdateBefehl(ps));
         ps.WingetInstallerTyp = "wix";
-        Assert.Equal("install --id Microsoft.PowerShell --exact --installer-type wix", WingetAktualisierer.UpdateBefehl(ps));
+        Assert.Equal("install --id Microsoft.PowerShell --exact --force --installer-type wix", WingetAktualisierer.UpdateBefehl(ps));
         Assert.Equal("upgrade --id Go --exact", WingetAktualisierer.UpdateBefehl(new ProgrammEintrag { WingetId = "Go" }));
     }
 
@@ -122,7 +122,7 @@ public sealed class EntwicklungsKartenTests
             var abfragen = 0;
             WindowsInstaller.Laeuft = () => ++abfragen <= 2;   // busy twice, then idle
             Assert.True(await WindowsInstaller.AbwartenAsync(TimeSpan.FromSeconds(10), CancellationToken.None));
-            Assert.Equal(3, abfragen);
+            Assert.True(abfragen >= 3, abfragen.ToString());   // other test classes may ask the shared probe meanwhile
 
             WindowsInstaller.Laeuft = () => true;
             Assert.False(await WindowsInstaller.AbwartenAsync(TimeSpan.FromMilliseconds(30), CancellationToken.None));
@@ -157,7 +157,7 @@ public sealed class EntwicklungsKartenTests
 
         var erwartet = Environment.GetEnvironmentVariable("JAVA_HOME", EnvironmentVariableTarget.User)
                        ?? Environment.GetEnvironmentVariable("JAVA_HOME", EnvironmentVariableTarget.Machine);
-        Assert.Equal(erwartet, umgebung.GetValueOrDefault("JAVA_HOME"));
+        Assert.Equal(string.IsNullOrWhiteSpace(erwartet) ? null : erwartet, umgebung.GetValueOrDefault("JAVA_HOME"));   // empty = not set
         Assert.NotEqual("alt", umgebung["PATH"]);
         Assert.Contains(@"\Windows\System32", umgebung["PATH"], StringComparison.OrdinalIgnoreCase);
     }

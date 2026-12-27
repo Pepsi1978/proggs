@@ -279,8 +279,8 @@ alle Terminalfenster samt laufender CLI-Sitzungen.
   `werkzeuge/selbstupdate-helfer.ps1`. Kam das Update aus der App, übergibt sie ihre Prozessnummer (`-AppPid`): sie schreibt
   Protokoll und Verlauf fertig und beendet sich danach selbst (etwa eine Sekunde nach dem Build); der Helfer wartet nur auf
   das Ende genau dieses Prozesses (höchstens 60 s), kopiert die neue Fassung (`robocopy /R:5 /W:1`) und startet sie. Kam es
-  von außen, schließt er die App nach einer Sekunde. Schlägt das Kopieren fehl, startet er die bisherige Fassung wieder und
-  sagt das. Jeder Schritt steht in `%LOCALAPPDATA%\UpdateZentrale\logs\selbstupdate.log`. Wer die App vorher von Hand
+  von außen, schließt er die App nach einer Sekunde. Vor dem Kopieren sichert er die laufende Fassung; schlägt es fehl,
+  kommt sie vollständig zurück und startet wieder, und die Karte zeigt den Grund sofort statt sieben Tage „Neustart nötig“ (1.3.184). Jeder Schritt steht in `%LOCALAPPDATA%\UpdateZentrale\logs\selbstupdate.log`. Wer die App vorher von Hand
   schließt, schadet nichts: der Helfer kopiert und startet trotzdem.
 * **Gradle, Kotlin, uv** – ohne winget-Paket und ohne Selbst-Update. `werkzeuge/zip-werkzeug.ps1 -Werkzeug …` lädt die
   neueste Fassung beim Hersteller, entpackt sie nach `%LOCALAPPDATA%\Programs\<Werkzeug>\<Version>` und lässt die Junction
@@ -383,5 +383,6 @@ Läuft die UpdateZentrale, sperrt sie `bin\Release\…\UpdateZentrale.exe` (MSB3
 ## Prüfbau und Tests neben parallelen Sitzungen
 
 - Baut die Arbeitskopie wegen fremder halbfertiger Änderungen nicht: `git worktree add --detach <scratchpad>/wt origin/main`, nur die eigenen Dateien hineinkopieren, dort bauen. Die volle Testsuite braucht über 60 s, deshalb `dotnet test --filter` auf die betroffenen Klassen.
-- Stand 12.12.2026 scheitern in der vollen Suite schon vorher 7 Tests (ProviderZustand Winget, UpdateKette Haengendes_Lesen, EntwicklungsKarten Install, Warten_auf_den_Windows_Installer und Kindprozesse_JAVA_HOME, Hinterstand, RepoVorspulen Autostash); KartenUpdateKette Genau_ein_Abschluss wackelt nur unter Last. Sie gehen nicht auf die eigene Änderung zurück, kein Vorher-Lauf nötig. Seit 24.12.2026 auch RepoVorspulen modified_Stempel.
+- Seit 27.12.2026 (1.3.184) ist die volle Suite grün; ein roter Test ist ein echter Befund. Der lange rote Stempel-Test hatte einen Fehler angezeigt, der das Vorspulen blockierte. Ausnahme: aus Git Bash gestartet scheitert `Nur_Quellcode_Commits_zaehlen` (`cannot find 'sh' in PATH`), deshalb aus PowerShell starten.
+- Schnell: einmal `dotnet build UpdateZentrale/Tests`, dann die Klassen in mehreren gleichzeitigen `dotnet test --no-build --filter …`. Immer Debug: `-c Release` scheitert, weil die laufende App `bin\Release` sperrt. Die Tests schreiben nur in einen Temp-Ordner, nie in `%LOCALAPPDATA%\UpdateZentrale`.
 - `dotnet test` nie mit `-o` in einen Ordner außerhalb des Repos: Drei Tests (PowerShell_Name, Versionsdatei, Warten_auf_den_Windows_Installer) scheiterten so am 24.12.2026 und waren ohne `-o` grün. Das Testprojekt hat ein eigenes `bin`, die laufende App stört nicht.

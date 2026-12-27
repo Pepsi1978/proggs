@@ -31,6 +31,11 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         var hinterstand = await HinterstandAsync(Pfade.RepoWurzel, eintrag.RepoOrdner, protokoll, abbruch,
             bereitsGeholt: abgleich is { GeholtOk: true }, basis: GebauterCommit(eintrag));
 
+        // Commits are waiting although the sync ran: the checkout is blocked, HEAD still names the old version.
+        // Shown and remembered as the target is what will really be built.
+        if (hinterstand > 0 && QuellVersion(eintrag, "origin/main") is { Length: > 0 } wartend && CliAktualisierer.Vergleiche(wartend, quelle) > 0)
+            quelle = wartend;
+
         // Signal 2: is the source version newer than the built exe? Compared numerically --
         // a prefix test called "1.24.5" current for an exe built from "1.24.50".
         var quellstandNeuer = !string.IsNullOrWhiteSpace(quelle)
@@ -64,7 +69,9 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
             return new PruefErgebnis(UpdateZustand.Unbekannt, installiert, quelle,
                 "Der Git-Stand ließ sich nicht abfragen – ob neue Commits vorliegen, ist unbekannt.");
 
-        return new PruefErgebnis(UpdateZustand.Aktuell, installiert, quelle, "Gebauter Stand ist aktuell.");
+        // Built from origin/main past a blocked checkout: HEAD still names an older version, and the card read "1.0.114 → 1.0.110".
+        return new PruefErgebnis(UpdateZustand.Aktuell, installiert,
+            CliAktualisierer.Vergleiche(quelle, installiert) < 0 ? installiert : quelle, "Gebauter Stand ist aktuell.");
     }
 
     public async Task<PruefErgebnis> AktualisierenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
@@ -84,6 +91,13 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         // unpushed local commits (diverged history) that build would silently leave them out.
         var ausGitMoeglich = !string.IsNullOrWhiteSpace(eintrag.QuellArgument)
                              && await IstVorfahrAsync(Pfade.RepoWurzel, "HEAD", "origin/main", abbruch);
+        // "0 behind" does not mean clean: a collided stash pop leaves conflict markers after HEAD has moved. On 22.12.2026 the
+        // launcher was built and started that way, could not read models.json and fell back to its default model list.
+        // A script that builds a commit from git is not affected.
+        if (string.IsNullOrWhiteSpace(eintrag.QuellArgument) && KonflikteImOrdner(await RepoAbgleich.KonfliktDateienAsync(Pfade.RepoWurzel, abbruch), eintrag.RepoOrdner) is { Count: > 0 } konflikte)
+            return new PruefErgebnis(UpdateZustand.Fehler,
+                Meldung: "Ungelöste Git-Konflikte in " + string.Join(", ", konflikte.Take(5)) + (konflikte.Count > 5 ? " …" : "")
+                         + " – nichts gebaut, nichts beendet. Erst die Konflikte auflösen.");
         // Off the UI thread: the folder of the launcher carries thousands of profile files.
         var lokalNeuer = await Task.Run(() => LokaleQuelleNeuer(eintrag, protokoll), abbruch);
         if (!DarfSkriptStarten(hinterstand, !string.IsNullOrWhiteSpace(eintrag.RepoOrdner), lokalNeuer))
@@ -146,6 +160,10 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
 
         return Auswerten(lauf, eintrag.StatusPraefix, !string.IsNullOrWhiteSpace(exeVorher) && exeVorher == exeNachher, selbst);
     }
+
+    internal static List<string> KonflikteImOrdner(IEnumerable<string> konflikte, string? ordner)
+        => string.IsNullOrWhiteSpace(ordner) ? []
+            : konflikte.Where(d => d.Replace('\\', '/').StartsWith(ordner.Trim('/', '\\').Replace('\\', '/') + "/", StringComparison.OrdinalIgnoreCase)).ToList();
 
     /// <summary>
     /// Without a git answer the script would build whatever is on disk. That is only worth a run
@@ -412,14 +430,31 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
         return status;
     }
 
+    /// <summary>
+    /// The built version. The exe of a .NET app is only its host, the code sits in the dll beside it: a copy run that
+    /// stumbled over a locked dll left a new exe with the old code, and the card called that "current". The older of the two counts.
+    /// </summary>
+    internal static string GebauteVersion(string exe)
+    {
+        static string Lesen(string datei)
+        {
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(datei);
+            return info.FileVersion ?? info.ProductVersion ?? "";
+        }
+        var version = Lesen(exe);
+        var dll = Path.ChangeExtension(exe, ".dll");
+        if (!File.Exists(dll)) return version;
+        var code = Lesen(dll);
+        return code.Length > 0 && CliAktualisierer.Vergleiche(code, version) < 0 ? code : version;
+    }
+
     private static string InstallierteVersion(ProgrammEintrag eintrag)
     {
         var exe = Pfade.Aufloesen(eintrag.ExePfadWirksam);
         if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return "";
         try
         {
-            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe);
-            return info.FileVersion ?? info.ProductVersion ?? "";
+            return GebauteVersion(exe);
         }
         catch (Exception diagAusnahme)
         {
@@ -435,14 +470,14 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
     /// Falls back to the working copy when git cannot answer.
     /// See bugs/bug-cases/2026-12-08-updatezentrale-selbstupdate-baut-fremde-arbeitskopie.md.
     /// </summary>
-    private static string QuellVersion(ProgrammEintrag eintrag)
+    private static string QuellVersion(ProgrammEintrag eintrag, string stand = "HEAD")
     {
         if (string.IsNullOrWhiteSpace(eintrag.ProjektDatei)) return "";
         var datei = Path.Combine(Pfade.RepoWurzel, eintrag.ProjektDatei.Replace('/', Path.DirectorySeparatorChar));
         try
         {
-            var text = CommitteterInhalt(Pfade.RepoWurzel, eintrag.ProjektDatei.Replace('\\', '/'))
-                       ?? (File.Exists(datei) ? File.ReadAllText(datei) : "");
+            var text = CommitteterInhalt(Pfade.RepoWurzel, eintrag.ProjektDatei.Replace('\\', '/'), stand)
+                       ?? (stand == "HEAD" && File.Exists(datei) ? File.ReadAllText(datei) : "");
             var treffer = Regex.Match(text, @"<Version>\s*([^<\s]+)\s*</Version>");
             return treffer.Success ? treffer.Groups[1].Value : "";
         }
@@ -454,7 +489,7 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
     }
 
     /// <summary>The file's content at HEAD (git show), or null when git fails or takes over 10 s.</summary>
-    private static string? CommitteterInhalt(string repoWurzel, string relativ)
+    private static string? CommitteterInhalt(string repoWurzel, string relativ, string stand)
     {
         try
         {
@@ -468,7 +503,7 @@ public sealed class RepoSkriptAktualisierer : IAktualisierer
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
             };
             start.ArgumentList.Add("show");
-            start.ArgumentList.Add("HEAD:" + relativ);
+            start.ArgumentList.Add(stand + ":" + relativ);
             using var prozess = System.Diagnostics.Process.Start(start);
             if (prozess is null) return null;
             var ausgabe = prozess.StandardOutput.ReadToEndAsync();

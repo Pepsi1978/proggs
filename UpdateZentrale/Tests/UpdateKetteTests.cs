@@ -275,12 +275,15 @@ public sealed class UpdateKetteTests
             StandHaengt = true
         };
         var kette = new UpdateKette(p, new ProgrammEintrag(), new Progress<string>()) { AbschlussLesegrenze = TimeSpan.FromMilliseconds(50) };
-        using var abbruch = new CancellationTokenSource();
-        abbruch.Cancel();
-        var u = await kette.AusfuehrenAsync("A", Offen("2.0"), abbruch.Token);
+        var u = await kette.AusfuehrenAsync("A", Offen("2.0"), CancellationToken.None);
 
         Assert.Equal(LaufErgebnis.Fehlgeschlagen, u.Ergebnis);
         Assert.Equal(UpdateKette.NichtLesbar, u.FingerabdruckNachher);
+
+        // A cancel gives no verdict of its own: the card reads the real state back (ProgrammViewModel.NachAbbruchAsync).
+        using var abbruch = new CancellationTokenSource();
+        abbruch.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => kette.AusfuehrenAsync("A", Offen("2.0"), abbruch.Token));
     }
 
     // 9
@@ -437,11 +440,8 @@ public sealed class KartenUpdateKetteTests
         Assert.Equal(LaufErgebnis.Erfolgreich, JsonSerializer.Deserialize<UpdateBericht>(eintraege[0])!.Ergebnis);
 
         var tag = File.ReadAllLines(Protokollierung.TagesDatei());
-        var kopf = Array.FindIndex(tag, z => z.Contains("Update-Lauf: Karte " + id));
-        Assert.True(kopf >= 0);
-        var fuesse = tag.Skip(kopf).TakeWhile((z, i) => i == 0 || !z.StartsWith("Update-Lauf:"))
-            .Count(z => z.StartsWith("Ergebnis:"));
-        Assert.Equal(1, fuesse);
+        // Runs of other test classes interleave in the same daily file: the footer names its program itself.
+        Assert.Single(tag, z => z.StartsWith("Programm:") && z.Contains(id));
         Assert.Single(tag, z => z.Contains("Update-Lauf: Karte " + id));
     }
 

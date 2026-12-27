@@ -600,7 +600,10 @@ public sealed partial class ProgrammViewModel : ObservableObject
             "Ausstehendes Update vom " + offen.Zeit.ToString("dd.MM.yyyy") + " prüfen");
         var jetzt = await _aktualisierer.FingerabdruckAsync(Eintrag, CancellationToken.None);
         pruefung ??= await _aktualisierer.PruefenAsync(Eintrag, new Progress<string>(_ => { }), CancellationToken.None);
-        if (UpdateKette.StagedUrteil(offen, jetzt, pruefung, DateTime.Now) is not { } urteil)
+        // The own update: this process was started by the helper, so its attempt is over -- a failed swap is known at once.
+        var helfer = Eintrag.Id.Equals(Sammelplan.SelbstId, StringComparison.OrdinalIgnoreCase) ? Selbstupdate.HelferFehler(Selbstupdate.LogDatei, offen.Zeit) : null;
+        if ((helfer is null ? UpdateKette.StagedUrteil(offen, jetzt, pruefung, DateTime.Now)
+                            : (LaufErgebnis.Fehlgeschlagen, "Die neue Fassung wurde nicht eingespielt: " + helfer)) is not { } urteil)
         {
             vorgang.Beenden("weiter-ausstehend", "Ziel noch nicht nachweislich übernommen.");
             return;
