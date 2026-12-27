@@ -78,6 +78,7 @@ public partial class SettingsDialog : Window
                 ParakeetDownloadButton.Content = "Fehler — erneut laden";
             }
         };
+        InitGermanRewrite();
         var groqModelInitial = (GroqModelSetting.Current ?? fileConfig?.WhisperModel) == GroqModelSetting.LargeV3 ? 1 : 0;
         GroqModelBox.SelectedIndex = groqModelInitial;
         GeminiKeyOrderBox.SelectedIndex = GeminiKeyOrderSetting.PaidFirst ? 1 : 0;
@@ -115,6 +116,7 @@ public partial class SettingsDialog : Window
                 GroqModelSetting.Save(GroqModelBox.SelectedIndex == 1
                     ? GroqModelSetting.LargeV3
                     : GroqModelSetting.Turbo);
+            SaveGermanRewrite();
             GeminiKeyOrderSetting.Save(paidFirst: GeminiKeyOrderBox.SelectedIndex == 1);
             TranscriptionModeSetting.Save(TranscriptionModeBox.SelectedIndex == 1
                 ? TranscriptionModeSetting.Smart

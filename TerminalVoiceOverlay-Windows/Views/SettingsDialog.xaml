@@ -160,6 +160,45 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Karte: Gutes Deutsch ueber das ChatGPT-/Codex-Konto -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardHeader}" Text="Gutes Deutsch (ChatGPT-/Codex-Konto)"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <TextBlock Text="Status:" Foreground="#FFCCCCCC" FontSize="12"/>
+                                <TextBlock x:Name="CodexStatus" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="6,0,0,0"/>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <Button x:Name="BtnCodexLogin" Content="Mit ChatGPT anmelden"
+                                        Background="#FF16A34A" Foreground="White"
+                                        BorderThickness="0" Padding="14,6" Cursor="Hand" Margin="0,0,8,0"/>
+                                <Button x:Name="BtnCodexLogout" Content="Abmelden"
+                                        Style="{StaticResource SecondaryButton}"/>
+                            </StackPanel>
+                            <StackPanel x:Name="CodexCodePanel" Visibility="Collapsed" Margin="0,0,0,10">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Dein Anmeldecode (liegt schon in der Zwischenablage)"/>
+                                <TextBox x:Name="CodexCodeBox" Style="{StaticResource DarkBox}" IsReadOnly="True"
+                                         FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,0,6"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Füge den Code auf der geöffneten OpenAI-Seite ein und bestätige. Lass dieses Fenster so lange offen, es meldet sich von selbst. Der Code gilt 15 Minuten."/>
+                            </StackPanel>
+                            <CheckBox x:Name="GermanRewriteCheck" Style="{StaticResource DarkCheck}"
+                                      Content="Eingesprochenen Text in gutes Deutsch umwandeln" Margin="0,0,0,10"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Welches Modell schreibt den Text um?"/>
+                            <ComboBox x:Name="CodexModelBox"
+                                      Background="#FF1B1B1B" Foreground="Black"
+                                      BorderBrush="#FF454545" BorderThickness="1"
+                                      Padding="8,6" FontSize="13" Margin="0,0,0,10"/>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Wie gründlich soll es nachdenken?"/>
+                            <ComboBox x:Name="CodexEffortBox"
+                                      Background="#FF1B1B1B" Foreground="Black"
+                                      BorderBrush="#FF454545" BorderThickness="1"
+                                      Padding="8,6" FontSize="13" Margin="0,0,0,8"/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="Mit Häkchen schreibt das Modell jedes Diktat um, bevor es eingefügt und abgeschickt wird: ohne Füllwörter, in vollständigen Sätzen mit richtigen Satzzeichen, Umständliches einfacher erklärt, aber genauso ausführlich. Es ersetzt dann die Gemini-Korrektur, egal ob G oder W gewählt ist. Das läuft über dein ChatGPT-Abo und dauert je Diktat etwas länger, mit mehr Nachdenken deutlich länger. Klappt es einmal nicht, wird der Text wie bisher eingefügt und du bekommst einen Hinweis."/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Karte: Persoenliches Woerterbuch -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>

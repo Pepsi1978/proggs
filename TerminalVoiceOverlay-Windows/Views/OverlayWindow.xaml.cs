@@ -2847,6 +2847,32 @@ namespace TerminalVoiceOverlay.Views
             });
         }
 
+        /// <summary>
+        /// Schreibt das Diktat ueber das ChatGPT-Konto in gutes Deutsch um, wenn das Haekchen in den
+        /// Einstellungen gesetzt ist. Liefert null, wenn es aus ist oder scheitert: dann laeuft der
+        /// bisherige Weg weiter (Gemini oder Rohtext), kein Diktat geht verloren. Ein Fehlschlag
+        /// wird als Tray-Hinweis gemeldet.
+        /// </summary>
+        private static async Task<string?> TryRewriteGermanAsync(string transcript, string turnId, string kind)
+        {
+            if (string.IsNullOrWhiteSpace(transcript)) return null;
+            var settings = GermanRewrite.Load();
+            if (!settings.Enabled) return null;
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var text = await GermanRewrite.RewriteAsync(transcript, settings);
+                DiagLog.Perf("VoiceTurn", "german_rewrite_done", sw, ("turn", turnId), ("kind", kind), ("model", settings.Model), ("effort", settings.Effort), ("inChars", transcript.Length), ("outChars", text.Length));
+                return text;
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Error("VoiceTurn", "german_rewrite_failed", ex, ("turn", turnId), ("kind", kind), ("model", settings.Model), ("ms", sw.ElapsedMilliseconds));
+                App.ShowTrayBalloon("Nicht in gutes Deutsch umgewandelt", ex.Message);
+                return null;
+            }
+        }
+
         /// <summary>Main mic button — start / stop recording.</summary>
         private async void BtnMic_Click(object sender, RoutedEventArgs e)
         {
@@ -2905,9 +2931,11 @@ namespace TerminalVoiceOverlay.Views
                     // andere Korrektur-Brille aufsetzen kann.
                     _lastCorrectableRaw = transcript;
 
+                    // "In gutes Deutsch umwandeln" ersetzt die Gemini-Korrektur; null = aus oder gescheitert.
+                    var german = await TryRewriteGermanAsync(transcript, turnId, "main");
                     string finalText;
                     var geminiResolveSw = Stopwatch.StartNew();
-                    var activeGemini = geminiEnabled ? await GetActiveGeminiClientAsync() : null;
+                    var activeGemini = german == null && geminiEnabled ? await GetActiveGeminiClientAsync() : null;
                     DiagLog.Perf("VoiceTurn", "gemini_resolve", geminiResolveSw, ("turn", turnId), ("kind", "main"), ("enabled", geminiEnabled), ("available", activeGemini != null));
                     if (activeGemini != null)
                     {
@@ -2928,7 +2956,7 @@ namespace TerminalVoiceOverlay.Views
                     }
                     else
                     {
-                        finalText = transcript;
+                        finalText = german ?? transcript;
                     }
 
                     // Wrap the dictation with PromptBoard always-on prompts
@@ -3125,9 +3153,11 @@ namespace TerminalVoiceOverlay.Views
                     // Re-Correct-Cache fuer die BTW-Spur ebenfalls fuellen
                     _lastCorrectableRaw = transcript;
 
+                    // "In gutes Deutsch umwandeln" ersetzt die Gemini-Korrektur; null = aus oder gescheitert.
+                    var german = await TryRewriteGermanAsync(transcript, turnId, "btw");
                     string finalText;
                     var geminiResolveSw = Stopwatch.StartNew();
-                    var btwGemini = geminiEnabled ? await GetActiveGeminiClientAsync() : null;
+                    var btwGemini = german == null && geminiEnabled ? await GetActiveGeminiClientAsync() : null;
                     DiagLog.Perf("VoiceTurn", "gemini_resolve", geminiResolveSw, ("turn", turnId), ("kind", "btw"), ("enabled", geminiEnabled), ("available", btwGemini != null));
                     if (btwGemini != null)
                     {
@@ -3148,7 +3178,7 @@ namespace TerminalVoiceOverlay.Views
                     }
                     else
                     {
-                        finalText = transcript;
+                        finalText = german ?? transcript;
                     }
 
                     // BTW prefix stays simple (no always-on chaining here —
@@ -5517,7 +5547,7 @@ namespace TerminalVoiceOverlay.Views
                 DiagLog.Write("VoiceTurn", "retranscribe_done",
                     ("turn", turnId), ("chars", transcript.Length));
 
-                string finalText = transcript;
+                string finalText = await TryRewriteGermanAsync(transcript, turnId, "retranscribe") ?? transcript;
                 if (_promptPanel?.IsInputWindowVisible == true)
                 {
                     _promptPanel.RouteVoiceTextToInput(finalText, autoEnterEnabled);

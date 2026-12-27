@@ -61,6 +61,8 @@ and its timestamp derive from it at build time.
 | `Services/SpeechToTextRouter.cs` | Picks Groq / Gemini / Parakeet per recording; Groq is the last step for any Gemini failure and also when Gemini finds no speech (Groq's local pre-filter rejects real silence before sending); Whisper hallucination guard stays Groq-only |
 | `Services/TranscriptionEngineSetting.cs` | Engine switch (`groq` / `gemini` = Transcribe 1 / `gemini-3.5` / `parakeet`), stored as `SK/VoiceOverlays/transcription-engine.txt` |
 | `Services/ParakeetLocalClient.cs` | **Offline speech-to-text** (`parakeet`): parakeet-primeline via NuGet `org.k2fsa.sherpa.onnx`, CPU, 4 threads. Model (~640 MB, pinned revision of `flozen1981/parakeet-primeline-onnx`, same as winidi/dictate) in `%LOCALAPPDATA%\VoiceOverlays\`, shared by TVO/CVO, downloaded from Settings. Never falls back to Groq/Gemini |
+| `Services/CodexAccount.cs` | ChatGPT/Codex login (device code), live model list and text requests via `chatgpt.com/backend-api/codex`. Own token, DPAPI-encrypted in `%LOCALAPPDATA%\VoiceOverlays\tvo-codex-auth.dpapi`; never share it with Jarvis/OpenLauncher/Codex CLI (refresh token rotates). New models need a current `CodexVersion` |
+| `Services/GermanRewrite.cs` | Checkbox "Eingesprochenen Text in gutes Deutsch umwandeln": rewrites every dictation before pasting, replaces the Gemini correction. Settings in `SK/VoiceOverlays/german-rewrite.json`. On failure the previous path runs (Gemini or raw text) plus a tray hint. UI: `Views/SettingsDialog.Codex.cs` |
 | `Services/TerminalController.cs` | Win32 keyboard simulation for terminals (keybd_event) |
 | `Services/TerminalWatcher.cs` | SetWinEventHook for target app detection |
 | `Views/OverlayWindow.xaml` | WPF overlay UI (XAML layout) |
