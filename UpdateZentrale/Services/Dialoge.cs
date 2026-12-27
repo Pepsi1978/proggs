@@ -53,7 +53,11 @@ public static class Dialoge
         {
             fenster.Topmost = true;
         }
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
         var antwort = fenster.ShowDialog() == true;
+        if (frage && !fenster.OhneAntwort)
+            Diagnose.Ereignis(Schwere.Info, "dialog", "dialog.antwort", titel + " → " + (antwort ? "Ja" : "Nein"), null,
+                              new Dictionary<string, object?> { ["sekunden"] = Math.Round(uhr.Elapsed.TotalSeconds, 1) });
         if (fenster.OhneAntwort)
             Diagnose.Ereignis(Schwere.Warnung, "dialog", "dialog.ohne-antwort", "Keine Antwort in " + (int)frist.TotalSeconds + " s: " + titel);
         return antwort;

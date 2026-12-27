@@ -113,6 +113,16 @@ Abgelegt wird alles in `%LOCALAPPDATA%\UpdateZentrale\logs\`:
 * `verlauf.jsonl` – eine Zeile je Lauf, maschinenlesbar. Daraus lädt die App beim Start, was
   zuletzt passiert ist. Seit 1.3.31 mit `DauerSekunden` (ganzer Klick, Vorprüfung bis Urteil) sowie `SammelId`,
   `SammelPhase` und `SammelPosition`, wenn der Lauf Teil von „Alle Updates installieren" war.
+* `probleme.jsonl` – **alles, was nicht klappte** (seit 1.3.183): gescheiterte, abgebrochene und nicht verifizierte Updates, Prüfungen
+  ohne Ergebnis oder über 30 s, Repo-Abgleich, abgewiesene Starts, unbeantwortete Fenster, Übergaben, Ausnahmen. Je Problem der Befehl
+  darunter mit Exit-Code und dem Ende seiner Ausgabe, ob es der versteckte Start war, und ein Schlüssel: Dasselbe Problem am selben Tag
+  ist nur eine kurze Zeile `wiederholt`. Geheimnisse sind maskiert. Bleibt über die 30 Tage der Tagesprotokolle hinaus (höchstens
+  5 MB, dann fällt die ältere Hälfte weg). Gefüllt wird die Datei an der einen Stelle, durch die jedes Diagnose-Ereignis läuft
+  (`Services/Problemprotokoll.cs`); neue Provider brauchen dafür nichts Eigenes. Der UpdateZentrale-Optimierer beginnt damit.
+* `prueflaeufe.jsonl` – je Prüflauf aller Karten eine Zeile: Version, sichtbar oder versteckt, Gesamtdauer, Repo-Abgleich, je Karte
+  Millisekunden und Zustand. Damit ist die Geschwindigkeit auch über Monate vergleichbar.
+* `diagnose-JJJJ-MM-TT.jsonl` – jeder Schritt einzeln: Vorgänge, Karten, Befehle mit Argumenten, Dauer, Exit-Code und Ausgabe, Antworten
+  in den Ja/Nein-Fenstern (30 Tage).
 * `sammellaeufe.jsonl` – je Sammellauf eine Zeile `plan` (Reihenfolge, Phase, parallel ja/nein, erwartete Dauer,
   gemessen oder geschätzt) und eine Abschlusszeile mit Beginn, Ende, Dauer und Ergebnis je Programm sowie der
   Gesamtdauer. Damit lassen sich Reihenfolge und Schätzungen später gegen die echten Zeiten prüfen.

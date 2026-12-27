@@ -31,6 +31,12 @@ Der versteckte Anmeldestart der Zentrale liest nur, er startet nie eine Sitzung.
 Windows `python -X utf8 Werkzeuge/updatezentrale-optimierer/optimierer.py <befehl>`, Mac `python3 …`.
 Testschalter wie beim Flaschenhals-Konsolidierer, Präfix `UZOPT_` (`UZOPT_SIM`, `UZOPT_MODELS`, `UZOPT_HOST`, `UZOPT_JSON`).
 
+## Auswertung der Protokolle
+
+`auswerten.py [--seit JJJJ-MM-TT] [--pfad N]` liest nur und fasst zusammen, was auf diesem Rechner lief und was nicht klappte: Updates,
+Probleme je Ursache (`logs/probleme.jsonl` der Zentrale, für ältere Tage die Diagnose), Fehler aus den `verlauf.log` der Werkzeuge, Dauer
+der Prüfläufe und Befehle, kritischer Pfad. Ohne `--seit` ab der letzten Prüfung. Grundlage jedes Prüflaufs.
+
 ## Einstellungen (`konfig.json`)
 
 `intervallTage` 8, `claimStunden`, `maxVersuche`, `fehlerPauseStunden`, `launcher` mit Profil, Modus und Effort.

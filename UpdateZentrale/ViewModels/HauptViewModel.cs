@@ -577,6 +577,10 @@ public sealed partial class HauptViewModel : ObservableObject
         PruefGesamt = Math.Max(liste.Count, 1);
         PruefFertig = 0;
 
+        var beginn = DateTime.Now;
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var karten = new Dictionary<string, object>();
+
         // The own tools are built from ~/proggs, so the checkout is brought up to date first --
         // once for all of them, and before any card reads a version from it.
         string? repoHinweis = null;
@@ -586,7 +590,7 @@ public sealed partial class HauptViewModel : ObservableObject
             var abgleich = await RepoAbgleich.AbgleichenAsync(Pfade.RepoWurzel, erzwingen: true);
             if (!abgleich.GezogenOk) repoHinweis = abgleich.Meldung;
         }
-
+        var repoMs = uhr.ElapsedMilliseconds;
         // All at once: the checks wait on different things (winget, the registries, git).
         // Only winget itself is queued, inside its provider. One after the other the same pass
         // took five minutes; the slowest single check now sets the pace.
@@ -596,12 +600,14 @@ public sealed partial class HauptViewModel : ObservableObject
                                                                    + (offen.Count > 4 ? " …" : ""));
         async Task EinerAsync(ProgrammViewModel p)
         {
+            var ab = uhr.ElapsedMilliseconds;
             try
             {
                 await p.PruefenImSammelAsync(besitz);
             }
             finally
             {
+                karten[p.Eintrag.Id] = new { ab, ms = uhr.ElapsedMilliseconds - ab, zustand = p.Zustand.ToString() };
                 offen.Remove(p.Name);
                 PruefFertig++;
                 Anzeigen();
@@ -614,6 +620,12 @@ public sealed partial class HauptViewModel : ObservableObject
         KopfStatus = "Prüfung abgeschlossen – " + UpdateZusammenfassung + "."
                      + (repoHinweis is null ? "" : "  ·  " + repoHinweis);
         PruefungEnde = DateTime.Now;
+        Protokollierung.PrueflaufSchreiben(new
+        {
+            zeit = beginn, version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3),
+            hintergrund = App.Hintergrundstart && !App.FensterSichtbar, dauerMs = uhr.ElapsedMilliseconds, repoMs, repo = repoHinweis,
+            updates = AnzahlUpdates, karten
+        });
     }
 
     /// <summary>

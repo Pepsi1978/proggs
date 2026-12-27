@@ -21,6 +21,7 @@ public partial class App : Application
         // update runs could meet on the same installer.
         // e.Args carries the handoff PID when this is the elevated successor of a running instance.
         var hintergrund = e.Args.Any(a => a.Equals(HintergrundSchalter, StringComparison.OrdinalIgnoreCase));
+        Hintergrundstart = hintergrund;
         if (!Einzelstart.Beanspruchen(e.Args) && !ZweiterStartUebernimmt(hintergrund))
         {
             Shutdown();
@@ -73,6 +74,9 @@ public partial class App : Application
     }
 
     public const string HintergrundSchalter = "--hintergrund";
+
+    /// <summary>This process is the hidden check at logon -- noted in the logs, whose times are not those of a start by hand.</summary>
+    public static bool Hintergrundstart { get; private set; }
 
     /// <summary>
     /// Another instance holds the lock. A start by hand asks it to show its window and waits for the confirmation.

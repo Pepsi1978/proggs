@@ -218,6 +218,22 @@ public static class Protokollierung
         }
     }
 
+    /// <summary>
+    /// prueflaeufe.jsonl: one line per check of all cards -- duration, the repo sync in it, and per card milliseconds and
+    /// state. Kept beyond the 30 days of the diagnostics, so the speed of today can be compared with that of months ago.
+    /// </summary>
+    public static void PrueflaufSchreiben(object eintrag)
+    {
+        try
+        {
+            Anhaengen(Path.Combine(Ordner, "prueflaeufe.jsonl"), JsonSerializer.Serialize(eintrag, Optionen) + "\n");
+        }
+        catch (Exception ex)
+        {
+            Diagnose.Ausnahme(ex, "protokoll", "Prüflauf schreiben", Schwere.Warnung);
+        }
+    }
+
     /// <returns>false when Explorer could not be started -- the reason is in the diagnostics.</returns>
     public static bool OrdnerOeffnen()
     {

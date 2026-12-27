@@ -204,6 +204,7 @@ public static class Diagnose
             ["betriebssystem"] = RuntimeInformation.OSDescription,
             ["dotnet"] = RuntimeInformation.FrameworkDescription,
             ["erhoeht"] = Rechte.IstErhoeht,
+            ["hintergrund"] = App.Hintergrundstart,
             ["sitzung"] = SitzungId
         };
     }
@@ -225,7 +226,7 @@ public static class Diagnose
     /// <summary>
     /// Deletes diagnostics and daily logs older than the retention period -- judged by BOTH the
     /// date in the name and the last write time, so an active or recently written file is never
-    /// touched. verlauf.jsonl is history and stays.
+    /// touched. verlauf.jsonl is history and stays; probleme.jsonl and prueflaeufe.jsonl stay too, bounded by size.
     /// </summary>
     public static int Aufraeumen(string ordner, DateTime jetzt, int tage = AufbewahrungTage)
     {
@@ -251,6 +252,8 @@ public static class Diagnose
                 Ausnahme(ex, "diagnose", "Aufräumen von " + Path.GetFileName(datei), Schwere.Warnung);
             }
         }
+        Problemprotokoll.Kuerzen(Path.Combine(ordner, "probleme.jsonl"));
+        Problemprotokoll.Kuerzen(Path.Combine(ordner, "prueflaeufe.jsonl"));
         return geloescht;
     }
 
@@ -271,6 +274,14 @@ public static class Diagnose
         catch
         {
             // Serialising a strange value must never cost the caller anything.
+        }
+        try
+        {
+            Problemprotokoll.Beobachten(schwere, komponente, typ, meldung, vorgang, dauerMs, ergebnis, daten);
+        }
+        catch
+        {
+            // The event itself is already in the daily diagnostics; a full or locked disk must not cost the caller anything.
         }
         finally
         {
