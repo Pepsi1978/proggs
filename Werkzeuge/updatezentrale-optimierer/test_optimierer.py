@@ -63,6 +63,34 @@ class Optimierer(unittest.TestCase):
         self.assertEqual(self.lauf("freigeben", "--grund", "x"), 0)
         self.assertEqual((uz.stand_lesen()["status"], uz.stand_lesen()["host"]), ("in_arbeit", "Power-PC"))
 
+    def test_gleichzeitiger_anspruch_des_konsolidierers_gewinnt_nur_einmal(self):
+        # Beide Karten im selben Sammellauf: Beim ersten Blick ist das andere Buch noch frei, beim Schreiben nicht mehr.
+        blicke = []
+
+        def andere():
+            blicke.append(1)
+            return "" if len(blicke) == 1 else "Der Flaschenhals-Konsolidierer auf HP"
+        echt, uz.anderer_lauf = uz.anderer_lauf, andere
+        try:
+            self.assertEqual(self.lauf("starten"), 0)
+        finally:
+            uz.anderer_lauf = echt
+        self.assertNotEqual(uz.stand_lesen().get("status"), "in_arbeit")
+        self.assertFalse(json.loads((SIM / "ausgabe.json").read_text(encoding="utf-8"))["gestartet"]["ok"])
+
+    def test_naechste_pruefung_beginnt_beim_stand_des_anspruchs(self):
+        # Was andere während des Laufs pushen, muss der nächste Lauf sehen.
+        os.environ["UZOPT_COMMIT"] = "aaaaaaaaa"
+        try:
+            self.lauf("starten")
+            os.environ["UZOPT_COMMIT"] = "bbbbbbbbb"
+            self.assertEqual(self.lauf("melden", "--ergebnis", "erledigt", "--zusammenfassung", "x"), 0)
+        finally:
+            del os.environ["UZOPT_COMMIT"]
+        letzte = uz.stand_lesen()["letztePruefung"]
+        self.assertEqual(letzte["commit"], "aaaaaaaaa")
+        self.assertIn("aaaaaaaaa..origin/main", uz.aenderungs_befehl(letzte))
+
     def test_auftrag_ist_vollstaendig_ersetzt(self):
         text = uz.auftrag_text("claude-opus-5-6[1m]", {})
         self.assertNotIn("{{", text)

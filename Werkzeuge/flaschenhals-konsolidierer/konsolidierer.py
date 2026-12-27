@@ -428,6 +428,15 @@ def portierer_laeuft() -> str:
     return ""
 
 
+def anderer_lauf() -> str:
+    """„Der <Name> auf <Host>“, solange eine Sitzung läuft, die an denselben Dateien arbeitet, sonst ""."""
+    if h := optimierer_laeuft():
+        return f"Der UpdateZentrale-Optimierer auf {h}"
+    if h := portierer_laeuft():
+        return f"Der UpdateZentrale-Portierer auf {h}"
+    return ""
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Wochenlauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
@@ -438,12 +447,8 @@ def befehl_starten(args) -> int:
         # Franks Knopf „Manuell starten“: Intervall, Ruhezeit und Fehlerpause überspringen. Laufende Sitzungen, die
         # gegenseitige Sperre, offline und der atomare Anspruch gelten weiter.
         l = {**l, "zustand": "faellig"}
-    if l["zustand"] == "faellig" and (anderer := optimierer_laeuft()):
-        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Optimierer läuft gerade auf {anderer}; "
-                                                          "der Konsolidierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
-        return 0
-    if l["zustand"] == "faellig" and (anderer := portierer_laeuft()):
-        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Portierer läuft gerade auf {anderer}; "
+    if l["zustand"] == "faellig" and (anderer := anderer_lauf()):
+        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {anderer} läuft gerade; "
                                                           "der Konsolidierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
         return 0
     if l["zustand"] != "faellig":
@@ -473,6 +478,10 @@ def befehl_starten(args) -> int:
         if gewonnen.get("zeit") and akt.get("status") == "in_arbeit" and akt.get("host") == host() \
                 and akt.get("zeit") == gewonnen["zeit"]:
             return akt
+        # In jeder Runde gegen das eben geholte Buch: Der Push gelingt nur, wenn origin/main seither unverändert ist. So
+        # können zwei Karten desselben Sammellaufs oder zwei Rechner nicht gleichzeitig beanspruchen.
+        if anderer := anderer_lauf():
+            return f"{anderer} läuft gerade"
         if akt.get("letzteKonsolidierung") != letzte_vorher:
             return "inzwischen von einem anderen Rechner konsolidiert"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):

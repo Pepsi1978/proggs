@@ -71,7 +71,7 @@ class Konsolidierer(unittest.TestCase):
         self.assertEqual(fk.lage({"status": "fehler", "zeit": vor(stunden=2)})["zustand"], "blockiert")
         self.assertEqual(fk.lage({"status": "fehler", "zeit": vor(stunden=25)})["zustand"], "faellig")
 
-    def test_starten_beansprucht_mit_neuestem_sichtbarem_opus_und_effort_xhigh(self):
+    def test_starten_beansprucht_mit_neuestem_sichtbarem_opus_und_effort_aus_konfig(self):
         d = self.lauf("starten")
         g = d["gestartet"]
         self.assertTrue(g["ok"])
@@ -152,6 +152,20 @@ class Konsolidierer(unittest.TestCase):
             del os.environ["FLASCHENHALS_OPTIMIERER_HOST"]
         self.assertFalse(d["gestartet"]["ok"])
         self.assertIn("Optimierer", d["gestartet"]["text"])
+        self.assertNotEqual(fk.stand_lesen().get("status"), "in_arbeit")
+
+    def test_gleichzeitiger_anspruch_des_optimierers_gewinnt_nur_einmal(self):
+        blicke = []
+
+        def andere():  # beim ersten Blick frei, beim Schreiben hat der andere schon beansprucht
+            blicke.append(1)
+            return "" if len(blicke) == 1 else "Der UpdateZentrale-Optimierer auf HP"
+        echt, fk.anderer_lauf = fk.anderer_lauf, andere
+        try:
+            d = self.lauf("starten")
+        finally:
+            fk.anderer_lauf = echt
+        self.assertFalse(d["gestartet"]["ok"])
         self.assertNotEqual(fk.stand_lesen().get("status"), "in_arbeit")
 
     def test_laufender_portierer_verhindert_den_start(self):

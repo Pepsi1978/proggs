@@ -7,9 +7,10 @@ Gemeinsame Logik für beide Zentralen. Zwei Richtungen, je ein Buch auf origin/m
 - `windows-nach-mac` (Karte „Windows-UpdateZentrale-Portierer“ in der Mac-UpdaterZentrale): das Gegenstück.
 Ohne `--richtung` ergibt sich die Richtung aus der Plattform (Windows: mac-nach-windows, sonst windows-nach-mac).
 
-1. `status` zählt die Kandidaten: Commits seit `bisCommit` (Buch), die den Quellordner ändern, aber NICHT zugleich den
-   Zielordner (im Gleichschritt gebaut = schon portiert) und keine Portierungs-Markierung tragen („Portierung von macOS“,
-   „Portierung von Windows“, „Gleichstand“: sonst pingpongten die Port-Commits zwischen den Richtungen). Fällig, wenn es
+1. `status` zählt die Kandidaten: Commits seit `bisCommit` (Buch), die Code oder Katalog der Quelle ändern (nicht nur Doku,
+   Tests oder die Version), aber NICHT zugleich Code im Ziel (im Gleichschritt gebaut = schon portiert) und keine
+   Portierungs-Markierung tragen („Portierung von macOS“, „Portierung von Windows“, „Gleichstand“: sonst pingpongten die
+   Port-Commits zwischen den Richtungen). „Gleichstand“ zählt nicht, wenn im Ziel nur Texte mitgingen. Fällig, wenn es
    Kandidaten gibt und der neueste mindestens `ruheMinuten` alt ist (an der Quelle wird nicht mehr gearbeitet). Ohne
    Buch ist es fällig (Erstabgleich der letzten `ersterLaufTage` Tage samt PORTING.md).
 2. `starten` beansprucht die Richtung atomar per Push ins Buch, hält dabei den Stand `basis` (origin/main) fest und
@@ -49,7 +50,8 @@ ERSATZ_MODELL = "claude-opus-5-6[1m]"
 K = json.loads((HIER / "konfig.json").read_text(encoding="utf-8"))
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 # Port-Commits und frühere Gleichstand-Commits zählen nie als neue Funktion der Quelle.
-MARKIERUNG = re.compile(r"Portierung von (macOS|Windows)|Gleichstand", re.IGNORECASE)
+PORTIERT = re.compile(r"Portierung von (macOS|Windows)", re.IGNORECASE)
+MARKIERUNG = re.compile(PORTIERT.pattern + r"|\bGleichstand\b", re.IGNORECASE)
 
 RICHTUNGEN = {
     "mac-nach-windows": {
@@ -273,27 +275,49 @@ def bereich(bis: str, ende: str = "origin/main") -> list[str]:
     return [f"--since={K['ersterLaufTage']} days ago", ende]
 
 
+# Doku, Tests und die Versionszeile sind keine Funktion, die der anderen Zentrale fehlen könnte.
+OHNE_FUNKTION = re.compile(r"\.md$|/Tests/|/tools/test\.sh$|/UpdateZentrale\.csproj$|/UpdaterZentrale/Info\.plist$")
+
+
+def ist_kandidat(betreff: str, dateien: list[str]) -> bool:
+    """Fehlt diese Änderung der Quelle im Ziel? Gleichschritt gilt nur, wenn auch im Ziel Code geändert wurde: Am 22.12.2026
+    zog ein Commit („Gleichstand“) am Mac nur README und Katalog mit, der Swift-Teil blieb liegen, und niemand merkte es."""
+    if PORTIERT.search(betreff):
+        return False
+
+    def arten(ordner: str) -> set[str]:
+        return {"katalog" if d.endswith("/programs.json") else "code"
+                for d in dateien if d.startswith(ordner + "/") and not OHNE_FUNKTION.search(d)}
+
+    quelle, ziel = arten(R["quelle"]), arten(R["ziel"])
+    if not quelle:
+        return False
+    if not any(d.startswith(R["ziel"] + "/") for d in dateien):
+        return not MARKIERUNG.search(betreff)
+    return ("code" in quelle and "code" not in ziel) or not ziel
+
+
 def kandidaten(bis: str, ende: str = "origin/main") -> list[dict]:
-    """Commits seit `bis` bis `ende`, die nur die Quell-Zentrale ändern und keine Portierung sind, neueste zuerst."""
+    """Commits seit `bis` bis `ende`, deren Änderung an der Quell-Zentrale im Ziel fehlt, neueste zuerst."""
     if SIM:
         return json.loads(os.environ.get("UZPORT_KANDIDATEN") or "[]")
 
-    def liste(pfad: str, b: list[str]) -> list[list[str]]:
-        aus = git("log", "--no-merges", "--format=%H%x09%ct%x09%s", *b, "--", pfad)
-        return [z.split("\t", 2) for z in aus.splitlines() if z.count("\t") >= 2]
+    def liste(b: list[str]) -> list[tuple[list[str], list[str]]]:
+        aus = git("-c", "core.quotePath=false", "log", "--no-merges", "--name-only", "--format=%x01%H%x09%ct%x09%s", *b,
+                  "--", R["quelle"], R["ziel"])
+        bloecke = [[z for z in block.splitlines() if z] for block in aus.split("\x01")]
+        return [(b[0].split("\t", 2), b[1:]) for b in bloecke if b and b[0].count("\t") >= 2]
 
-    b = bereich(bis, ende)
     try:
-        quelle = liste(R["quelle"], b)
+        commits = liste(bereich(bis, ende))
     except RuntimeError as e:
         if not bis:
             raise
         log(f"bisCommit {bis} nicht lesbar ({e}), nehme die letzten {K['ersterLaufTage']} Tage")
-        b = bereich("", ende)
-        quelle = liste(R["quelle"], b)
-    im_ziel = {h for h, _, _ in liste(R["ziel"], b)}
-    return [{"commit": h[:9], "zeit": int(t), "betreff": s} for h, t, s in quelle
-            if h not in im_ziel and not MARKIERUNG.search(s)]
+        commits = liste(bereich("", ende))
+    return [{"commit": h[:9], "zeit": int(t), "betreff": s,
+             "teilweise": any(d.startswith(R["ziel"] + "/") for d in dateien)}
+            for (h, t, s), dateien in commits if ist_kandidat(s, dateien)]
 
 
 def schon_portiert(bis: str, ende: str) -> list[dict]:
@@ -412,6 +436,7 @@ def auftrag_text(modell: str, stand: dict, kand: list[dict], basis: str) -> str:
     skript = "python -X utf8" if IST_WINDOWS else "python3"
     bis = stand.get("bisCommit") or ""
     liste = "\n".join(f"- {k['commit']} {datum_text(dt.datetime.fromtimestamp(k['zeit']).astimezone(), True)}: {k['betreff']}"
+                      + (" [im Ziel bisher nur Texte oder Katalog geändert, der Code-Teil fehlt]" if k.get("teilweise") else "")
                       for k in kand) or "- (keine einzelnen Commits gefunden: Erstabgleich, beide Zentralen vollständig vergleichen)"
     if bis:
         log_befehl = f"git log --no-merges -p {bis}..{basis[:9]} -- {R['quelle']}"
@@ -540,6 +565,10 @@ def befehl_starten(args) -> int:
         if gewonnen.get("zeit") and akt.get("status") == "in_arbeit" and akt.get("host") == host() \
                 and akt.get("zeit") == gewonnen["zeit"]:
             return akt  # Push lief in die Zeitüberschreitung, kam aber an: gewonnen
+        # In jeder Runde gegen das eben geholte Buch: Der Push gelingt nur, wenn origin/main seither unverändert ist. So
+        # beansprucht der Portierer nie neben Optimierer oder Konsolidierer, auch nicht im selben Augenblick.
+        if anderer := fremder_lauf():
+            return f"{anderer} läuft gerade an denselben Dateien; der Portierer startet nach dessen Ende (nächstes Prüfen)"
         if (akt.get("bisCommit") or "") != bis_vorher:
             return "inzwischen von einem anderen Rechner portiert"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
@@ -555,22 +584,6 @@ def befehl_starten(args) -> int:
     ok, grund = stand_schreiben(anspruch, f"{R['karte']}: Portierung beansprucht von {host()}")
     if not ok:
         ausgeben({**lage(stand_lesen(), kand), "gestartet": {"ok": False, "text": f"Nicht übernommen: {grund}"}}, args.json)
-        return 0
-    # Optimierer/Konsolidierer schreiben in andere Bücher, ein gleichzeitiger Anspruch (Sammellauf) scheitert also nie am
-    # Push. Nach dem eigenen Anspruch noch einmal nachsehen; läuft der andere inzwischen, tritt der Portierer zurück.
-    if not SIM:
-        holen()
-    if anderer := fremder_lauf():
-        def zurueck(akt: dict):
-            if akt.get("status") != "in_arbeit" or akt.get("host") != host() or akt.get("zeit") != gewonnen.get("zeit"):
-                return "nichts eigenes beansprucht"
-            return {**akt, "status": "frei", "zeit": jetzt(), "grund": f"{anderer} läuft",
-                    "versuch": max(0, int(akt.get("versuch") or 1) - 1)}
-
-        ok, grund = stand_schreiben(zurueck, f"{R['karte']}: Anspruch zurückgegeben ({anderer} läuft)")
-        log(f"Zurückgetreten, {anderer} läuft ({grund})")
-        ausgeben({**lage(stand_lesen(), kand), "gestartet": {"ok": False, "text": f"Nicht gestartet: {anderer} läuft gerade an denselben "
-                                                                                    "Dateien; der Portierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
         return 0
     versuch = gewonnen.get("versuch", 1)
     auftraege = zustand_ordner() / "auftraege"

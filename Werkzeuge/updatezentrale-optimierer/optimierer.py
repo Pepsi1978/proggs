@@ -438,6 +438,22 @@ def portierer_laeuft() -> str:
     return ""
 
 
+def anderer_lauf() -> str:
+    """„Der <Name> auf <Host>“, solange eine Sitzung läuft, die an denselben Dateien arbeitet, sonst ""."""
+    if h := konsolidierer_laeuft():
+        return f"Der Flaschenhals-Konsolidierer auf {h}"
+    if h := portierer_laeuft():
+        return f"Der UpdateZentrale-Portierer auf {h}"
+    return ""
+
+
+def origin_stand() -> str:
+    try:
+        return git("rev-parse", "--short=9", "origin/main").strip() if not SIM else os.environ.get("UZOPT_COMMIT", "")
+    except Exception:
+        return ""
+
+
 def befehl_starten(args) -> int:
     """Beansprucht den Prüflauf und schreibt den Auftrag. Den Launcher startet die Zentrale."""
     online = holen()
@@ -448,12 +464,8 @@ def befehl_starten(args) -> int:
         # Franks Knopf „Manuell starten“: Intervall, Ruhezeit und Fehlerpause überspringen. Laufende Sitzungen, die
         # gegenseitige Sperre, offline und der atomare Anspruch gelten weiter.
         l = {**l, "zustand": "faellig"}
-    if l["zustand"] == "faellig" and (anderer := konsolidierer_laeuft()):
-        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der Flaschenhals-Konsolidierer läuft gerade auf {anderer}; "
-                                                          "der Optimierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
-        return 0
-    if l["zustand"] == "faellig" and (anderer := portierer_laeuft()):
-        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: Der UpdateZentrale-Portierer läuft gerade auf {anderer}; "
+    if l["zustand"] == "faellig" and (anderer := anderer_lauf()):
+        ausgeben({**l, "gestartet": {"ok": False, "text": f"Nicht gestartet: {anderer} läuft gerade; "
                                                           "der Optimierer startet nach dessen Ende (nächstes Prüfen)."}}, args.json)
         return 0
     if l["zustand"] != "faellig":
@@ -483,6 +495,10 @@ def befehl_starten(args) -> int:
         if gewonnen.get("zeit") and akt.get("status") == "in_arbeit" and akt.get("host") == host() \
                 and akt.get("zeit") == gewonnen["zeit"]:
             return akt
+        # In jeder Runde gegen das eben geholte Buch: Der Push gelingt nur, wenn origin/main seither unverändert ist. So
+        # können zwei Karten desselben Sammellaufs oder zwei Rechner nicht gleichzeitig beanspruchen.
+        if anderer := anderer_lauf():
+            return f"{anderer} läuft gerade"
         if akt.get("letztePruefung") != letzte_vorher:
             return "inzwischen von einem anderen Rechner geprüft"
         if akt.get("status") == "in_arbeit" and not anspruch_verfallen(akt):
@@ -492,7 +508,8 @@ def befehl_starten(args) -> int:
             return "zu viele Fehlstarts"
         gewonnen["versuch"] = versuch
         gewonnen["zeit"] = jetzt()
-        return {**akt, "status": "in_arbeit", "host": host(), "zeit": gewonnen["zeit"], "versuch": versuch, "modell": modell, "grund": ""}
+        return {**akt, "status": "in_arbeit", "host": host(), "zeit": gewonnen["zeit"], "versuch": versuch, "modell": modell, "grund": "",
+                "basis": origin_stand()}
 
     ok, grund = stand_schreiben(anspruch, f"UpdateZentrale-Optimierer: Prüflauf beansprucht von {host()}")
     if not ok:
@@ -514,12 +531,10 @@ def befehl_starten(args) -> int:
 
 
 def befehl_melden(args) -> int:
-    try:
-        commit = git("rev-parse", "--short=9", "origin/main").strip() if not SIM else ""
-    except Exception:
-        commit = ""
-
     def meldung(akt: dict):
+        # Geprüft ist der Stand beim Anspruch, nicht der beim Melden: Was andere Sitzungen während des Laufs pushen, fehlte
+        # sonst im git-log-Befehl des nächsten Auftrags und bliebe für immer ungeprüft.
+        commit = akt.get("basis") or origin_stand()
         fremd = akt.get("status") == "in_arbeit" and akt.get("host") and not ist_eigener(akt["host"]) and not anspruch_verfallen(akt)
         if fremd:
             # Unser Anspruch ist verfallen, ein anderer Rechner hat neu beansprucht: dessen laufenden Anspruch nicht

@@ -12,8 +12,9 @@ Ohne `--richtung` gilt die Richtung der Plattform (Windows: mac-nach-windows, Ma
 ## Ablauf
 
 1. `status` liest das Buch `daten/<richtung>.json` auf origin/main und zählt die Kandidaten: Commits seit `bisCommit`, die
-   den Quellordner ändern, aber nicht zugleich den Zielordner (Gleichschritt = schon portiert) und keine Markierung
-   „Portierung von macOS“/„Portierung von Windows“/„Gleichstand“ tragen (sonst Ping-Pong zwischen den Richtungen).
+   Code oder Katalog der Quelle ändern (nicht nur Doku, Tests oder die Version), aber nicht zugleich Code im Ziel
+   (Gleichschritt = schon portiert) und keine Markierung „Portierung von macOS“/„Portierung von Windows“/„Gleichstand“ tragen
+   (sonst Ping-Pong zwischen den Richtungen). Gingen im Ziel nur README oder Katalog mit, bleibt der Commit Kandidat.
 2. Fällig, wenn es Kandidaten gibt und der neueste mindestens `ruheMinuten` alt ist; ohne Buch fällig (Erstabgleich).
 3. „Aktualisieren“ ruft `portierer.py starten`: Anspruch per Push (nur ein Rechner je Richtung gewinnt), der Stand
    `basis` (origin/main) wird festgehalten, Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung mit dem
