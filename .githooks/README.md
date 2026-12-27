@@ -24,8 +24,9 @@ build). Uses the auto-escape validator at
 - Triggered by BUG #29 from the finale-plugin run on 2026-05-22
 
 ### `pre-push`
-Runs `git fetch + git rebase origin/main` automatically before each push to
-`origin`, so concurrent CLI sessions never reject each other's pushes.
+Hands over to the single source `claude-code-setup/hooks/pre-push-fetch-rebase.sh`: fetch and rebase before a push of
+`HEAD` to `origin`, so concurrent CLI sessions never reject each other's pushes. Ledger pushes of the update tools (a
+commit made with `commit-tree`, not `HEAD`) never touch the work tree. Test: `python -X utf8 .githooks/test_pre_push.py`.
 
 ## Adding new hooks
 
