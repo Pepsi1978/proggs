@@ -71,8 +71,8 @@ function Start-WtCliRobust {
     # Wartet bis zu 8 s auf einen NEU entstandenen inneren CLI-Prozess und prüft,
     # ob er 3 s überlebt (das Kaltstart-Race tötet Fenster binnen ~2-3 s).
     # Rückgabe: ProcessId bei stabilem Erfolg, 0 bei Fehlschlag.
-    function _WaitInnerAlive([datetime]$since) {
-        $deadline = (Get-Date).AddSeconds(8)
+    function _WaitInnerAlive([datetime]$since, [int]$sekunden = 8) {
+        $deadline = (Get-Date).AddSeconds($sekunden)
         while ((Get-Date) -lt $deadline) {
             $cands = @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue |
                 Where-Object { $_.CommandLine -match $InnerMatch -and $_.CreationDate -gt $since })
@@ -87,6 +87,31 @@ function Start-WtCliRobust {
             Start-Sleep -Milliseconds 400
         }
         return 0
+    }
+
+    # Zählt unsichtbare Terminalfenster der laufenden WT-Prozesse. Windows Terminal ist EIN Prozess
+    # für alle Fenster: Ist er innerlich verklemmt, legt er für jeden Auftrag nur ein leeres,
+    # unsichtbares Fenster an und startet darin nichts ("-w new" landet im selben Prozess).
+    function _GhostWindows([int[]]$wtIds) {
+        if (-not ('OlWtFenster' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class OlWtFenster {
+    delegate bool Rueckruf(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Rueckruf r, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+    public static int Unsichtbar(int[] ids) {
+        var m = new HashSet<uint>(); foreach (var i in ids) m.Add((uint)i); int z = 0;
+        EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p);
+            if (m.Contains(p) && !IsWindowVisible(h)) { var s = new StringBuilder(80); GetClassNameW(h, s, 80); if (s.ToString() == "CASCADIA_HOSTING_WINDOW_CLASS") z++; }
+            return true; }, IntPtr.Zero);
+        return z; } }
+'@
+        }
+        if ($wtIds.Count -eq 0) { return 0 }
+        return [OlWtFenster]::Unsichtbar($wtIds)
     }
 
     for ($attempt = 1; $attempt -le $MaxWtAttempts; $attempt++) {
@@ -114,6 +139,8 @@ function Start-WtCliRobust {
 
         $wtArgs = _JoinArgs ($windowTarget + $TabArgs) -Wt
         _Log "wt-Argumente: $wtArgs"
+        $ghostsBefore = 0
+        try { $ghostsBefore = _GhostWindows @($healthy | ForEach-Object { $_.Id }) } catch { }
         $since = Get-Date
         try {
             Start-Process -FilePath $WtPath -ArgumentList $wtArgs -ErrorAction Stop
@@ -122,10 +149,20 @@ function Start-WtCliRobust {
             continue
         }
 
-        $alivePid = _WaitInnerAlive $since
+        $alivePid = _WaitInnerAlive $since $(if ($ghostsBefore -gt 0) { 4 } else { 8 })
         if ($alivePid) {
             _Log "ERFOLG: CLI laeuft stabil (pwsh PID $alivePid, Versuch $attempt)"
             return $true
+        }
+        # Schicht 2b (27.12.2026): verklemmtes Terminal erkennen. Beweis statt Vermutung: derselbe
+        # WT-Prozess lebt noch, das CLI kam nicht, und es gibt unsichtbare leere Fenster ("-w 0" dockt dann
+        # an ein solches an, "-w new" erzeugt ein weiteres). Am 27.12.2026 am verklemmten Terminal erprobt.
+        # Weitere wt-Versuche kosten dann je 8 s und erzeugen nur neue Geisterfenster.
+        $ghosts = 0
+        try { $ghosts = _GhostWindows @($healthy | ForEach-Object { $_.Id } | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) } catch { _Log "Geisterfenster nicht pruefbar: $_" }
+        if ($ghosts -gt 0) {
+            _Log "Windows Terminal ist verklemmt ($ghosts unsichtbare leere Fenster, vorher $ghostsBefore) -> sofort eigenes Konsolenfenster. Abhilfe: Terminal bei Gelegenheit ganz schliessen und neu oeffnen"
+            break
         }
         _Log "Versuch $attempt fehlgeschlagen - CLI nicht (stabil) gestartet, wiederhole automatisch"
     }
@@ -133,7 +170,7 @@ function Start-WtCliRobust {
     # Schicht 3: Garantierter Fallback ohne Windows Terminal. Ein klassisches
     # Konsolenfenster (conhost) kennt keinen Monarch-Handshake und startet immer.
     # Keine Tabfarbe, aber das CLI ist da — besser als ein toter Klick.
-    _Log "Alle $MaxWtAttempts wt-Versuche fehlgeschlagen -> Fallback: klassisches Konsolenfenster"
+    _Log "wt-Start gescheitert (Versuch $([math]::Min($attempt, $MaxWtAttempts)) von $MaxWtAttempts) -> Fallback: klassisches Konsolenfenster"
     $since = Get-Date
     try {
         $pwshExe = Join-Path $PSHOME 'pwsh.exe'
