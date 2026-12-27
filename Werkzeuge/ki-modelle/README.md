@@ -24,19 +24,27 @@ Logik der Karte **„KI-Modelle“** in beiden Update-Zentralen (Windows `Update
 3. **Aktualisieren** (Knopf oder Sammellauf): `starten` beansprucht die neuen Modelle atomar per Push ins Buch
    `daten/` – ein abgelehnter Push heißt, ein anderer Rechner war schneller. Nur der Gewinner startet **eine**
    OpenLauncher-Sitzung: neuestes Opus aus `models.json`, Profil minimal, Schnellmodus, Effort high, mit dem
-   Auftrag als erster Nachricht (`REVIEW: nein`, `TABLET: ja`).
+   Auftrag als erster Nachricht (`REVIEW: ja`, `TABLET: ja`).
 4. Die Sitzung baut das Modell **zuerst in Jarvis auf dem Fold 8** ein (Einstellungen und OpenLauncher-Modellwahl
    beim Programmier-Knopf), dann in OpenLauncher Win/Mac, Server-Konsole, opencode-setup, JarvisWindows/JarvisMac
-   und allen anderen Apps. Landkarte sind die Commits des letzten Wechsels (`konfig.json` → `vorbildCommits`).
-5. **Fertig** ist ein Modell, sobald `models.json` auf `origin/main` den neuen Slug zeigt; die Zentrale bucht es dann
-   selbst als erledigt. Die Sitzung meldet zusätzlich mit `melden`.
+   und allen anderen Apps. Landkarte sind frühere Einbauten derselben Art (`konfig.json` → `vorbildCommits`: OpenAI-Wechsel,
+   Ersatz, neues Modell).
+5. **Fertig** ist ein Modell, sobald die Sitzung `melden --ergebnis erledigt` ruft. Stirbt sie vorher, entscheidet nach Ablauf
+   des Anspruchs die Restsuche: Nennt keine Datei mehr nur das alte Modell, bucht die Zentrale es selbst als erledigt; sonst zeigt
+   die Karte „Unvollständig“ und bietet eine Fortsetzung an. `reste` listet auch Umzugstabellen (gekennzeichnet) sowie Skills und
+   Regeln unter `OpenLauncher/Profiles`, nicht aber Berichte, Bücher, Lernnotizen und Messwerte.
+
+Ohne models.dev (Ausfall oder Anbieter fehlt in der Antwort) heißt der Zustand „unbekannt“, nie „aktuell“: Neue Namen stehen nur dort.
+Fällt nur OpenRouter aus, bleibt es „aktuell“ mit Hinweis. Beide Kataloge werden bei jeder Prüfung gleichzeitig mit `git fetch` gefragt
+(gzip; models.dev antwortet auf den gemerkten ETag mit 304), der Zwischenspeicher überbrückt nur einen Ausfall von höchstens zehn Minuten.
 
 ## Android-Apps
 
 Zusätzlich prüft jede Prüfung alle eigenen Android-Apps des Repos (Ordner mit `app/src/main/assets/versionslog.json`)
 gegen `OpenLauncher/models.json` – ohne Netz, per `git grep` auf `origin/main`. Veraltet ist ein Slug einer eingebauten
 Familie mit kleinerer Version, der in models.json nicht mehr sichtbar steht, **und nur, wenn die App das aktuelle Modell
-dieser Familie nirgends nennt** (Umzugstabellen alt → neu wie in Jarvis lösen so nie erneut aus). Alle Funde bilden einen
+dieser Familie nirgends nennt** (Umzugstabellen alt → neu wie in Jarvis lösen so nie erneut aus). Doku, Audits und Protokolle
+außerhalb von `src/` zählen nicht. Alle Funde bilden einen
 Eintrag `android__apps__<hash>` im Buch; `starten` beansprucht ihn wie ein Modell, der Auftrag listet je App alt → neu.
 `reste`/`melden` prüfen bei diesem Schlüssel nur die beanspruchten Apps.
 
@@ -51,7 +59,7 @@ versucht ein „später“ wartendes Modell sofort. Konsolidierer, Optimierer un
 | Status | Bedeutung | Was die Zentrale tut |
 |---|---|---|
 | `in_arbeit` | eine Sitzung läuft (Rechner, Zeit, Versuch) | wartet; nach `claimStunden` neuer Versuch, nach `maxVersuche` → `fehler` |
-| `spaeter` | Modell für Franks Zugang noch nicht nutzbar | neuer Versuch nach `spaeterStunden` |
+| `spaeter` | Modell für Franks Zugang noch nicht nutzbar | neuer Versuch nach `spaeterStunden`, bei jeder weiteren Meldung doppelt so lange, höchstens `spaeterMaxStunden` (1, 2, 4, 7, 7 … Tage) |
 | `erledigt` | eingebaut, `reste` sauber oder begründet | nichts |
 | `fehler` / `uebersprungen` | dauerhaft gescheitert bzw. von Frank nicht gewollt | Karte „aktuell“ mit Hinweis; `zuruecksetzen` gibt es wieder frei |
 | `frei` | Launcher-Start gescheitert | neuer Start, der Versuchszähler bleibt |
@@ -71,6 +79,12 @@ python -X utf8 Werkzeuge/ki-modelle/ki_modelle.py freigeben|zuruecksetzen --schl
 Am Mac `python3` statt `python -X utf8` (läuft mit dem Systempython 3.9). Die letzte Zeile
 `KI_MODELLE_STATUS=aktuell|neu|laeuft|blockiert|gestartet|unbekannt|fehler` fasst zusammen; die Karten lesen das
 JSON aus der Datei in `KI_MODELLE_JSON`.
+
+## Verlauf
+
+`verlauf.log` im Zustandsordner (`%LOCALAPPDATA%\KiModelle`, am Mac `~/Library/Application Support/KiModelle`) hält jeden Fehlschlag in
+einer Zeile mit Ursache fest (Quelle, HTTP-Code oder Ausnahme, git-Meldung, Dauer) und jeden Schritt über 5 s. Über 1 MB fällt die
+ältere Hälfte weg.
 
 ## Tests
 

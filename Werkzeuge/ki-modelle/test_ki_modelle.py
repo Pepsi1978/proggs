@@ -3,10 +3,13 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 SIM = Path(tempfile.mkdtemp(prefix="ki-modelle-test-"))
 os.environ["KI_MODELLE_SIM"] = str(SIM)
@@ -116,6 +119,21 @@ class Grundlagen(unittest.TestCase):
         # Review before the one Jarvis build (profile rule 22), not after the install.
         self.assertLess(t.index("Standard-Review nur über die Pfade"), t.index("aufs Tablet installieren"))
 
+    def test_auftrag_prueft_alle_projekte_vor_der_installation_und_nennt_passende_vorbilder(self):
+        n = {"schluessel": "anthropic__opus__6.json", "anbieter": "anthropic", "familienName": "Claude Opus", "anbieterName": "Anthropic",
+             "alteNamen": ["Claude Opus 5.6"], "alteSlugs": ["claude-opus-5-6[1m]"], "neuerName": "Claude Opus 6",
+             "neuerSlug": "claude-opus-6", "quellen": []}
+        t = km.auftrag_text([n], "claude-opus-5-6[1m]")
+        schritt4 = t[t.index("\n4. "):t.index("\n5. ")]
+        folge = [schritt4.index(x) for x in ("Bump", "Commit, Push", "EIN Standard-Review", "genau einmal bauen", "auf Handy und Tablet installieren")]
+        self.assertEqual(folge, sorted(folge))
+        self.assertIn("eb7bbb105", t)
+        self.assertNotIn("8464aba4d", t)  # der OpenAI-Wechsel ist für Claude kein Vorbild
+        self.assertIn("8464aba4d", km.auftrag_text([{**n, "anbieter": "openai"}], "m"))
+        dazu = km.auftrag_text([{**n, "anbieter": "google", "hinzufuegen": True, "alteNamen": [], "alteSlugs": []}], "m")
+        self.assertIn("93ee5c6d3", dazu)
+        self.assertNotIn("eb7bbb105", dazu)
+
     def test_sitzungsmodell_ist_neuestes_sichtbares_opus(self):
         self.assertEqual(km.sitzungs_modell(MODELS), "claude-opus-5-5[1m]")
 
@@ -204,6 +222,202 @@ class Abgleich(unittest.TestCase):
         self.assertEqual([u["familie"] for u in lage["unbekannt"]], ["argon"])
         d = km.zusammenfassen(lage, MODELS, {})
         self.assertEqual(d["zustand"], "unbekannt")
+
+
+MD = {"anthropic": {"models": {"claude-opus-5-5": {"release_date": "2026-09-22"}}},
+      "openai": {"models": {"gpt-6.3-astra": {"release_date": "2026-12-11"}}},
+      "google": {"models": {"gemini-4-argon": {"release_date": "2026-10-13"}}},
+      "kimi-code-plan-global": {"models": {"k3.1-pro": {"release_date": "2026-10-23"}}}}
+OR = {"data": [{"id": "openai/gpt-6.3-astra", "name": "OpenAI: GPT-6.3 Astra"}, {"id": "fremd/x", "name": "X"}]}
+
+
+class Katalog(unittest.TestCase):
+    """Der Abruf mit gefälschten Quellen: Ausfall, halbe Antwort, ETag."""
+
+    def setUp(self):
+        self.umgebung = mock.patch.dict(os.environ)
+        self.umgebung.start()
+        os.environ.pop("KI_MODELLE_KATALOG", None)
+        self.cache = km.zustand_ordner() / "katalog-cache.json"
+        self.cache.unlink(missing_ok=True)
+        self.addCleanup(self.umgebung.stop)
+        self.addCleanup(lambda: self.cache.unlink(missing_ok=True))
+
+    def stand(self, md, orr, models=MODELS):
+        def abrufen(url, *etag):
+            x = md if "models.dev" in url else orr
+            if isinstance(x, Exception):
+                raise x
+            return (x, "") if etag else x  # ohne ETag: die Form vor dem 27.12.2026
+        with mock.patch.object(km, "abrufen", abrufen):
+            kat, probleme = km.katalog()
+        return km.zusammenfassen(km.abgleich(models, kat, probleme), models, {})
+
+    def test_ausfall_oder_halbe_antwort_von_models_dev_ist_nie_aktuell(self):
+        self.assertEqual(self.stand(MD, OR)["zustand"], "aktuell")
+        for md in (RuntimeError("HTTP 503"), {}, {k: v for k, v in MD.items() if k != "google"}):
+            self.cache.unlink(missing_ok=True)
+            d = self.stand(md, {"data": OR["data"] + [{"id": "google/gemini-helium", "name": "x"}, {"id": "google/gemini-4-argon", "name": "x"}]})
+            self.assertEqual(d["zustand"], "unbekannt")
+            self.assertTrue(d["text"].startswith("models.dev"), d["text"])
+            self.assertNotIn("nicht frisch", d["text"])
+
+    def test_openrouter_allein_aus_bleibt_aktuell_nennt_es_aber(self):
+        for orr in (RuntimeError("Zeitlimit"), {"error": {"message": "rate"}}):
+            self.cache.unlink(missing_ok=True)
+            d = self.stand(MD, orr, [g for g in MODELS if g["ProviderId"] == "openai"][:1])
+            self.assertEqual(d["zustand"], "aktuell")
+            self.assertIn("OpenRouter nicht erreichbar", d["text"])
+
+    def test_beide_quellen_aus_ist_ein_fehler(self):
+        self.assertEqual(self.stand(RuntimeError("a"), RuntimeError("b"))["zustand"], "fehler")
+
+    def test_verschwundenes_modell_bekommt_einen_hinweis(self):
+        lage = km.abgleich(MODELS, {**KATALOG_AKTUELL, "google": [eintrag("gemini-3.8-flash", "models.dev google")]}, [])
+        self.assertTrue(any("gemini-4-argon steht in keinem Katalog mehr" in h for h in lage["hinweise"]))
+
+    def test_etag_304_verbirgt_kein_fuer_morgen_angekuendigtes_modell(self):
+        morgen = km.dt.date.today() + km.dt.timedelta(days=1)
+        md = json.loads(json.dumps(MD))
+        md["openai"]["models"]["gpt-7-astra"] = {"release_date": morgen.isoformat()}
+        etags = []
+
+        def abrufen(url, etag=""):
+            if "models.dev" not in url:
+                return OR, ""
+            etags.append(etag)
+            return (None, etag) if etag else (md, 'W/"1"')
+
+        class Morgen(km.dt.date):
+            @classmethod
+            def today(cls):
+                return morgen
+        with mock.patch.object(km, "abrufen", abrufen):
+            heute, _ = km.katalog()
+            with mock.patch.object(km.dt, "date", Morgen):
+                spaeter, probleme = km.katalog()
+        self.assertEqual((etags, probleme), (["", 'W/"1"'], []))
+        self.assertNotIn("gpt-7-astra", [m["id"] for m in heute["openai"]])
+        self.assertIn("gpt-7-astra", [m["id"] for m in spaeter["openai"]])
+
+    def test_ausfall_kurz_nach_einem_guten_abruf_nutzt_den_gemerkten_stand(self):
+        self.stand(MD, OR)
+        self.assertEqual(self.stand(RuntimeError("weg"), OR)["zustand"], "aktuell")
+        daten = json.loads(self.cache.read_text(encoding="utf-8"))
+        for q in daten["quellen"].values():
+            q["zeit"] -= 11 * 60
+        self.cache.write_text(json.dumps(daten), encoding="utf-8")
+        self.assertEqual(self.stand(RuntimeError("weg"), OR)["zustand"], "unbekannt")
+
+    def test_abruf_entpackt_gzip_und_versteht_304(self):
+        antwort = mock.MagicMock()
+        antwort.__enter__.return_value = antwort
+        antwort.read.return_value = km.gzip.compress(b'{"a": 1}')
+        antwort.headers = {"Content-Encoding": "gzip", "ETag": "e1"}
+        with mock.patch.object(km.urllib.request, "urlopen", return_value=antwort):
+            self.assertEqual(km.abrufen("https://x"), ({"a": 1}, "e1"))
+        with mock.patch.object(km.urllib.request, "urlopen", side_effect=urllib.error.HTTPError("https://x", 304, "Not Modified", {}, None)):
+            self.assertEqual(km.abrufen("https://x", "e1"), (None, "e1"))
+
+
+class Verlauf(unittest.TestCase):
+    def setUp(self):
+        self.datei = km.zustand_ordner() / "verlauf.log"
+        self.datei.unlink(missing_ok=True)
+
+    def text(self):
+        return self.datei.read_text(encoding="utf-8")
+
+    def test_abruf_fehler_steht_mit_quelle_code_und_curl_in_einer_zeile(self):
+        curl = subprocess.CompletedProcess([], 22, b"", b"curl: (22)\nHTTP 503")
+        with mock.patch.object(km.urllib.request, "urlopen", side_effect=urllib.error.HTTPError("u", 503, "Unavailable", {}, None)), \
+                mock.patch.object(km.subprocess, "run", return_value=curl):
+            with self.assertRaises(RuntimeError):
+                km.abrufen("https://models.dev/api.json")
+        zeilen = self.text().splitlines()
+        self.assertEqual(len(zeilen), 1)
+        for teil in ("models.dev", "HTTP 503", "curl 22", "fehlgeschlagen"):
+            self.assertIn(teil, zeilen[0])
+
+    def test_verlauf_bleibt_unter_einem_megabyte_und_behaelt_die_neuere_haelfte(self):
+        self.datei.write_text("".join(f"zeile {i} {'x' * 90}\n" for i in range(12000)), encoding="utf-8")
+        km.log("neueste Meldung")
+        zeilen = self.text().splitlines()
+        self.assertLess(self.datei.stat().st_size, 1_000_000)
+        self.assertTrue(zeilen[0].startswith("zeile "))
+        self.assertTrue(zeilen[-2].startswith("zeile 11999 "))
+        self.assertIn("neueste Meldung", zeilen[-1])
+
+    def test_nur_langsame_schritte_werden_festgehalten(self):
+        with km.schritt("schnell"):
+            pass
+        self.assertFalse(self.datei.exists())
+        with mock.patch.object(km.time, "monotonic", side_effect=[0, 7.2]):
+            with km.schritt("git fetch"):
+                pass
+        self.assertIn("git fetch 7.2 s", self.text())
+
+
+class Restsuche(unittest.TestCase):
+    """`reste` gegen ein kleines echtes git-Repo (kein Netz)."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp(prefix="ki-modelle-repo-"))
+        self.addCleanup(self.aufraeumen)
+        modelle = json.loads(json.dumps(MODELS))
+        modelle[0]["Models"][1] = {"Slug": "claude-opus-5-6[1m]", "DisplayName": "Claude Opus 5.6"}
+        modelle[0]["Id"] = "entropic"
+        modelle[4]["Models"].append({"Slug": "anthropic/claude-opus-5.5"})
+        self.dateien = {
+            "OpenLauncher/models.json": json.dumps(modelle),
+            "OpenLauncher/model-layout.json": json.dumps({"Modelle": {
+                "entropic": [{"Slug": "claude-opus-5-6[1m]"}, {"Slug": "claude-opus-5-5[1m]", "Ausgeblendet": True}],
+                "openrouter": [{"Slug": "anthropic/claude-opus-5.5"}]}}),
+            "App/Umzug.kt": '"claude-opus-5-5" -> "claude-opus-5-6"',
+            "App/Kommentar.kt": "// Opus 5.5 zieht auf 5.6 um",
+            "App/Vergessen ä.kt": 'STANDARD = "claude-opus-5-5"',
+            "OpenLauncher/Profiles/ClaudeCode/standard/skills/x/SKILL.md": "nimm Opus 5.5",
+            "OpenLauncher/Profiles/ClaudeCode/minimal/projects/x/memory/n.md": "Opus 5.5",
+            "Werkzeuge/abc/daten/stand.json": "claude-opus-5-5",
+            "Werkzeuge/abc/berichte/b.md": "claude-opus-5-5",
+            "Lernen/n.md": "Claude Opus 5.5"}
+        for pfad, text in self.dateien.items():
+            (self.repo / pfad).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / pfad).write_text(text, encoding="utf-8")
+        for a in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "t"]):
+            subprocess.run(["git", "-C", str(self.repo), *a], check=True, capture_output=True)
+        for name, wert in (("REPO", self.repo), ("SIM", "")):
+            p = mock.patch.object(km, name, wert)
+            p.start()
+            self.addCleanup(p.stop)
+        models = self.repo / "OpenLauncher/models.json"
+        p = mock.patch.dict(os.environ, {"KI_MODELLE_MODELS": str(models)})
+        p.start()
+        self.addCleanup(p.stop)
+        self.e = {"anbieter": "anthropic", "alt": ["claude-opus-5-5[1m]"], "alteNamen": ["Claude Opus 5.5"], "neu": "claude-opus-5-6",
+                  "name": "Claude Opus 5.6"}
+
+    def aufraeumen(self):
+        for p in (self.repo / ".git").rglob("*"):  # git legt Objekte schreibgeschützt ab, Windows löscht sie sonst nicht
+            os.chmod(p, 0o700)
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+    def test_liste_nennt_code_und_skills_aber_keinen_verlauf(self):
+        self.assertEqual(sorted(km.reste_fuer("anthropic__opus__5.6.json", self.e, "HEAD")),
+                         ["App/Umzug.kt", "App/Vergessen ä.kt", "OpenLauncher/Profiles/ClaudeCode/standard/skills/x/SKILL.md"])
+
+    def test_fortsetzung_zaehlt_keine_umzugstabellen(self):
+        self.assertEqual(sorted(km.reste_fuer("anthropic__opus__5.6.json", self.e, "HEAD", ohne_umzug=True)),
+                         ["App/Vergessen ä.kt", "OpenLauncher/Profiles/ClaudeCode/standard/skills/x/SKILL.md"])
+
+    def test_nicht_eingebaut_ist_kein_git_fehler(self):
+        neu = {"anbieter": "google", "neu": "gemini-boron", "vorbild": "gemini-4-argon", "hinzufuegen": True}
+        self.assertEqual(km.reste_fuer("google__boron__0.json", neu, "HEAD"), [km.NICHT_EINGEBAUT])
+        self.assertEqual(km.reste_fuer("anthropic__opus__5.6.json", self.e, "gibtsnicht"), [km.FEHLGESCHLAGEN])
+
+    def test_git_inhalte_liest_wie_git_show(self):
+        namen = [f"HEAD:{p}" for p in self.dateien] + ["HEAD:fehlt.txt"]
+        self.assertEqual(km.git_inhalte(namen), {f"HEAD:{p}": x for p, x in self.dateien.items()})
 
 
 class Buch(unittest.TestCase):
@@ -371,6 +585,11 @@ class Buch(unittest.TestCase):
         alt_reste = km.restsuche_buch
         km.restsuche_buch = lambda n: ["Aufgaben/app/src/main/java/de/frank/aufgaben/auth/CodexModels.kt"]
         try:
+            # Die Karte muss die Fortsetzung anbieten, sonst startet sie nie jemand.
+            for befehl in ("status", "pruefen"):
+                d = self.lauf(befehl)
+                self.assertEqual(d["zustand"], "neu")
+                self.assertIn("Unvollständig: GPT Astra 6.4", d["text"])
             d = self.lauf("starten")
         finally:
             km.restsuche_buch = alt_reste
@@ -384,6 +603,45 @@ class Buch(unittest.TestCase):
         km.buch_schreiben({"openai__astra__6.4.json": {**e, "zeit": "2020-01-01T00:00:00+00:00", "versuch": 1}}, "t")
         self.assertEqual(self.lauf("pruefen")["zustand"], "aktuell")
         self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["status"], "erledigt")
+
+    def test_unklare_restsuche_ist_unbekannt_und_startet_nichts(self):
+        self.lauf("starten")
+        k = "openai__astra__6.4.json"
+        km.buch_schreiben({k: {**km.buch_lesen()[k], "zeit": "2020-01-01T00:00:00+00:00"}}, "t")
+        neu = json.loads(json.dumps(MODELS))
+        neu[1]["Models"][0] = {"Slug": "gpt-6.4-astra", "DisplayName": "GPT-6.4 Astra", "IsHidden": False}
+        self.models.write_text(json.dumps(neu), encoding="utf-8")
+        with mock.patch.object(km, "restsuche_buch", lambda n: [km.FEHLGESCHLAGEN]):
+            for befehl in ("status", "pruefen", "starten"):
+                self.assertEqual(self.lauf(befehl)["zustand"], "unbekannt")
+        self.assertEqual(km.buch_lesen()[k]["status"], "in_arbeit")
+
+    def test_spaeter_wartet_immer_laenger_gibt_aber_nie_auf(self):
+        k, abstaende = "openai__astra__6.4.json", []
+        for _ in range(6):
+            self.assertEqual(self.lauf("starten")["zustand"], "gestartet")
+            km.main(["melden", "--schluessel", k[:-5], "--ergebnis", "spaeter", "--grund", "kennt der Zugang nicht"])
+            e = km.buch_lesen()[k]
+            for tage in range(1, 15):
+                zeit = (km.dt.datetime.now().astimezone() - km.dt.timedelta(days=tage, minutes=1)).isoformat(timespec="seconds")
+                km.buch_schreiben({k: {**e, "zeit": zeit}}, "t")
+                if self.lauf("status")["zustand"] == "neu":
+                    break
+            abstaende.append(tage)
+        self.assertEqual(abstaende, [1, 2, 4, 7, 7, 7])
+
+    def test_nicht_eingebaut_oder_ungeprueft_laesst_sich_nicht_begruenden(self):
+        self.lauf("starten")
+        for marke in (km.FEHLGESCHLAGEN, getattr(km, "NICHT_EINGEBAUT", "")):
+            with mock.patch.object(km, "reste_fuer", lambda *a, **kw: [marke]):
+                self.assertEqual(km.main(["melden", "--schluessel", "openai__astra__6.4", "--ergebnis", "erledigt", "--rest-begruendet", "passt"]), 2)
+        self.assertEqual(km.buch_lesen()["openai__astra__6.4.json"]["status"], "in_arbeit")
+
+    def test_unlesbares_buch_gibt_keinen_anspruch_frei(self):
+        with mock.patch.object(km, "SIM", ""), mock.patch.object(km, "git", side_effect=RuntimeError("kaputt")):
+            self.assertEqual(km.buch_lesen(), {})
+            with self.assertRaises(RuntimeError):
+                km.buch_lesen(streng=True)
 
     def test_nur_der_direkte_vorgaenger_wird_ersetzt(self):
         modelle = json.loads(json.dumps(MODELS))
@@ -426,6 +684,14 @@ class Android(unittest.TestCase):
         self.assertIn("gpt-6.3-astra", t)
         self.assertNotIn("Nutzbarkeit zuerst", t)
         self.assertIn("auf-beide.sh", t)
+
+    def test_doku_und_protokolle_machen_keine_app_veraltet(self):
+        dateien = {"A/app/src/main/assets/versionslog.json": "{}", "A/.android-shield/audit-log.md": "claude-opus-4-8", "A/SPEC.md": "gpt-6.2-astra",
+                   "A/docs/audit/x.json": "claude-fable-5-1", "A/docs/mockup.html": "claude-fable-5-1",
+                   "B/app/src/main/assets/versionslog.json": "{}", "B/app/src/main/assets/modelle.json": '"gpt-6.2-astra"',
+                   "C/app/src/main/assets/versionslog.json": "{}", "C/werkzeuge/bruecke.py": '"gpt-6.2-astra"'}
+        self.datei.write_text(json.dumps(dateien), encoding="utf-8")
+        self.assertEqual({b["app"] for b in km.android_abgleich(MODELS)[0]}, {"B", "C"})
 
     def test_kimi_nackt_und_schreibweise(self):
         dateien = {

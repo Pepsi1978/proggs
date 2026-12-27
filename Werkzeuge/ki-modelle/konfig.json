@@ -47,6 +47,7 @@
   "claimStunden": 8,
   "maxVersuche": 2,
   "spaeterStunden": 24,
+  "spaeterMaxStunden": 168,
   "launcher": {
     "profil": "minimal",
     "modus": "schnell",
@@ -54,7 +55,17 @@
     "ersatzModell": "claude-opus-5-6[1m]"
   },
   "vorbildCommits": {
-    "text": "GPT-6.2 Astra -> GPT-6.3 Astra",
-    "commits": ["8464aba4d", "1ba952eb8", "bc02778d4", "06d65f484", "afff71e06", "c9e6c4a87", "d2e6baf27", "7648bb2c9"]
+    "openai": {
+      "text": "GPT-6.2 Astra -> GPT-6.3 Astra, mit Codex-Client-Kennung und Tarif, aber ohne die übrigen Android-Apps, die gehören diesmal dazu",
+      "commits": ["8464aba4d", "1ba952eb8", "bc02778d4", "06d65f484", "afff71e06", "c9e6c4a87", "d2e6baf27", "7648bb2c9"]
+    },
+    "ersetzen": {
+      "text": "Claude Opus/Sonnet 5.5 -> 5.6 überall samt Android-Apps",
+      "commits": ["eb7bbb105", "3915acffa", "7d4882a1d", "9e4b7572c", "fb1d0038d", "3864c5159", "1c5f183b3", "c0857deb0", "3aded95e7", "dbd96cad9"]
+    },
+    "hinzufuegen": {
+      "text": "Kimi K3.2 Flash als neues Modell ohne Vorgänger",
+      "commits": ["af0798705", "276c231e3", "93ee5c6d3", "a846c6b1d"]
+    }
   }
 }

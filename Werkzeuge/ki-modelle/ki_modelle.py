@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import gzip
 import hashlib
 import json
 import os
@@ -35,13 +36,18 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
 REPO = Path(os.environ.get("KI_MODELLE_REPO") or HIER.parent.parent).resolve()
 DATEN = "Werkzeuge/ki-modelle/daten"
 MODELS_JSON = "OpenLauncher/models.json"
+LAYOUT_JSON = "OpenLauncher/model-layout.json"
+PROFILE = "OpenLauncher/Profiles/"
 SIM = os.environ.get("KI_MODELLE_SIM") or ""
 IST_WINDOWS = os.name == "nt"
 OHNE_FENSTER = 0x08000000 if IST_WINDOWS else 0
@@ -54,6 +60,8 @@ UNBESTAETIGT_MINUTEN = 45
 # beginnt keine mehr, sonst stünde ein angekommener Anspruch ohne Sitzung im Buch.
 BEGINN = time.monotonic()
 LETZTE_RUNDE_SEKUNDEN = 330
+LANGSAM_SEKUNDEN = 5
+VERLAUF_HOECHSTENS = 1_000_000
 
 K = json.loads((HIER / "konfig.json").read_text(encoding="utf-8"))
 
@@ -131,13 +139,35 @@ def zustand_ordner() -> Path:
 
 
 def log(text: str) -> None:
-    zeile = f"{jetzt()} [{host()}] {text}"
+    """Eine Zeile je Ereignis (der Optimierer liest verlauf.log zeilenweise); über 1 MB fällt die ältere Hälfte weg."""
+    zeile = f"{jetzt()} [{host()}] {' '.join(str(text).split())}"
     print(zeile, file=sys.stderr)
     try:
-        with open(zustand_ordner() / "verlauf.log", "a", encoding="utf-8") as f:
+        datei = zustand_ordner() / "verlauf.log"
+        if datei.exists() and datei.stat().st_size > VERLAUF_HOECHSTENS:
+            roh = datei.read_bytes()
+            datei.write_bytes(roh[roh.find(b"\n", len(roh) // 2) + 1:])
+        with open(datei, "a", encoding="utf-8") as f:
             f.write(zeile + "\n")
     except OSError:
         pass
+
+
+@contextmanager
+def schritt(name: str):
+    """Hält fest, welcher Schritt eine Prüfung aufhält. „nicht“ steht im Text, weil auswerten.py nach solchen Wörtern sucht."""
+    beginn = time.monotonic()
+    try:
+        yield
+    finally:
+        dauer = time.monotonic() - beginn
+        if dauer > LANGSAM_SEKUNDEN:
+            log(f"Langsam (nicht unter {LANGSAM_SEKUNDEN} s): {name} {dauer:.1f} s")
+
+
+def ursache(e: BaseException) -> str:
+    """Art und Text einer Ausnahme, bei HTTP-Fehlern mit Code."""
+    return f"HTTP {e.code} {e.reason}" if isinstance(e, urllib.error.HTTPError) else f"{type(e).__name__}: {e}"
 
 
 # ---------------------------------------------------------------- Slugs, Familien, Versionen
@@ -231,10 +261,38 @@ def git(*args: str, eingabe: str | None = None, env: dict | None = None, pruefen
     return aus
 
 
+def git_inhalte(namen: list[str]) -> dict:
+    """{name: Text} für viele „ref:pfad“ in einem einzigen git-Prozess; was es nicht gibt, fehlt im Ergebnis."""
+    if not namen:
+        return {}
+    r = subprocess.run(["git", "-C", str(REPO), "cat-file", "--batch"], input=("\n".join(namen) + "\n").encode("utf-8"),
+                       capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
+    if r.returncode != 0:
+        raise RuntimeError(f"git cat-file: {r.stderr.decode('utf-8', 'replace').strip()[:400]}")
+    ergebnis, pos = {}, 0
+    for n in namen:
+        ende = r.stdout.index(b"\n", pos)
+        kopf = r.stdout[pos:ende].decode("utf-8", "replace")
+        pos = ende + 1
+        m = re.search(r" blob (\d+)$", kopf)
+        if m:
+            ergebnis[n] = r.stdout[pos:pos + int(m.group(1))].decode("utf-8", "replace")
+            pos += int(m.group(1)) + 1
+        elif not kopf.endswith((" missing", " ambiguous")):
+            raise RuntimeError(f"git cat-file: unerwartete Antwort {kopf[:200]}")
+    return ergebnis
+
+
 def holen() -> bool:
     if SIM:
         return True
+    with schritt("git fetch"):
+        return _holen()
+
+
+def _holen() -> bool:
     for runde in range(3):
+        beginn = time.monotonic()
         try:
             git("fetch", "--quiet", "origin", "main", zeit=60)
             return True
@@ -243,7 +301,7 @@ def holen() -> bool:
             if runde < 2 and "lock" in str(e).lower():
                 time.sleep(2 + 2 * runde)
                 continue
-            log(f"fetch fehlgeschlagen: {e}")
+            log(f"fetch fehlgeschlagen nach {time.monotonic() - beginn:.1f} s: {ursache(e)}")
             return False
     return False
 
@@ -304,70 +362,116 @@ def sitzungs_modell(gruppen: list) -> str:
 
 # ---------------------------------------------------------------- Verfügbare Modelle (models.dev, OpenRouter)
 
-def abrufen(url: str):
-    kopf = {"User-Agent": "ki-modelle-updater/1.0", "Accept": "application/json"}
+def abrufen(url: str, etag: str = "") -> tuple:
+    """(Daten, ETag) einer Quelle; Daten None = unverändert seit etag (HTTP 304). gzip: models.dev 0,8 statt 7,5 MB."""
+    kopf = {"User-Agent": "ki-modelle-updater/1.0", "Accept": "application/json", "Accept-Encoding": "gzip"}
+    if etag:
+        kopf["If-None-Match"] = etag
+    beginn = time.monotonic()
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=kopf), timeout=45) as r:
-            return json.loads(r.read().decode("utf-8"))
+            roh = r.read()
+            if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+                roh = gzip.decompress(roh)
+            return json.loads(roh.decode("utf-8")), r.headers.get("ETag") or ""
     except Exception as e:
+        if etag and isinstance(e, urllib.error.HTTPError) and e.code == 304:
+            return None, etag
+        grund = f"{ursache(e)} nach {time.monotonic() - beginn:.1f} s"
         # Mac-Systempython mit alter SSL-Kette, IPv6 ohne Route: curl über IPv4 als Rückfall.
         try:
             r = subprocess.run(["curl", "-4", "-fsSL", "--max-time", "45", "-A", kopf["User-Agent"], url], capture_output=True,
                                timeout=60, creationflags=OHNE_FENSTER)
             if r.returncode == 0:
-                return json.loads(r.stdout.decode("utf-8"))
-        except Exception:
-            pass
-        raise RuntimeError(f"{url}: {e}")
+                daten = json.loads(r.stdout.decode("utf-8"))
+                log(f"Abruf {url} fehlgeschlagen ({grund}), über curl gelungen")
+                return daten, ""
+            grund += f"; curl {r.returncode}: {r.stderr.decode('utf-8', 'replace').strip()[:200]}"
+        except Exception as e2:
+            grund += f"; curl {ursache(e2)}"
+        log(f"Abruf fehlgeschlagen {url}: {grund}")
+        raise RuntimeError(f"{url}: {ursache(e)}")
+
+
+def auszug_models_dev(md: dict) -> dict:
+    """Nur die beobachteten Anbieter, ungefiltert: Datum und Status prüft katalog() bei jedem Lauf neu, sonst bliebe ein
+    für morgen angekündigtes Modell hinter einem 304 verborgen."""
+    aus = {s: [[m.get("id") or mid, m.get("name") or mid, str(m.get("release_date") or ""), str(m.get("status") or "").lower()]
+               for mid, m in ((md.get(s) or {}).get("models") or {}).items()] for a in K["anbieter"] for s in a["modelsDev"]}
+    if not any(aus.values()):
+        raise RuntimeError("Antwort ohne die beobachteten Anbieter")
+    return aus
+
+
+def auszug_openrouter(orr: dict) -> list:
+    aus = [[str(m.get("id") or ""), str(m.get("name") or m.get("id") or "")] for m in orr.get("data") or []
+           if str(m.get("id") or "").startswith(tuple(a["openRouter"] for a in K["anbieter"]))]
+    if not aus:
+        raise RuntimeError("Antwort ohne die beobachteten Anbieter")
+    return aus
+
+
+def quelle_laden(url: str, auszug, alt: dict) -> tuple:
+    """(Cache-Eintrag, Problem). Fragt immer nach; nur wenn die Quelle ausfällt, gilt ein höchstens zehn Minuten alter
+    Stand weiter (die Zentrale prüft nach einem Lauf mehrmals nach)."""
+    with schritt(f"Abruf {url}"):
+        try:
+            daten, etag = abrufen(url, alt.get("etag") or "")
+            return ({**alt, "zeit": time.time()} if daten is None else {"zeit": time.time(), "etag": etag, "daten": auszug(daten)}), ""
+        except Exception as e:
+            if not isinstance(e, RuntimeError) or url not in str(e):
+                log(f"Antwort von {url} nicht brauchbar, Abruf fehlgeschlagen: {ursache(e)}")
+            if alt and 0 <= time.time() - alt.get("zeit", 0) < CACHE_MINUTEN * 60:
+                return alt, ""
+            return {}, str(e)
 
 
 def katalog() -> tuple[dict, list[str]]:
-    """{anbieter-id: [{"id", "name", "quelle", "datum"}], "_abgekuendigt": ["anbieter:slug"]} und die Probleme je
-    Quelle. Zehn Minuten zwischengespeichert: die Zentrale prüft nach einem Lauf mehrmals nach, models.dev hat ~7 MB."""
+    """{anbieter-id: [{"id", "name", "quelle", "datum"}], "_abgekuendigt": ["anbieter:slug"]} und die Probleme je Quelle.
+    Beide Quellen gleichzeitig; models.dev antwortet auf den gemerkten ETag mit 304, wenn sich nichts geändert hat."""
     ersatz = os.environ.get("KI_MODELLE_KATALOG")
     if ersatz:
         return json.loads(Path(ersatz).read_text(encoding="utf-8")), []
     cache = zustand_ordner() / "katalog-cache.json"
+    stand = hashlib.sha256(json.dumps([2, K["anbieter"]], sort_keys=True).encode("utf-8")).hexdigest()[:16]
     try:
-        if cache.exists() and (time.time() - cache.stat().st_mtime) < CACHE_MINUTEN * 60:
-            return json.loads(cache.read_text(encoding="utf-8")), []
-    except (OSError, ValueError):
-        pass
+        gemerkt = json.loads(cache.read_text(encoding="utf-8"))
+        gemerkt = gemerkt["quellen"] if gemerkt.get("stand") == stand else {}
+    except (OSError, ValueError, KeyError, AttributeError):
+        gemerkt = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_md = pool.submit(quelle_laden, QUELLE_MODELS_DEV, auszug_models_dev, gemerkt.get(QUELLE_MODELS_DEV) or {})
+        f_or = pool.submit(quelle_laden, QUELLE_OPENROUTER, auszug_openrouter, gemerkt.get(QUELLE_OPENROUTER) or {})
+        (md, md_problem), (orr, or_problem) = f_md.result(), f_or.result()
     probleme: list[str] = []
     eintraege: dict = {a["id"]: [] for a in K["anbieter"]}
     eintraege["_abgekuendigt"] = []
     heute = dt.date.today().isoformat()
-    try:
-        md = abrufen(QUELLE_MODELS_DEV)
+    if md_problem:
+        probleme.append(f"models.dev nicht erreichbar: {md_problem}")
+    for a in K["anbieter"] if md else []:
+        for schluessel in a["modelsDev"]:
+            if not md["daten"].get(schluessel) and schluessel == a["gruppe"]:
+                probleme.append(f"models.dev führt gerade keine Modelle für {schluessel}")
+                log(f"Katalog fehlgeschlagen: {probleme[-1]}")
+            for mid, name, datum, status in md["daten"].get(schluessel) or []:
+                if status in ("deprecated", "retired"):
+                    eintraege["_abgekuendigt"].append(f"{a['id']}:{bereinigen(mid)}")
+                    continue
+                if status in ("alpha", "beta") or (datum and datum[:10] > heute):
+                    continue  # Vorabversion oder angekündigt, noch nicht erschienen
+                eintraege[a["id"]].append({"id": mid, "name": name, "quelle": f"models.dev {schluessel}", "datum": datum})
+    if or_problem:
+        probleme.append(f"OpenRouter nicht erreichbar: {or_problem}")
+    for mid, name in orr["daten"] if orr else []:
         for a in K["anbieter"]:
-            for schluessel in a["modelsDev"]:
-                for mid, m in ((md.get(schluessel) or {}).get("models") or {}).items():
-                    datum = str(m.get("release_date") or "")
-                    status = str(m.get("status") or "").lower()
-                    if status in ("deprecated", "retired"):
-                        eintraege["_abgekuendigt"].append(f"{a['id']}:{bereinigen(m.get('id') or mid)}")
-                        continue
-                    if status in ("alpha", "beta") or (datum and datum[:10] > heute):
-                        continue  # Vorabversion oder angekündigt, noch nicht erschienen
-                    eintraege[a["id"]].append({"id": m.get("id") or mid, "name": m.get("name") or mid,
-                                               "quelle": f"models.dev {schluessel}", "datum": datum})
-    except Exception as e:
-        probleme.append(f"models.dev nicht erreichbar: {e}")
+            if mid.startswith(a["openRouter"]):
+                eintraege[a["id"]].append({"id": mid, "name": name.split(": ", 1)[-1], "quelle": "OpenRouter", "datum": ""})
     try:
-        orr = abrufen(QUELLE_OPENROUTER)
-        for m in orr.get("data", []):
-            mid = str(m.get("id") or "")
-            for a in K["anbieter"]:
-                if mid.startswith(a["openRouter"]):
-                    name = str(m.get("name") or mid)
-                    eintraege[a["id"]].append({"id": mid, "name": name.split(": ", 1)[-1], "quelle": "OpenRouter", "datum": ""})
-    except Exception as e:
-        probleme.append(f"OpenRouter nicht erreichbar: {e}")
-    if not probleme:
-        try:
-            cache.write_text(json.dumps(eintraege, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            pass
+        cache.write_text(json.dumps({"stand": stand, "quellen": {u: q for u, q in ((QUELLE_MODELS_DEV, md), (QUELLE_OPENROUTER, orr)) if q}},
+                                    ensure_ascii=False), encoding="utf-8")
+    except OSError as e:
+        log(f"Katalog-Zwischenspeicher nicht geschrieben: {ursache(e)}")
     return eintraege, probleme
 
 
@@ -458,10 +562,16 @@ def neue_familie_einbauen(a: dict, v: dict, hoechste: tuple) -> bool:
     return not ist_ohne_nummer(v["version"]) and bool(hoechste) and v["version"][:1] >= hoechste[:1]
 
 
+def models_dev_fehlt(probleme: list[str]) -> bool:
+    """Ohne models.dev bleiben neue Namen unerkannt: dann gilt nichts als aktuell."""
+    return any(p.startswith("models.dev") for p in probleme)
+
+
 def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
     drin = eingebaut(gruppen)
     da = verfuegbar(kat)
     bekannt = bekannte_familien(gruppen)
+    ohne_models_dev = models_dev_fehlt(probleme)
     neu, aktuell, unbekannt, hinweise = [], [], [], []
     for (aid, familie), f in sorted(drin.items()):
         a = anbieter(aid)
@@ -471,6 +581,8 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
         if v is None:
             # Kein Treffer in den Katalogen: nie als „aktuell“ werten, wenn der Katalog des Anbieters fehlt.
             (unbekannt if not kat.get(aid) else aktuell).append({**eintrag, "verfuegbar": None})
+            if kat.get(aid) and not probleme and not any(f"{aid}:{bereinigen(s)}" in kat.get("_abgekuendigt", []) for s in f["slugs"]):
+                hinweise.append(f"Eingebautes Modell {f['slugs'][0]} steht in keinem Katalog mehr (nur Hinweis).")
             continue
         if v["version"] > f["version"]:
             # Name und Belege selbst gebildet bzw. bereinigt, nie der freie Anzeigename aus dem Katalog.
@@ -501,7 +613,8 @@ def abgleich(gruppen: list, kat: dict, probleme: list[str]) -> dict:
                         "schluessel": schluessel(aid, familie, v["version"])})
         elif nach_namen or (hoechste and v["version"][:1] >= hoechste[:1]):
             hinweise.append(f"Neue Familie bei {a['name']}: {sauber(v['kandidaten'][0]['name'], 60)} "
-                            f"({sauber(v['kandidaten'][0]['id'])}) – nicht eingebaut (nur Hinweis: der Anbieter führt sie bei models.dev nicht frisch).")
+                            f"({sauber(v['kandidaten'][0]['id'])}) – nicht eingebaut (nur Hinweis: "
+                            + ("models.dev ist gerade nicht lesbar)." if ohne_models_dev else "der Anbieter führt sie bei models.dev nicht frisch)."))
     # Nie wieder still: frisch erschienene Modelle des Anbieters, deren Namensschema kein Muster kennt, stehen als Hinweis da.
     for a in K["anbieter"]:
         unbekannt_schema = sorted({sauber(bereinigen(m["id"]) or m["id"]) for m in eigene_eintraege(a, kat.get(a["id"], []))
@@ -532,7 +645,9 @@ def fingerabdruck(gruppen: list, buch: dict | None = None) -> str:
 
 AUSNAHMEN = (
     re.compile(r"(^|/)versionslog\.json$"), re.compile(r"^(bugs|best-practices)/"), re.compile(r"^Werkzeuge/(ki-modelle|jarvis-verteilung)/"),
-    re.compile(r"^\.claude/"), re.compile(r"^OpenLauncher/Profiles/"), re.compile(r"(^|/)CHANGELOG"), re.compile(r"(^|/)tests?/", re.I),
+    re.compile(r"^Werkzeuge/[^/]+/(daten|berichte)/"), re.compile(r"^(Lernen|ModellBenchmarks)/"),  # Verlauf, Lernnotizen, Messwerte
+    re.compile(r"(^|/)(docs/audit|\.android-shield)/"),
+    re.compile(r"^\.claude/"), re.compile(r"^OpenLauncher/Profiles/.*/(projects|memory)/"), re.compile(r"(^|/)CHANGELOG"), re.compile(r"(^|/)tests?/", re.I),
     re.compile(r"\.(png|jpg|ico|apk|zip|jar)$", re.I),
 )
 
@@ -550,6 +665,7 @@ def suchmuster(slugs: list[str], namen: list[str]) -> list[str]:
 
 
 FEHLGESCHLAGEN = "(Restsuche fehlgeschlagen)"
+NICHT_EINGEBAUT = "(steht noch nicht sichtbar in OpenLauncher/models.json auf origin/main)"
 
 
 def nachbarn(woerter: list[str]) -> list[str]:
@@ -567,44 +683,65 @@ def nachbarn(woerter: list[str]) -> list[str]:
     return sorted({a for a in alle if a.lower() not in klein and any(a.lower().startswith(w) for w in klein)}, key=len, reverse=True)
 
 
-def reste(slugs: list[str], namen: list[str], ref: str = "origin/main") -> list[str]:
-    """Dateien auf ref, die das alte Modell noch nennen (ohne Versionslogs, Almanache, Bücher, Profile, Tests).
+def beobachtete_slugs(pfad: str, inhalt: str) -> str:
+    """Aus models.json und model-layout.json nur die sichtbaren Modelle der beobachteten Anbieter: Die übrigen Gruppen
+    (OpenRouter …) füllt der Launcher aus deren Katalog, KnownSyncedModelSlugs und Ausgeblendetes behalten alte Slugs absichtlich."""
+    gruppen = {a["gruppe"] for a in K["anbieter"]}
+    try:
+        daten = json.loads(inhalt.lstrip("\ufeff"))
+        if pfad == MODELS_JSON:
+            liste = [m for g in daten if g.get("ProviderId") in gruppen for m in g.get("Models", [])]
+        else:
+            ids = {g.get("Id") for g in models_json_lesen()[0] if g.get("ProviderId") in gruppen}
+            liste = [m for i in ids for m in daten["Modelle"].get(i, []) if not m.get("Ausgeblendet")]
+        return "\n".join(m.get("Slug", "") for m in liste)
+    except Exception as e:
+        log(f"{pfad} nicht auswertbar, ganze Datei zählt: {ursache(e)}")
+        return inhalt
+
+
+def dateien_mit(woerter: list[str], ref: str) -> dict | None:
+    """{pfad: Inhalt} aller Dateien auf ref, die eines der Wörter enthalten (ohne AUSNAHMEN); None, wenn git scheitert."""
+    args = ["git", "-C", str(REPO), "-c", "core.quotePath=false", "grep", "-l", "-i", "-F"]
+    for w in woerter:
+        args += ["-e", w]
+    try:
+        with schritt("Restsuche"):
+            r = subprocess.run(args + [ref, "--", "."], capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
+            if r.returncode not in (0, 1):  # 1 = keine Treffer, alles andere ist ein Fehler (falscher ref, kaputtes Repo)
+                raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[:200])
+            pfade = [z.split(":", 1)[1] for z in r.stdout.decode("utf-8", "replace").splitlines() if ":" in z]
+            pfade = [p for p in pfade if not any(a.search(p) for a in AUSNAHMEN)]
+            inhalte = git_inhalte([f"{ref}:{p}" for p in pfade])
+        return {p: inhalte.get(f"{ref}:{p}", "") for p in pfade}
+    except Exception as e:
+        log(f"Restsuche fehlgeschlagen: {ursache(e)}")
+        return None
+
+
+def reste(slugs: list[str], namen: list[str], ref: str = "origin/main", neu: list[str] | None = None) -> list[str]:
+    """Dateien auf ref, die das alte Modell noch nennen (ohne Versionslogs, Almanache, Bücher, Berichte, Tests).
     Grenzen: „claude-opus-5“ trifft nicht „claude-opus-5-5“, „gpt-6.3-astra“ nicht „gpt-6.3-astra-pro“, und ein Treffer,
     an dessen Stelle ein längeres anderes Modell aus models.json steht (k3.1-pro-highspeed), zählt nicht.
-    OpenLauncher/models.json zählt nur mit Models[] (KnownSyncedModelSlugs behält alte Slugs absichtlich).
+    Mit neu (Schreibweisen des neuen Modells) fehlen Dateien, die auch dieses nennen: Umzugstabellen alt → neu.
     Scheitert git, steht FEHLGESCHLAGEN in der Liste – nie „sauber“."""
     if SIM:
         return []
     woerter = suchmuster(slugs, namen)
     if not woerter:
         return []
-    args = ["git", "-C", str(REPO), "grep", "-l", "-i", "-F"]
-    for w in woerter:
-        args += ["-e", w]
-    try:
-        r = subprocess.run(args + [ref, "--", "."], capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
-    except Exception as e:
-        log(f"Restsuche fehlgeschlagen: {e}")
+    # Skills und Regeln der Profile nennen Claude-Modelle ohne Firmennamen („Sonnet 5.5“); anderswo träfe das nur Kommentare.
+    kurz = [n[len("Claude "):] for n in namen if n.startswith("Claude ")]
+    dateien = dateien_mit(woerter + kurz, ref)
+    if dateien is None:
         return [FEHLGESCHLAGEN]
-    if r.returncode not in (0, 1):  # 1 = keine Treffer, alles andere ist ein Fehler (falscher ref, kaputtes Repo)
-        log(f"Restsuche fehlgeschlagen: {r.stderr.decode('utf-8', 'replace').strip()[:200]}")
-        return [FEHLGESCHLAGEN]
-    kandidaten = [z.split(":", 1)[1] for z in r.stdout.decode("utf-8", "replace").splitlines() if ":" in z]
     andere = nachbarn(woerter)
     treffer = []
-    for pfad in kandidaten:
-        if any(a.search(pfad) for a in AUSNAHMEN):
-            continue
-        try:
-            inhalt = git("show", f"{ref}:{pfad}", pruefen=False)
-        except Exception:
-            continue
-        if pfad == MODELS_JSON:
-            try:
-                inhalt = "\n".join(m.get("Slug", "") for g in json.loads(inhalt) for m in g.get("Models", []))
-            except ValueError:
-                pass
-        if nennt_altes(inhalt, woerter, andere):
+    for pfad, inhalt in dateien.items():
+        if pfad in (MODELS_JSON, LAYOUT_JSON):
+            inhalt = beobachtete_slugs(pfad, inhalt)
+        alte = woerter + kurz if pfad.startswith(PROFILE) else woerter
+        if nennt_altes(inhalt, alte, andere) and not (neu and nennt_altes(inhalt, neu, [])):
             treffer.append(pfad)
     return treffer
 
@@ -625,6 +762,8 @@ def nennt_altes(text: str, woerter: list[str], andere: list[str]) -> bool:
 
 ANDROID_MERKMAL = "/app/src/main/assets/versionslog.json"
 ANDROID_PRAEFIX = "android__apps__"
+# Doku, Audits und Protokolle neben dem Quelltext wählen kein Modell aus: Sie starteten sonst nach jeder neuen Version eine Sitzung.
+ANDROID_DOKU = re.compile(r"/(docs|\.android-shield)/|\.(md|html|jsonl?)$", re.I)
 # Slug-Kandidaten in Quelltext und Assets; die Einordnung (Familie, Variante) übernimmt einordnen() wie bei models.json.
 ANDROID_RX = (r"gpt-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|claude-[a-z]+-[0-9]+([.-][0-9]+)*(-[a-z0-9]+)*"
               r"|gemini-[0-9]+(\.[0-9]+)*-[a-z]+(-[a-z0-9]+)*|kimi-k[0-9]+(\.[0-9]+)*(-[a-z]+)*"
@@ -663,7 +802,7 @@ def android_fundstellen(ref: str = "origin/main") -> dict:
                 treffer.append((teile[1], teile[2]))
     ergebnis: dict = {a: [] for a in apps}
     for pfad, slug in treffer:
-        if any(a.search(pfad) for a in AUSNAHMEN):
+        if any(a.search(pfad) for a in AUSNAHMEN) or ("/src/" not in pfad and ANDROID_DOKU.search(pfad)):
             continue
         app = next((a for a in apps if pfad.startswith(a + "/")), None)
         if app:
@@ -770,7 +909,7 @@ def android_reste(befunde: list, ref: str = "origin/main") -> list[str]:
         gruppen, _ = models_json_lesen()
         jetzt_befunde, _ = android_abgleich(gruppen, ref)
     except Exception as e:
-        log(f"Android-Restsuche fehlgeschlagen: {e}")
+        log(f"Android-Restsuche fehlgeschlagen: {ursache(e)}")
         return [FEHLGESCHLAGEN]
     beansprucht = {(b.get("app"), b.get("anbieter"), b.get("familie")) for b in befunde or []}
     return sorted({d for b in jetzt_befunde if (b["app"], b["anbieter"], b["familie"]) in beansprucht for d in b["dateien"]})
@@ -778,7 +917,7 @@ def android_reste(befunde: list, ref: str = "origin/main") -> list[str]:
 
 def hinzufuegen_reste(e: dict, ref: str = "origin/main") -> list[str]:
     """Was einem hinzugefügten Modell noch fehlt. Steht es nicht sichtbar in models.json auf ref, ist es nicht eingebaut:
-    FEHLGESCHLAGEN (nie „erledigt“, auch nicht, wenn es kurz aus dem Katalog fällt). Sonst jede Datei, die das
+    NICHT_EINGEBAUT (nie „erledigt“, auch nicht, wenn es kurz aus dem Katalog fällt). Sonst jede Datei, die das
     Vorbild-Modell desselben Anbieters nennt, das neue aber nicht (dort stehen die Modelle des Anbieters zur Wahl)."""
     if SIM:
         return []
@@ -788,65 +927,52 @@ def hinzufuegen_reste(e: dict, ref: str = "origin/main") -> list[str]:
         gruppen = json.loads(git("show", f"{ref}:{MODELS_JSON}"))
         f = eingebaut(gruppen).get((a["id"], ev[0])) if ev else None
     except Exception as x:
-        log(f"Prüfung des hinzugefügten Modells fehlgeschlagen: {x}")
+        log(f"Prüfung des hinzugefügten Modells fehlgeschlagen: {ursache(x)}")
         return [FEHLGESCHLAGEN]
     if not f or f["version"] < ev[1]:
-        return [FEHLGESCHLAGEN]
+        return [NICHT_EINGEBAUT]
     vorbild = suchmuster([e["vorbild"]], []) if e.get("vorbild") else []
     if not vorbild:
         return []
     neu = [w.lower() for w in suchmuster([e.get("neu", "")], [])]
-    args = ["git", "-C", str(REPO), "grep", "-l", "-i", "-F"]
-    for w in vorbild:
-        args += ["-e", w]
-    try:
-        r = subprocess.run(args + [ref, "--", "."], capture_output=True, timeout=120, creationflags=OHNE_FENSTER)
-    except Exception as x:
-        log(f"Restsuche fehlgeschlagen: {x}")
+    dateien = dateien_mit(vorbild, ref)
+    if dateien is None:
         return [FEHLGESCHLAGEN]
-    if r.returncode not in (0, 1):
-        return [FEHLGESCHLAGEN]
-    treffer = []
-    for z in r.stdout.decode("utf-8", "replace").splitlines():
-        pfad = z.split(":", 1)[1] if ":" in z else z
-        if any(x.search(pfad) for x in AUSNAHMEN):
-            continue
-        try:
-            inhalt = git("show", f"{ref}:{pfad}", pruefen=False).lower()
-        except Exception:
-            return [FEHLGESCHLAGEN]
-        if not any(w in inhalt for w in neu):
-            treffer.append(pfad)
-    return treffer
+    return [p for p, inhalt in dateien.items() if not any(w in inhalt.lower() for w in neu)]
 
 
-def reste_fuer(k: str, e: dict, ref: str = "origin/main") -> list[str]:
+def reste_fuer(k: str, e: dict, ref: str = "origin/main", ohne_umzug: bool = False) -> list[str]:
     """Reste eines Buch-Eintrags: Android-Einträge nur in ihren Apps, hinzugefügte Modelle über ihr Vorbild,
-    Modellwechsel im ganzen Repo."""
+    Modellwechsel im ganzen Repo (ohne_umzug: ohne Dateien, die auch das neue Modell nennen)."""
     if ist_android(k):
         return android_reste(e.get("android") or [], ref)
     if e.get("hinzufuegen"):
         return hinzufuegen_reste(e, ref)
-    return reste(e.get("alt", []), e.get("alteNamen", []), ref)
+    return reste(e.get("alt", []), e.get("alteNamen", []), ref, suchmuster([e.get("neu", "")], [e.get("name", "")]) if ohne_umzug else None)
 
 
 # ---------------------------------------------------------------- Buch (atomarer Anspruch über alle Rechner)
 
-def buch_lesen() -> dict:
+def buch_lesen(streng: bool = False) -> dict:
+    """streng: Ein unlesbares Buch ist ein Fehler. Vor einem Anspruch sähe ein leeres sonst so aus, als liefe keine Sitzung."""
     if SIM:
         ordner = Path(SIM) / "daten"
         return {p.name: json.loads(p.read_text(encoding="utf-8")) for p in ordner.glob("*.json")} if ordner.exists() else {}
     buch = {}
     try:
-        namen = [n for n in git("ls-tree", "-r", "--name-only", "origin/main", "--", DATEN + "/").splitlines() if n.endswith(".json")]
+        with schritt("Buch lesen"):
+            namen = [n for n in git("ls-tree", "-r", "--name-only", "origin/main", "--", DATEN + "/").splitlines() if n.endswith(".json")]
+            inhalte = git_inhalte([f"origin/main:{n}" for n in namen])
     except Exception as e:
-        log(f"Buch nicht lesbar: {e}")
+        log(f"Buch nicht lesbar: {ursache(e)}")
+        if streng:
+            raise
         return {}
     for n in namen:
         try:
-            buch[n[len(DATEN) + 1:]] = json.loads(git("show", f"origin/main:{n}"))
-        except Exception:
-            pass
+            buch[n[len(DATEN) + 1:]] = json.loads(inhalte[f"origin/main:{n}"])
+        except (KeyError, ValueError) as e:
+            log(f"Buch-Eintrag {n} nicht lesbar: {ursache(e)}")
     return buch
 
 
@@ -886,7 +1012,7 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
             return True, "ok"
         basis = git("rev-parse", "origin/main").strip()
         if bedingung is not None:
-            frei, grund = bedingung(buch_lesen())
+            frei, grund = bedingung(buch_lesen(streng=True))
             if not frei:
                 return False, grund
         fd, index = tempfile.mkstemp(prefix="km-index-")
@@ -911,6 +1037,7 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
         if baum == git("rev-parse", f"{basis}^{{tree}}").strip():
             return True, "unverändert"
         commit = git("commit-tree", baum, "-p", basis, "-m", nachricht).strip()
+        beginn = time.monotonic()
         try:
             r = subprocess.run(["git", "-C", str(REPO), "push", "--quiet", "origin", f"{commit}:refs/heads/main"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=OHNE_FENSTER,
@@ -922,7 +1049,7 @@ def buch_schreiben(aenderungen: dict, nachricht: str, bedingung=None) -> tuple[b
         if r.returncode == 0:
             git("fetch", "--quiet", "origin", "main", pruefen=False, zeit=60)
             return True, "ok"
-        log(f"Push ins Buch abgelehnt (Versuch {versuch + 1}): {(r.stderr or '').strip()[:200]}")
+        log(f"Push ins Buch abgelehnt (Versuch {versuch + 1}, {time.monotonic() - beginn:.1f} s): {(r.stderr or '').strip()[:300]}")
     if verschollen and holen() and any(angekommen(c) for c in verschollen):
         return True, "ok"
     return False, "Push ins Buch dreimal gescheitert"
@@ -934,6 +1061,13 @@ def frisch(e: dict) -> bool:
         return False
     grenze = K["claimStunden"] if e.get("bestaetigt") else UNBESTAETIGT_MINUTEN / 60
     return alter_stunden(e.get("zeit")) < grenze
+
+
+def spaeter_wartezeit(e: dict) -> float:
+    """Stunden bis zum nächsten Versuch eines „später“ gemeldeten Modells: verdoppelt sich mit jeder Meldung bis zu
+    spaeterMaxStunden. So kostet ein für Frank nie freigeschaltetes Modell höchstens eine kurze Sitzung je Woche, und ein
+    später nutzbares wird trotzdem noch eingebaut."""
+    return min(K["spaeterStunden"] * 2 ** (max(1, e.get("spaeterZahl", 1)) - 1), K["spaeterMaxStunden"])
 
 
 def aus_buch(k: str, e: dict) -> dict:
@@ -993,8 +1127,11 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None, manuell: bool = False)
             # models.json zeigt das neue Modell schon, die Sitzung ist aber nicht fertig geworden.
             rest = restsuche(n) if restsuche else []
             if FEHLGESCHLAGEN in rest:
-                continue  # unklar: weder erledigt buchen noch neu starten, beim nächsten Prüfen wieder
-            if rest:
+                # Unklar: weder erledigt buchen noch neu starten, beim nächsten Prüfen wieder; die Karte sagt „unbekannt“.
+                blockiert.append({**n, "grund": "Abschluss der letzten Sitzung gerade nicht prüfbar (Restsuche gescheitert)", "unklar": True})
+            elif NICHT_EINGEBAUT in rest:
+                blockiert.append({**n, "grund": "Sitzung ohne Einbau beendet, das Modell steht gerade in keinem Katalog"})
+            elif rest:
                 offen.append({**n, "versuch": e.get("versuch", 1), "reste": rest})
             else:
                 korrektur[k] = {**e, "status": "erledigt", "zeit": jetzt(), "grund": "keine Reste des alten Modells mehr"}
@@ -1009,8 +1146,8 @@ def einordnen_buch(neu: list, buch: dict, restsuche=None, manuell: bool = False)
         if st == "frei":
             offen.append({**n, "versuch": e.get("versuch", 0)})
         elif st == "spaeter":
-            # Für Franks Zugang noch nicht freigeschaltet: nach spaeterStunden neu versuchen (zählt nicht als Fehlversuch).
-            if manuell or alter_stunden(e.get("zeit")) >= K["spaeterStunden"]:
+            # Für Franks Zugang noch nicht freigeschaltet: mit wachsendem Abstand neu versuchen (zählt nicht als Fehlversuch).
+            if manuell or alter_stunden(e.get("zeit")) >= spaeter_wartezeit(e):
                 offen.append({**n, "versuch": max(0, e.get("versuch", 1) - 1)})
             else:
                 blockiert.append({**n, "grund": "noch nicht nutzbar: " + str(e.get("grund") or ""), "wartet": True})
@@ -1031,7 +1168,7 @@ def restsuche_buch(n: dict) -> list[str]:
     """Einmal je Lauf und Eintrag: buch_nachfuehren und starten fragen dieselben Reste ab."""
     k = n["schluessel"]
     if k not in _RESTE_CACHE:
-        _RESTE_CACHE[k] = reste_fuer(k, buch_felder(n))
+        _RESTE_CACHE[k] = reste_fuer(k, buch_felder(n), ohne_umzug=True)
     return _RESTE_CACHE[k]
 
 
@@ -1118,7 +1255,10 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
     ersetzen = [n for n in paket if not n.get("hinzufuegen")]
     dazu = [n for n in paket if n.get("hinzufuegen")]
     muster = "|".join(re.sub(r"([.\[\](){}*+?|^$\\])", r"\\\1", x) for x in suchmuster([s for n in ersetzen for s in n["alteSlugs"]], [x for n in ersetzen for x in n["alteNamen"]]))
-    v = K["vorbildCommits"]
+    # Landkarte: nur die früheren Einbauten, die zu diesem Paket passen.
+    arten = (["openai"] if any(n.get("anbieter") == "openai" for n in paket) else []) + (["ersetzen"] if ersetzen else []) \
+        + (["hinzufuegen"] if dazu else [])
+    vorbilder = "; ".join(f"{v['text']}: {' '.join(v['commits'])}" for v in (K["vorbildCommits"][x] for x in arten))
     z = [
         f"Auftrag vom KI-Modell-Updater der Update-Zentrale ({host()}): neue KI-Modelle überall einbauen"
         + (", den direkten Vorgänger derselben Familie entfernen" if ersetzen else "")
@@ -1152,19 +1292,20 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "Vorgehen (Arbeitsordner ~/proggs, direkt auf main, alle Regeln der CLAUDE.md):",
         "1. Nutzbarkeit zuerst (auch im Schnellmodus): Prüfe mit einem echten, kurzen Aufruf über Franks Zugang (ChatGPT-Abo/Codex für "
         "OpenAI, Kimi-Code-Plan, Gemini-Schlüssel, Claude Code), ob das neue Modell dort schon antwortet (Kimi antwortet auf jeden erfundenen Namen mit 200: dort zählt nur GET https://api.kimi.ai/coding/v1/models). Antwortet es noch nicht, NICHTS "
-        f"ersetzen und `{melden} <schluessel> --ergebnis spaeter --grund \"<was der Zugang meldet>\"`; die Zentrale versucht es nach einem Tag erneut.",
-        f"2. Landkarte: Der letzte Wechsel dieser Art ({v['text']}) steckt in den Commits {' '.join(v['commits'])}. Lies je Commit "
+        f"ersetzen und `{melden} <schluessel> --ergebnis spaeter --grund \"<was der Zugang meldet>\"`; die Zentrale versucht es mit wachsendem Abstand erneut (1, 2, 4, dann alle 7 Tage).",
+        f"2. Landkarte: Frühere Einbauten dieser Art ({vorbilder}). Lies je Commit "
         "`git show --stat <sha>` und bei Bedarf den Diff: Modelllisten, Vorgaben, Umzug einer gespeicherten alten Wahl auf das neue Modell "
         "(Jarvis Einstellungen.kt, JarvisWindows Kern.cs, JarvisMac Kern.swift, Alias der alten Kennung in OpenLauncher JarvisAuftrag.cs/.swift), "
         "Efforts (effort-stufen.json), model-defaults.json, model-layout.json, Tarife der Kostenleiste (opencode-setup/plugins/token-cost-sidebar "
-        "mit Test), Codex-Client-Kennungen. Achtung: Dieser Wechsel hat die übrigen Android-Apps NICHT umgestellt – das gehört diesmal dazu. "
+        "mit Test), Codex-Client-Kennungen. "
         + (f"Vollständige Fundstellen: `git grep -n -i -E \"{muster}\"`. " if muster else "")
         + ("Für jedes NEUE MODELL zeigt `git grep -n -i -F \"<Vorbild-Slug>\"` (ohne [1m]-Zusatz), wo Modelle dieses Anbieters aufgelistet "
            "sind (Modellwahl, models.json, Efforts, Tarife der Kostenleiste, opencode.jsonc …): dort das neue Modell daneben eintragen, mit "
            "eigenem Anzeigenamen. " if dazu else "")
         + "Ausgenommen sind alte Versionslog-Einträge, bugs/, best-practices/, "
-        "Werkzeuge/*/daten, OpenLauncher/Profiles/ (Ausnahme: modellbezogene Einträge in den Profil-`settings.json`, etwa "
-        "`modelSettings.\"<alter Slug>\"` mit effortLevel, ziehst du auf den neuen Slug um), Notizen über die Vergangenheit und absichtliche Umzugstabellen alte→neue Kennung. "
+        "Werkzeuge/*/daten, Notizen über die Vergangenheit und absichtliche Umzugstabellen alte→neue Kennung. Unter OpenLauncher/Profiles/ gehören dazu: "
+        "Skills und Regeln (die Quelle; die Kopien unter Umgebung/Skills und claude-code-setup mitziehen) und die modellbezogenen Einträge der Profil-`settings.json` "
+        "(`modelSettings.\"<alter Slug>\"` mit effortLevel, `ANTHROPIC_DEFAULT_*_MODEL`). "
         "Varianten des alten Modells (`-highspeed`, `[1m]`, Punkt- statt Bindestrich-Schreibweise) ziehst du auf dieselbe Variante des neuen Modells um, wenn es sie gibt.",
         "3. ZUERST Jarvis, damit Frank sofort auf dem Fold 8 damit arbeiten kann: neues Modell in die Modellwahl der Jarvis-Einstellungen und in "
         "die OpenLauncher-Modellwahl beim Programmier-Knopf (u. a. OpenLauncherKatalog.kt, OpenLauncherEfforts.kt, ProgrammierFaehigkeit.kt, "
@@ -1177,29 +1318,31 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
         "4. Danach überall sonst, jedes Projekt mit eigenem Versions-Bump und eigenem Commit: OpenLauncher (Windows) und OpenLauncherMac "
         "(ModelRegistry-Umzug, models.json: neuen Slug in Models[] und KnownSyncedModelSlugs, alten Slug in KnownSyncedModelSlugs stehen lassen; "
         "models.json ändert der Launcher laufend selbst – nur den eigenen Hunk stagen, z. B. per `git apply --cached`, nie die ganze Datei; model-layout.json setzt der laufende Launcher jede Minute auf den GitHub-Stand zurück: in einem Befehl eintragen, committen und pushen), "
-        "OpenLauncherServer (Hostinger-Konsole, kern/efforts.py; Deploy wie in C:\\Users\\barwa\\SK beschrieben), opencode-setup (opencode.jsonc, "
-        "Kostenleiste mit dem offiziellen Tarif samt Test), VoiceAgent, second-brain-server und jede weitere App aus dem git grep. Jede Android-App: "
-        "Versionslog, Prüfbau, Commit, Push, Bau, Installation auf Handy und Tablet (auf-beide.sh), apk-update. "
+        "OpenLauncherServer (Hostinger-Konsole, kern/efforts.py; der Server holt main alle fünf Minuten selbst und startet neu, nichts von Hand ausrollen, am Ende nur nachsehen, dass dort die neue VERSION läuft), opencode-setup (opencode.jsonc, "
+        "Kostenleiste mit dem offiziellen Tarif samt Test), VoiceAgent, second-brain-server und jede weitere App aus dem git grep. Je Projekt: Bump "
+        "(Android: Versionslog mit eintrag.py), Prüfbau, Commit, Push, noch nichts installieren. Nach allen Commits dieses Schritts (auch Schritt 5) EIN Standard-Review über deren "
+        "Pfade, Befunde beheben (Bump, Commit, Push). Erst dann je Android-App genau einmal bauen, auf Handy und Tablet installieren (auf-beide.sh) und apk-update. "
         "Cortex (second-brain-server) nutzt nur OpenAI-Modelle, weil sie über die ChatGPT-Anmeldung nichts kosten; Claude, Gemini und Kimi dort nie eintragen. "
-        "Bei einem OpenAI-Modell ziehst du agent/app.py (CODEX_GPT56_MODELS, CODEX_MODELS_FALLBACK, _current_codex_model, _valid_reasoning_for_model), "
+        "Bei einem OpenAI-Modell (ein NEUES MODELL nur in die Listen, die Vorgaben bleiben) ziehst du agent/app.py (CODEX_GPT56_MODELS, CODEX_MODELS_FALLBACK, _current_codex_model, _valid_reasoning_for_model), "
         "librarian/app.py (DEFAULT_CONFIG, load_config) und librarian/gedaechtnis.py (_modell) nach und ROLLST ES AUS (second-brain-server/DEPLOY.md: agent, librarian "
-        "und dashboard): Erst wenn `GET /config` des Agenten das neue Modell meldet, ist Cortex fertig.",
+        "und dashboard) nach dem Review: Erst wenn `GET /config` des Agenten das neue Modell meldet, ist Cortex fertig.",
         "5. Bei einem Opus-Wechsel zusätzlich die festen Sitzungsmodelle heben: UpdateZentrale/Providers/OpenCodeSitzungAktualisierer.cs, "
         "UpdaterZentrale-macOS/UpdaterZentrale/Providers/OpenCodeSitzungAktualisierer.swift, Werkzeuge/jarvis-verteilung/konfig.json, die "
-        "--modell-Vorgabe in OpenLauncher JarvisAuftrag.cs/.swift und launcher.ersatzModell in Werkzeuge/ki-modelle/konfig.json. "
+        "--modell-Vorgabe in OpenLauncher JarvisAuftrag.cs/.swift, launcher.ersatzModell in Werkzeuge/ki-modelle/konfig.json und ERSATZ_MODELL samt Tests in "
+        "Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py, updatezentrale-optimierer/optimierer.py und updatezentrale-portierer/portierer.py. "
         "Commits an UpdateZentrale bzw. UpdaterZentrale-macOS tragen dabei wörtlich „(Gleichstand)“ in der Nachricht, sonst startet der "
         "UpdateZentrale-Portierer dafür unnötig eine Portier-Sitzung.",
         "6. Die anderen Rechner (Power-PC, HP-Laptop, Mac) und der Hostinger-Server holen den Stand über die vorhandenen Wege: der OpenLauncher "
         "gleicht das Repo vor jedem CLI-Start ab, die Jarvis-Verteilung installiert JarvisWindows/JarvisMac, ihre Update-Zentralen bauen den "
         "OpenLauncher neu. Auf anderen Rechnern keine Dateien per Fernzugriff ändern. AUF DIESEM RECHNER aber alles Geänderte zum Schluss "
-        "auch installieren, nie nur bauen: den OpenLauncher erst in Schritt 8 (genau einmal), die Update-Zentrale über ihr Selbst-Update (Windows `pwsh -NoProfile -File "
+        "auch installieren, nie nur bauen, und erst nach dem Review aus Schritt 4: den OpenLauncher erst in Schritt 8 (genau einmal), die Update-Zentrale über ihr Selbst-Update (Windows `pwsh -NoProfile -File "
         "UpdateZentrale/update-zentrale.ps1`, Mac `bash UpdaterZentrale-macOS/update-zentrale.sh`; zeigt fern/stand.json im Datenordner der Zentrale "
         "`\"laeuft\": true` (außer `\"art\": \"pruefung\"`) oder `\"fortsetzung\": true` mit einer höchstens 60 s alten `zeit`, arbeitet sie noch: vorher auf ihr Ende warten, höchstens zwei Stunden), jeweils mit dem höchsten Zeitlimit; Nein oder keine Antwort im "
         "Ja/Nein-Fenster nicht wiederholen, sondern melden.",
-        f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt. Arbeite sie ab; "
+        f"7. Vor dem Abschluss: `{skript} {SKRIPT} reste --schluessel {alle}` listet jede Datei, die das alte Modell noch nennt (Umzugstabellen sind gekennzeichnet). Arbeite sie ab; "
         "was absichtlich bleibt (Umzugstabellen, Verlauf), begründest du beim Melden. Bei einem NEUEN MODELL listet `reste` jede Datei, die "
-        "das Vorbild-Modell nennt, das neue aber nicht, und meldet einen Fehlschlag, solange es nicht sichtbar in OpenLauncher/models.json "
-        f"(Models[] der Anbietergruppe) auf origin/main steht. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
+        "das Vorbild-Modell nennt, das neue aber nicht; steht es noch nicht sichtbar in OpenLauncher/models.json (Models[] der "
+        f"Anbietergruppe) auf origin/main, meldet `reste` nur das. Dann je Modell `{melden} <schluessel> --ergebnis erledigt` "
         "(bleiben Reste, zusätzlich `--rest-begruendet \"<warum>\"`). Scheitert etwas dauerhaft: `--ergebnis fehler --grund \"<Grund>\"`; "
         "will Frank die Version nicht: `--ergebnis uebersprungen`.",
         "8. Als allerletzten Schritt den OpenLauncher dieses Rechners mit dem Update-Skript aktualisieren (Regel 13: Windows OpenLauncher/update-launcher.ps1, "
@@ -1215,21 +1358,26 @@ def auftrag_text(paket: list, modell: str, kennung: str = "") -> str:
 # ---------------------------------------------------------------- Befehle
 
 def lagebild(holen_erlaubt: bool = True, frisch_katalog: bool = False) -> tuple[dict, list, dict]:
-    if holen_erlaubt:
-        holen()
     if frisch_katalog:  # manueller Start: nicht den Katalog von vor bis zu zehn Minuten nehmen
         try:
             (zustand_ordner() / "katalog-cache.json").unlink()
         except OSError:
             pass
+    # git fetch und die Kataloge gleichzeitig; gelesen wird origin/main erst, wenn das Holen fertig ist.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        geholt = pool.submit(holen) if holen_erlaubt else None
+        kat, probleme = katalog()
+        if geholt:
+            geholt.result()
     gruppen, herkunft = models_json_lesen()
-    kat, probleme = katalog()
     lage = abgleich(gruppen, kat, probleme)
     lage["herkunft"] = herkunft
     # Android-Apps: gemessen an models.json, ohne Netz. Scheitert die Suche, bleibt es ein Problem auf der Karte.
     try:
-        befunde, geprueft = android_abgleich(gruppen)
+        with schritt("Android-Suche"):
+            befunde, geprueft = android_abgleich(gruppen)
     except Exception as e:
+        log(f"Android-Suche fehlgeschlagen: {ursache(e)}")
         befunde, geprueft = [], 0
         lage["hinweise"].append(f"Android-Apps nicht prüfbar: {e}")
     buch = buch_lesen()
@@ -1266,7 +1414,8 @@ def sauberer_grund(grund) -> str:
 
 
 def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None = None, manuell: bool = False) -> dict:
-    offen, laufend, blockiert, _ = einordnen_buch(lage["neu"], buch, manuell=manuell)
+    # Mit Restsuche wie `starten`: Ohne sie gälte eine nach dem Umstellen von models.json gestorbene Sitzung als fertig.
+    offen, laufend, blockiert, _ = einordnen_buch(lage["neu"], buch, restsuche_buch, manuell)
     familien = len([n for n in lage["neu"] if not ist_android(n["schluessel"]) and not n.get("hinzufuegen")]) \
         + len(lage["aktuell"]) + len(lage["unbekannt"])
     laufend_k = {n["schluessel"] for n in laufend}
@@ -1280,6 +1429,11 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
             zeilen.append(f"Neues Modell: {n['neuerName']} ({n['neuerSlug']}) wird zusätzlich eingebaut")
         elif n["schluessel"] not in laufend_k:
             zeilen.append(f"Neu: {n['familienName']} {n['eingebaut']} → {n['neuerName']} ({n['neuerSlug']})")
+    neu_k = {n["schluessel"] for n in lage["neu"]}
+    for n in offen:
+        if n["schluessel"] not in neu_k:
+            zeilen.append(f"Unvollständig: {n['neuerName']} – die Sitzung endete vorzeitig, {len(n.get('reste') or [])} Datei(en) offen: "
+                          + ", ".join((n.get("reste") or [])[:3]))
     for n in laufend:
         zeilen.append(f"Sitzung läuft für {n['neuerName']} seit {str(n.get('seit') or '')[11:16]} Uhr auf {n.get('host')}")
     for n in blockiert:
@@ -1290,13 +1444,13 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
     if gestartet:
         zeilen.insert(0, gestartet["text"])
 
-    if len(lage["probleme"]) >= 2:
+    if sum(p.startswith(("models.dev nicht", "OpenRouter nicht")) for p in lage["probleme"]) >= 2:
         zustand = "fehler"
     elif laufend:
         zustand = "laeuft"  # neue Modelle warten, bis die laufende Sitzung fertig ist
     elif offen:
         zustand = "neu"
-    elif lage["unbekannt"]:
+    elif lage["unbekannt"] or models_dev_fehlt(lage["probleme"]) or any(n.get("unklar") for n in blockiert):
         zustand = "unbekannt"
     else:
         # Auch wenn Modelle warten („später“) oder endgültig blockiert sind (fehler, übersprungen): nichts zu tun, die
@@ -1312,12 +1466,13 @@ def zusammenfassen(lage: dict, gruppen: list, buch: dict, gestartet: dict | None
         if lage.get("androidGeprueft") and not any(ist_android(n["schluessel"]) for n in blockiert) \
                 and not any(h.startswith("Android:") for h in lage["hinweise"]):
             text += f" Android-Apps: alle {lage['androidGeprueft']} aktuell."
-        if lage["hinweise"]:
-            text += " " + " ".join(lage["hinweise"])
+        if lage["hinweise"] or lage["probleme"]:
+            text += " " + " ".join(lage["hinweise"] + lage["probleme"])
     elif zustand == "fehler":
         text = "Modellkataloge nicht erreichbar – Stand unbekannt. " + " ".join(lage["probleme"])
     else:
-        text = " · ".join(zeilen[:6])
+        # Bei „unbekannt“ zuerst der Grund, sonst verdeckten ihn die Hinweise.
+        text = " · ".join((lage["probleme"] + [z for z in zeilen if z not in lage["probleme"]] if zustand == "unbekannt" else zeilen)[:6])
     return {
         "zustand": zustand,
         "text": text,
@@ -1357,7 +1512,12 @@ def buch_nachfuehren(lage: dict, buch: dict) -> dict:
     """Hängende Ansprüche verbuchen (fehler) bzw. fertige abschließen (erledigt). Nie im versteckten Start."""
     _, _, _, korrektur = einordnen_buch(lage["neu"], buch, restsuche_buch)
     if korrektur:
-        buch_schreiben(korrektur, "KI-Modelle: Buch nachgeführt")
+        ok, grund = buch_schreiben(korrektur, "KI-Modelle: Buch nachgeführt")
+        for k, e in korrektur.items():
+            if e.get("status") == "fehler":
+                log(f"{k} fehlgeschlagen: {e.get('grund')}")
+        if not ok:
+            log(f"Buch nicht nachgeführt: {grund}")
         buch = buch_lesen()
     return buch
 
@@ -1393,7 +1553,9 @@ def befehl_starten(args) -> int:
         kennung = hashlib.sha256(f"{host()}{time.time()}{os.getpid()}".encode()).hexdigest()[:12]
         anspruch = {n["schluessel"]: {"anspruch": kennung, **buch_felder(n),
                                       "status": "in_arbeit", "bestaetigt": False, "host": host(), "zeit": jetzt(),
-                                      "versuch": n.get("versuch", 0) + 1, "modell": modell, "manuell": manuell} for n in offen}
+                                      "versuch": n.get("versuch", 0) + 1, "modell": modell, "manuell": manuell,
+                                      **({"spaeterZahl": z} if (z := (buch.get(n["schluessel"]) or {}).get("spaeterZahl")) else {})}
+                    for n in offen}
 
         def frei(b: dict) -> tuple[bool, str]:
             # Eine Sitzung zur Zeit im ganzen Buch: zwei Sitzungen würden dieselben Dateien bearbeiten.
@@ -1415,6 +1577,7 @@ def befehl_starten(args) -> int:
         if not ok:
             datei.unlink()
             gestartet = {"ok": False, "text": f"Nicht übernommen: {grund}"}
+            log(f"Anspruch nicht übernommen ({', '.join(anspruch)}): {grund}")
         else:
             log(f"Beansprucht: {', '.join(anspruch)} (Anspruch {kennung}); Auftrag {datei}")
             gestartet = {"ok": True, "auftrag": str(datei), "modell": modell, "schluessel": [k[:-5] for k in anspruch],
@@ -1455,12 +1618,18 @@ def befehl_reste(args) -> int:
         e = buch.get(k)
         if not e:
             print(f"{k}: nicht im Buch")
+            alle.append(k)
             continue
         r = reste_fuer(k, e, args.ref)
         alle += r
-        print(f"{k}: {len(r)} Datei(en) nennen das alte Modell noch" + ("" if r else " – sauber"))
+        if set(r) & {FEHLGESCHLAGEN, NICHT_EINGEBAUT}:
+            print(f"{k}: {r[0]}")
+            continue
+        ohne = set(reste_fuer(k, e, args.ref, ohne_umzug=True)) if r else set()
+        print(f"{k}: {len(r)} Datei(en) nennen " + ("das neue Modell noch nicht" if e.get("hinzufuegen") else "das alte Modell noch")
+              + ("" if r else " – sauber"))
         for p in r:
-            print(f"  {p}")
+            print(f"  {p}" + ("" if p in ohne else "  (nennt auch das neue Modell: Umzugstabelle?)"))
     print(f"KI_MODELLE_STATUS={'reste' if alle else 'sauber'}")
     return 0
 
@@ -1496,6 +1665,11 @@ def befehl_melden(args) -> int:
             continue
         if args.ergebnis == "erledigt":
             rest = reste_fuer(k, alt)
+            if set(rest) & {FEHLGESCHLAGEN, NICHT_EINGEBAUT}:
+                # Beides lässt sich nicht begründen: nichts geprüft bzw. nichts eingebaut.
+                print(f"{k}: {rest[0]} – so nicht „erledigt“.")
+                print("KI_MODELLE_STATUS=reste")
+                return 2
             if rest and not args.rest_begruendet:
                 print(f"{k}: noch {len(rest)} Datei(en) mit dem alten Modell: {', '.join(rest[:30])}")
                 print("Erst abarbeiten oder mit --rest-begruendet \"<warum>\" melden.")
@@ -1504,8 +1678,12 @@ def befehl_melden(args) -> int:
             aend[k] = {**alt, "status": "erledigt", "zeit": jetzt(), "gemeldetVon": host(), "reste": rest,
                        "grund": args.rest_begruendet or args.grund or ""}
             continue
-        aend[k] = {**alt, "status": args.ergebnis, "grund": args.grund or alt.get("grund", ""), "zeit": jetzt(), "gemeldetVon": host()}
+        aend[k] = {**alt, "status": args.ergebnis, "grund": args.grund or alt.get("grund", ""), "zeit": jetzt(), "gemeldetVon": host(),
+                   **({"spaeterZahl": alt.get("spaeterZahl", 0) + 1} if args.ergebnis == "spaeter" else {})}
+        log(f"{k} nicht eingebaut, Sitzung meldet {args.ergebnis}: {args.grund or 'ohne Grund'}")
     ok, grund = buch_schreiben(aend, f"KI-Modelle: {', '.join(aend)} {args.ergebnis}", passt)
+    if not ok:
+        log(f"Meldung {args.ergebnis} für {', '.join(aend)} fehlgeschlagen: {grund}")
     print(f"KI_MODELLE_STATUS={'gemeldet' if ok else 'abgelehnt'} {grund}")
     return 0 if ok else 1
 
@@ -1528,6 +1706,7 @@ def befehl_freigeben(args) -> int:
         print(f"KI_MODELLE_STATUS=unveraendert {grund}")
         return 0
     aend = {k: {**buch[k], "status": "frei", "zeit": jetzt(), "grund": args.grund or "Start gescheitert"} for k in schluessel}
+    log(f"Start fehlgeschlagen, Anspruch zurückgegeben ({', '.join(aend)}): {args.grund or 'Start gescheitert'}")
     ok, grund = buch_schreiben(aend, f"KI-Modelle: Anspruch zurückgegeben ({args.grund or 'Start gescheitert'})", eigen)
     print(f"KI_MODELLE_STATUS={'freigegeben' if ok else 'fehler'} {grund}")
     return 0 if ok else 1
@@ -1569,7 +1748,7 @@ def main(argv=None) -> int:
                 "reste": befehl_reste, "melden": befehl_melden, "freigeben": befehl_freigeben,
                 "zuruecksetzen": befehl_zuruecksetzen}[args.befehl](args)
     except Exception as e:  # die Karte braucht immer eine Statuszeile
-        log(f"Fehler: {e}")
+        log(f"Fehler bei {args.befehl}: {ursache(e)}")
         ausgeben({"zustand": "fehler", "text": f"KI-Modelle: {e}", "zeilen": [f"Fehler: {e}"]}, False)
         return 1
 
