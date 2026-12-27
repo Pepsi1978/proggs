@@ -33,6 +33,9 @@
 | Gras durch Bretter | Landschaftsgras kennt keine Dinge | Aussparungskästen je Ding | Bugs 20 |
 | Zäune und Schienen | jedes Stück einzeln auf den Boden gesetzt | gemeinsame Höhe an jedem Stoß, Schienen als durchgehende gebogene Netze | Bugs 20 |
 | Leitungen und Masten | 1-m-Stück auf 50 m gestreckt, Arm in falscher Richtung | echte Längen, Endpunkt des Arms nachmessen | Bugs 21 |
+| Uferlinie | Vieleck im 2-m-Raster, 451 schnurgerade Stücke | Boden quer zum Ufer bis 3 m verschoben lesen, Buchten 13 bis 45 m | Regelwerk 11, Nachtrag 27.12. |
+| Dinge auf dem Boden | nur Höhenkarte, 100.000 Teile schwebten | Verschiebung des Stoffs nachrechnen und gegen den Shader beweisen | Regelwerk 11, Nachtrag 27.12. |
+| Waldinneres | leer und glatt | Rechenkern setzt Unterholz nach Waldart rund um den Betrachter, 0,5 ms | Regelwerk 11, Nachtrag 27.12. |
 | Schaufenster | Bild mit vorgetäuschter Tiefe | echte Auslage hinter Glas, Bild nur für weit entfernte Fenster | Bugs 21 |
 | Schwarzer Strich am Hang | Boden für zu hoch gehalten | Saum an der Naht zweier Geländestücke | Bugs 20 |
 | Striche auf ganzen Metern | Fehler im Boden gesucht | Hilfsraster des Editors, `ShowFlag.Grid 0` | Bugs 21 |

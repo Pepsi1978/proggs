@@ -416,6 +416,7 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Symptom:** Auf flach gesehenem Wasser bauen sich ständig kleine viereckige Flecken auf. Direkt über dem Wasser am stärksten, von oben gar nicht. Betroffen ist nur die Spiegelung des fernen Waldes; Himmel und Wolken spiegeln sauber.
 - **Ursache:** Lumen sucht das Spiegelbild im sichtbaren Bild. Die Tiefentoleranz `r.Lumen.Reflections.HierarchicalScreenTraces.RelativeDepthThickness` steht auf 0.005. Bei wenigen Grad Blickwinkel verfehlt der Strahl den fernen Wald blockweise und springt auf die Ersatzszene, die dort Himmel zeigt.
 - **Abhilfe:** Wert auf **0.015**. Gemessen am Testblick: ab 0.010 geschlossene Spiegelung, Bildsprünge 0,33 auf 0,13 %; bei 0.05 entstehen neue Blöcke. Blick von oben unverändert.
+- **Bestätigt** im Editor und im gebauten Spiel mit DLSS (Kontrollfahrt 27.12.2026, 03:10): ferner Wald geschlossen gespiegelt, keine Kästchen.
 - **Falsche Wege:** `DistantScreenTraces 0` und `ScreenTraces 0` (statt Wald spiegelt sich Himmel), `r.Water.SingleLayer.TiledComposite 0` (Wasser wird weiß).
 - **So findet man es:** feste Kamera, Bildserie nur vom betroffenen Streifen, Schalter einzeln umlegen, die Streifen untereinander ansehen. Die Zahl allein reicht nicht, der falsche Weg kann ruhiger messen als der richtige.
 

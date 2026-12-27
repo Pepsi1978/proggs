@@ -238,6 +238,20 @@ Gut per Skript prüfbar (S), sonst im Bild (B). Grenzwerte sind Vorschläge [A].
 - **Wege bleiben frei von großen Teilen.** Umgestürzte Stämme liegen neben dem Pfad, längs dazu. Nach dem Setzen alle Teile über 20 cm Höhe gegen die Weglinie prüfen.
 - **Technische Teile mit Richtung** (Mast mit Ausleger, Schild, Leitplanke, Lampe) nach dem Setzen messen: Wo endet der Arm? 226 von 227 Fahrleitungsmasten zeigten vom Gleis weg, und keine Prüfung auf Abstand oder Schweben hatte es gemerkt.
 
+### Nachtrag 27.12.2026, nachts: Bodenhöhe, Ufer, Waldinneres, Reihenfolge
+
+Bestätigt an 85 Bildern aus dem echten Spiel in 4K (60 bis 74 Bilder je Sekunde), Abnahme durch den Auftraggeber steht aus.
+
+- **Eine einzige Bodenrechnung für alle Planer, gegen den Stoff bewiesen.** Der Boden wird im Stoff verschoben (Relief, verzogene Kartenränder, zugefüllte Fugen). Rechnet ein Planer nur mit der Höhenkarte, schweben die Dinge. Hier hingen rund 100.000 von 2,9 Millionen Teilen mehr als 2 cm in der Luft, an Waldseeufern jedes dritte. Lösung: die Verschiebung aus dem Bodenstoff in Python nachrechnen, an über 240.000 Punkten mit dem übersetzten Shader vergleichen (größte Abweichung 0,09 cm) und eine Prüfsumme des Rechenwegs mitführen, die bei jeder Änderung am Stoff Alarm schlägt.
+- **Fußring statt Mittelpunkt messen.** Zwölf Richtungen um den Fuß, die drittkleinste Luft zählt. Bei Mauern die Auflager prüfen: Von 7.900 scheinbar schwebenden Mauersteinen lagen fast alle auf anderen Steinen. Ohne diese Prüfung wären sie in den Boden gewandert.
+- **Gerade Ufer kommen vom Raster.** Eine Uferlinie aus Vielecken im 2-m-Raster hatte 451 schnurgerade Stücke über 20 m. Lösung: Den Boden quer zum Ufer um höchstens 3 m verschoben lesen, mit Buchten von 13 bis 45 m Länge. Steilheit und Uferart bleiben. Danach 22 gerade Stücke. Seegrund mit eigenen, größeren Wellen.
+- **Besondere Orte brauchen einen echten Schutzkreis.** Die Glättung hielt Abstand zum Stein eines Erinnerungsorts, erzeugte aber 4 m daneben eine eckige Kante. Schutz heißt: im ganzen sichtbaren Umkreis (hier 100 m) gar nichts ändern, auch nicht unter Wasser.
+- **Farbbänder am Wasser nie nur über die Höhe.** Ein braunes Uferband von 2 bis 58 cm Höhe ist an steilem Fels einen halben Meter breit, auf einer flachen Platte 25 m. Breite zusätzlich über das Gefälle begrenzen.
+- **Steine unter Wasser wie der Grund behandeln.** Wer sie nur „nass“ abdunkelt, bekommt schwarze Spiegelplatten im goldenen Flachwasser. Unter der Wasserlinie bekommt der Stein denselben hellen Belag wie der Boden, keine Nässe obendrauf.
+- **Waldboden wächst um den Betrachter.** 11.000 Hektar lassen sich nicht einzeln besetzen. Ein kleiner Rechenkern setzt Totholz, Stubben, Blöcke, Beeren und Farn nach Regeln je Waldart in Kacheln rund um die Kamera, gleicher Ort ergibt immer dasselbe Bild. Gemessen 0,5 ms je Bild in 4K. Je 95-m-Feld ein Hingucker (Findling, Windwurf, Holzplatz) bricht die Eintönigkeit.
+- **Reihenfolge der Bauschritte:** Wege und Plätze, Uferform, Höhen aller Listen nachziehen, Bodenrechnung prüfen und Listen berichtigen, dann erst Büschel und Waldboden planen, dann setzen. Wählt ein Planer nach geänderten Höhen andere Orte, müssen auch dessen Karten (Pfade) neu gestempelt werden.
+- **Alte Hilfsschritte stilllegen.** Ein Reparaturschritt vom Vorabend rechnete mit einer inzwischen veralteten Karte und verschob 5.400 richtige Steine. Jede Reparatur prüft zuerst, ob ihre Grundlage noch gilt, sonst bricht sie ab.
+
 ## 12. Vertiefungen
 
 **Schneller Einstieg für ein neues Projekt:** `unreal-3d-welt-lernmomente.md` (erst so, dann so).
