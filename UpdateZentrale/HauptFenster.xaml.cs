@@ -8,7 +8,6 @@ namespace UpdateZentrale;
 
 public partial class HauptFenster : Window
 {
-    private const int DwmwaImmersiveDarkMode = 20;
 
     public HauptFenster()
     {
@@ -124,27 +123,5 @@ public partial class HauptFenster : Window
     [DllImport("user32.dll")]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
-    /// <summary>
-    /// Without this the window keeps the light Windows caption bar above a dark surface -- and
-    /// the other way round after switching to light mode.
-    /// </summary>
-    private void TitelleisteAnpassen()
-    {
-        try
-        {
-            var griff = new WindowInteropHelper(this).Handle;
-            if (griff == IntPtr.Zero) return;
-
-            var dunkel = Darstellung.IstHell ? 0 : 1;
-            DwmSetWindowAttribute(griff, DwmwaImmersiveDarkMode, ref dunkel, sizeof(int));
-        }
-        catch (Exception diagAusnahme)
-        {
-            Diagnose.Gefangen(diagAusnahme, "fenster", Schwere.Debug);
-            // Older Windows builds simply keep the light caption -- never worth an error.
-        }
-    }
-
-    [DllImport("dwmapi.dll", PreserveSig = true)]
-    private static extern int DwmSetWindowAttribute(IntPtr fenster, int attribut, ref int wert, int groesse);
+    private void TitelleisteAnpassen() => Titelleiste.Anpassen(this);
 }

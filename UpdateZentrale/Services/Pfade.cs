@@ -9,7 +9,8 @@ public static class Pfade
 
     public static string KatalogDatei => Path.Combine(RepoWurzel, "UpdateZentrale", "programs.json");
 
-    public static string BenutzerOrdner { get; } = Path.Combine(
+    /// <summary>Settable only for the tests: they must never write into the user's real settings and check results.</summary>
+    public static string BenutzerOrdner { get; internal set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UpdateZentrale");
 
     public static string EinstellungsDatei => Path.Combine(BenutzerOrdner, "settings.json");

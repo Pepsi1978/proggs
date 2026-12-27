@@ -124,8 +124,9 @@ public sealed class Einstellungen
     {
         try
         {
-            Directory.CreateDirectory(Pfade.BenutzerOrdner);
-            File.WriteAllText(Pfade.EinstellungsDatei, JsonSerializer.Serialize(this, Optionen));
+            // Swapped in, never overwritten in place: a broken file would make the next start fall back to defaults, and the
+            // saved autostart entries would be lost with it.
+            Dateien.Austauschen(Pfade.EinstellungsDatei, JsonSerializer.Serialize(this, Optionen));
         }
         catch (Exception diagAusnahme)
         {

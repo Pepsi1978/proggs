@@ -26,8 +26,8 @@ internal static class TestOrdner
 }
 
 /// <summary>
-/// Runs once when the test assembly loads, before any test: every log and history write goes
-/// to a private temp folder instead of %LOCALAPPDATA%\UpdateZentrale\logs.
+/// Runs once when the test assembly loads, before any test: every log, history, settings and check-result write goes
+/// to a private temp folder instead of %LOCALAPPDATA%\UpdateZentrale.
 /// </summary>
 internal static class TestUmgebung
 {
@@ -38,6 +38,8 @@ internal static class TestUmgebung
     {
         Directory.CreateDirectory(LogOrdner);
         Protokollierung.Ordner = LogOrdner;
+        // Settings, check results and locks too: until 27.12.2026 every test run wrote its cards into the real pruefstand.json.
+        Pfade.BenutzerOrdner = Path.Combine(LogOrdner, "daten");
         PruefFehlerUebergabe.Aktiv = false;
         // The batch check must not wait for a real internet probe in the test run.
         Netzdienst.InternetPruefer = _ => Task.FromResult(true);

@@ -146,6 +146,69 @@ public sealed class OptimiererBefundeTests
         Assert.True(push > 0 && push < review && review < bau, $"push {push}, review {review}, bau {bau}");
     }
 
+    // ---------------- Lauf vom 27.12.2026 ----------------
+
+    [Fact]
+    public void Tests_schreiben_nie_in_die_echten_Nutzerdaten()
+    {
+        var echt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UpdateZentrale");
+        Assert.False(Pfade.EinstellungsDatei.StartsWith(echt, StringComparison.OrdinalIgnoreCase), Pfade.EinstellungsDatei);
+    }
+
+    [Fact]
+    public void Einstellungen_werden_ausgetauscht_statt_an_Ort_und_Stelle_ueberschrieben()
+    {
+        new Einstellungen { HellModus = true }.Speichern();
+        var vorher = File.ReadAllText(Pfade.EinstellungsDatei);
+        // A second name for the same file: an in-place write would change it too, a swap leaves it alone.
+        var zweitname = Path.Combine(Pfade.BenutzerOrdner, "zweitname-" + Guid.NewGuid().ToString("N") + ".json");
+        Assert.True(CreateHardLink(zweitname, Pfade.EinstellungsDatei, IntPtr.Zero));
+        new Einstellungen { NachDauerSortieren = true }.Speichern();
+        Assert.Equal(vorher, File.ReadAllText(zweitname));
+        Assert.True(Einstellungen.Laden().NachDauerSortieren);
+    }
+
+    [Fact]
+    public void Einstellungen_werden_auch_gespeichert_wenn_jemand_die_Datei_gerade_liest()
+    {
+        new Einstellungen { HellModus = true }.Speichern();
+        using (new FileStream(Pfade.EinstellungsDatei, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            new Einstellungen { NachDauerSortieren = true }.Speichern();
+        Assert.True(Einstellungen.Laden().NachDauerSortieren);
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]    // nobody answers: "Nein" after the time limit
+    [InlineData("Nein", false, false)]
+    [InlineData("Ja", true, false)]
+    public void Frage_ohne_Antwort_gilt_nach_der_Frist_als_Nein(string? klick, bool erwartet, bool ohneAntwort)
+    {
+        (bool? Antwort, bool OhneAntwort) ergebnis = default;
+        var faden = new Thread(() =>
+        {
+            var fenster = new FrageFenster("Text", "Titel", frage: true, TimeSpan.FromSeconds(klick is null ? 1 : 30)) { ShowActivated = false, Left = -4000 };
+            if (klick is not null)
+                fenster.ContentRendered += (_, _) => Knoepfe(fenster).Single(k => (string)k.Content == klick)
+                    .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            ergebnis = (fenster.ShowDialog(), fenster.OhneAntwort);
+        });
+        faden.SetApartmentState(ApartmentState.STA);
+        faden.IsBackground = true;
+        faden.Start();
+        Assert.True(faden.Join(TimeSpan.FromSeconds(15)), "Das Fenster schloss sich nicht.");
+        Assert.Equal(erwartet, ergebnis.Antwort);
+        Assert.Equal(ohneAntwort, ergebnis.OhneAntwort);
+        Assert.InRange(Dialoge.FrageFrist, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+
+        static IEnumerable<System.Windows.Controls.Button> Knoepfe(System.Windows.DependencyObject wurzel)
+            => System.Windows.LogicalTreeHelper.GetChildren(wurzel).OfType<System.Windows.DependencyObject>()
+                .SelectMany(k => k is System.Windows.Controls.Button b ? new[] { b } : Knoepfe(k));
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CreateHardLink(string neu, string vorhanden, IntPtr reserviert);
+
     private static ProgrammEintrag Katalog(string id)
     {
         // The repo's catalog, not a copy in the build output: walk up to UpdateZentrale.csproj.

@@ -82,10 +82,7 @@ public static class Pruefstand
     {
         try
         {
-            Directory.CreateDirectory(Pfade.BenutzerOrdner);
-            var vorlaeufig = Datei + ".tmp";
-            File.WriteAllText(vorlaeufig, JsonSerializer.Serialize(_stand, Optionen));
-            File.Move(vorlaeufig, Datei, overwrite: true);
+            Dateien.Austauschen(Datei, JsonSerializer.Serialize(_stand, Optionen));
         }
         catch (Exception diagAusnahme)
         {
