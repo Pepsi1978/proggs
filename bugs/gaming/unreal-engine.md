@@ -413,7 +413,9 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 
 ## 23. Flackernde Kästchen auf fernem Wasser (selbst erlebt und gemessen, 5.9.0, 27.12.2026)
 
-> **WIEDER OFFEN (27.12.2026 11:39):** Die Abhilfe unten mildert nur. Aus 2 bis 4 m Augenhöhe springen weiter helle und dunkle Kästchen, am stärksten in einem Band fester Entfernung. Verdacht aus der Recherche, noch nicht am Bild bestätigt: Lumens Ersatzspur für die Ferne hat 16 Schritte mit je Bild wechselndem Versatz und beginnt am Culling-Radius; ein Rückfall im Stoff, der Specular dämpft, verdunkelt auch echte Treffer. **Lehre: aus mindestens fünf Augenhöhen und an mehreren Seen prüfen, bevor man es behoben nennt.**
+> **STAND 27.12.2026 13:28: deutlich gemildert, nicht beseitigt.** Zusätzlich zur Tiefentoleranz 0.015: `r.Water.SingleLayer.Reflection.ScreenSpaceReconstruction 1` (für Wasser ab Werk aus), `r.Lumen.Reflections.Temporal.NeighborhoodClampScale 2`, `r.Lumen.Reflections.Temporal.MaxFramesAccumulated 24`, und ein eigener Rückfall im Stoff, der Specular Richtung Wald dämpft, von 80 auf 40 % zurückgenommen (er verdunkelt auch echte Treffer und macht daraus schwarze Punkte). Springende Bildpunkte im Editor bei 4 m/s Wind: 21,8 auf 7,8 % und 31,7 auf 10,4 %. Spiegelbild und Farbe bleiben. Mit DLSS im Spiel noch ungeprüft.
+> **Gescheitert:** die Waldspiegelung im Stoff selbst rechnen (Waldkante aus einer Karte). Bäume und Wolken im Wasser verschwanden hinter einer einfarbigen Fläche, an deren Rand neue Kästchen entstanden. Im Nachbau hatte das fast null Sprünge: Eine Zahl ohne Bild ist kein Beleg.
+> **Messen nur paarweise:** Alt und Neu im Wechsel am selben Blick. Nacheinander gemessen schwankte derselbe Stoff je nach Böe zwischen 10 und 55 % und zeigte gar keinen Unterschied. Aus mindestens fünf Augenhöhen und an mehreren Seen prüfen.
 
 - **Symptom:** Auf flach gesehenem Wasser bauen sich ständig kleine viereckige Flecken auf. Direkt über dem Wasser am stärksten, von oben gar nicht. Betroffen ist nur die Spiegelung des fernen Waldes; Himmel und Wolken spiegeln sauber.
 - **Ursache:** Lumen sucht das Spiegelbild im sichtbaren Bild. Die Tiefentoleranz `r.Lumen.Reflections.HierarchicalScreenTraces.RelativeDepthThickness` steht auf 0.005. Bei wenigen Grad Blickwinkel verfehlt der Strahl den fernen Wald blockweise und springt auf die Ersatzszene, die dort Himmel zeigt.
@@ -474,6 +476,13 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 | Umgedrehte Boote schweben (selbst erlebt) | Höhe vom Ursprung statt von der echten Unterseite gerechnet | nach dem Drehen die tiefsten Punkte messen; große Dinge in die Schwebeprüfung aufnehmen |
 
 Quellen: Engine 5.9.0 (`SlateRHIRenderer.cpp`, `SlateRenderer.h`, `Shader.cpp`, `SceneViewExtension.h`), https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder , https://github.com/getopenscreen/openscreen/issues/1164 , https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-decoder . Wege: `best-practices/gaming/unreal-drohne-und-spielaufnahme.md`.
+
+## 29. Eigener HLSL-Code mit OpaqueBasePass übersetzt im Hauptdurchlauf, aber nicht für die Lumen-Karten (selbst erlebt, 5.9.0, 27.12.2026)
+
+- **Symptom:** Wasserstoff mit Custom-Knoten, der `OpaqueBasePass.…` liest, übersetzt in der eigenen dxc-Prüfung, in Unreal kommt „undeclared identifier OpaqueBasePass“. Der Stoff wird trotzdem gespeichert und fällt auf den Ersatzstoff zurück.
+- **Ursache:** Unreal übersetzt denselben Stoff auch für die Lumen-Kartenaufnahme und andere Durchläufe; dort gibt es den Puffer nicht.
+- **Abhilfe:** `#if MATERIAL_SHADINGMODEL_SINGLELAYERWATER && defined(PreIntegratedGF) && defined(IS_BASE_PASS) && IS_MOBILE_BASE_PASS==0`, sonst ein neutraler Wert.
+- **Vorbeugen:** eigene Prüfung in drei Fällen laufen lassen (Hauptdurchlauf, Kartenaufnahme, mobil); Bauskripte erst nach fehlerfreiem Übersetzen speichern lassen.
 
 ## Quellenschlüssel zu Abschnitt 2
 

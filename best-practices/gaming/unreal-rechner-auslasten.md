@@ -15,3 +15,9 @@
 ## Offen
 - **Vor jedem Umzugsrat die Verknüpfung prüfen:** Ein Ordner auf einem langsamen Laufwerk kann ein Verweis (Junction) auf ein schnelles sein. Der Laufwerksbuchstabe sagt nichts; `(Get-Item <Ordner>).LinkType` und ein ungepuffertes Lesemaß schon (selbst erlebt, 26.12.2026: 4489 MB/s auf einer vermeintlichen SATA-Platte).
 - UBA für Shader auf einem einzelnen Rechner: Nutzen nicht belegt.
+
+## Nachtrag 27.12.2026 13:28: Warteschlange für viele Helfer [selbst erlebt]
+- **Erst messen, was bremst.** Prozessor nur 20 % bei 70 wartenden Läufen: Schuld war eine volle SATA-Platte (Warteschlange 14, 42 MB/s). Mehr Rechenplätze machten es langsamer. Zwischenergebnisse auf eine NVMe-Platte legen.
+- **Absoluter Vorrang für viele hungert den Rest aus:** Nach zwei Stunden standen zwölf Namen auf der Liste, alle übrigen verfielen. Besser: nur der laufende Einbau geht immer vor, andere bekommen einen festen Vorsprung (40 Minuten).
+- **Nie innerhalb eines Rechenplatzes auf andere Läufe warten.** Ein Skript belegte so 15 Minuten einen Platz bei einer Sekunde Rechenzeit. Abhängige Schritte in eine Kette.
+- **Wartezeit an die Schlange anpassen:** 50 Minuten waren zu kurz, verfallene Läufe stellten sich hinten neu an.
