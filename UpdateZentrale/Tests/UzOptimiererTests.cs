@@ -41,16 +41,16 @@ public sealed class UzOptimiererTests
         => Assert.Equal(UpdateZustand.Fehler, UzOptimiererAktualisierer.Einordnen(null, Lauf).Zustand);
 
     [Fact]
-    public void Startargumente_tragen_Effort_max_aus_dem_Skript()
+    public void Startargumente_tragen_Effort_xhigh_aus_dem_Skript()
     {
-        var g = JsonDocument.Parse("{\"profil\":\"minimal\",\"modus\":\"schnell\",\"effort\":\"max\"}").RootElement.Clone();
+        var g = JsonDocument.Parse("{\"profil\":\"minimal\",\"modus\":\"schnell\",\"effort\":\"xhigh\"}").RootElement.Clone();
         var args = UzOptimiererAktualisierer.Argumente(@"C:\a\uzoptimierer.md", "UpdateZentrale-Optimierer", "claude-opus-5-6[1m]", g);
-        Assert.Contains("--effort max", args);
+        Assert.Contains("--effort xhigh", args);
         Assert.Contains("--profil minimal", args);
         Assert.Contains("--modus schnell", args);
         Assert.Contains("--modell \"claude-opus-5-6[1m]\"", args);
         var ohne = UzOptimiererAktualisierer.Argumente(@"C:\a\f.md", "n \"x\"", "m", JsonDocument.Parse("{}").RootElement.Clone());
-        Assert.Contains("--effort max", ohne);   // never silently fall back to a lower effort
+        Assert.Contains("--effort xhigh", ohne);   // the same effort even without the field
         Assert.DoesNotContain("\"x\"", ohne);
     }
 

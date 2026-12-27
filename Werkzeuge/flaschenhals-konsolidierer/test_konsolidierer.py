@@ -76,7 +76,7 @@ class Konsolidierer(unittest.TestCase):
         g = d["gestartet"]
         self.assertTrue(g["ok"])
         self.assertEqual(g["modell"], "claude-opus-5-6[1m]")  # Opus 6 ist ausgeblendet
-        self.assertEqual((g["profil"], g["modus"], g["effort"]), ("minimal", "schnell", "xhigh"))
+        self.assertEqual((g["profil"], g["modus"], g["effort"]), ("minimal", "schnell", "high"))
         text = Path(g["auftrag"]).read_text(encoding="utf-8")
         self.assertIn("REVIEW: Ja, Standard", text)
         self.assertIn("/code-review high --max-findings 20", text)

@@ -12,7 +12,7 @@ Qualität zuverlässiger und schneller aktualisiert.
    Wurde auf dem Mac geprüft, ist sie auf Windows bis zur nächsten Fälligkeit „aktuell“ (gemeinsames Buch auf origin/main).
 3. „Aktualisieren“ ruft `optimierer.py starten`: Anspruch per Push ins Buch `daten/stand.json` (nur ein Rechner gewinnt),
    Auftrag aus `auftrag-vorlage.md`, dann eine OpenLauncher-Sitzung mit dem neuesten Opus aus `OpenLauncher/models.json`,
-   Profil minimal, Schnellmodus, Effort max.
+   Profil minimal, Schnellmodus, Effort xhigh.
 4. Die Sitzung wertet Läufe aus, belegt Fehler und Flaschenhälse, behebt (Windows und Mac gleich),
    schreibt einen Bericht nach `berichte/`, macht ein Standard-Review (zwei Agenten, höchstens 20 Befunde) (`/code-review high --max-findings 20`)
    und meldet `optimierer.py melden --ergebnis erledigt --zusammenfassung "…"`.

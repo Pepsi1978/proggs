@@ -41,16 +41,16 @@ public sealed class FlaschenhalsTests
         => Assert.Equal(UpdateZustand.Fehler, FlaschenhalsAktualisierer.Einordnen(null, Lauf).Zustand);
 
     [Fact]
-    public void Startargumente_tragen_Effort_xhigh_aus_dem_Skript()
+    public void Startargumente_tragen_Effort_high_aus_dem_Skript()
     {
-        var g = JsonDocument.Parse("{\"profil\":\"minimal\",\"modus\":\"schnell\",\"effort\":\"xhigh\"}").RootElement.Clone();
+        var g = JsonDocument.Parse("{\"profil\":\"minimal\",\"modus\":\"schnell\",\"effort\":\"high\"}").RootElement.Clone();
         var args = FlaschenhalsAktualisierer.Argumente(@"C:\a\flaschenhals.md", "UpdateZentrale: Flaschenhals-Konsolidierer", "claude-opus-5-6[1m]", g);
-        Assert.Contains("--effort xhigh", args);
+        Assert.Contains("--effort high", args);
         Assert.Contains("--profil minimal", args);
         Assert.Contains("--modus schnell", args);
         Assert.Contains("--modell \"claude-opus-5-6[1m]\"", args);
         var ohne = FlaschenhalsAktualisierer.Argumente(@"C:\a\f.md", "n \"x\"", "m", JsonDocument.Parse("{}").RootElement.Clone());
-        Assert.Contains("--effort xhigh", ohne);   // never silently fall back to a lower effort
+        Assert.Contains("--effort high", ohne);   // the same effort even without the field
         Assert.DoesNotContain("\"x\"", ohne);
     }
 

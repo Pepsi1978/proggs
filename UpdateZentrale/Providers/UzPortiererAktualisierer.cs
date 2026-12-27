@@ -98,7 +98,7 @@ public sealed class UzPortiererAktualisierer : IAktualisierer
         }
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
-            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort high): portiert die neuen, portierbaren "
+            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort " + Feld(g, "effort", ErsatzEffort) + "): portiert die neuen, portierbaren "
                      + "Funktionen der macOS-UpdaterZentrale in die Windows-UpdateZentrale, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). "
                      + "Danach meldet sie sich als erledigt, und die Karte ist aktuell, bis am Mac wieder etwas Neues dazukommt.",
             Protokoll: lauf.Ausgabe);
@@ -112,11 +112,16 @@ public sealed class UzPortiererAktualisierer : IAktualisierer
 
     internal static string Argumente(string auftrag, string name, string modell, JsonElement gestartet)
     {
-        string Feld(string n, string ersatz) => gestartet.TryGetProperty(n, out var w) ? w.GetString() ?? ersatz : ersatz;
-        return "--jarvis-auftrag \"" + auftrag + "\" --name \"" + name.Replace("\"", "'") + "\" --profil " + Feld("profil", "minimal")
-               + " --modus " + Feld("modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld("effort", "high")
+        return "--jarvis-auftrag \"" + auftrag + "\" --name \"" + name.Replace("\"", "'") + "\" --profil " + Feld(gestartet, "profil", "minimal")
+               + " --modus " + Feld(gestartet, "modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld(gestartet, "effort", ErsatzEffort)
                + " --ordner \"" + Pfade.RepoWurzel + "\"";
     }
+
+    /// <summary>konfig.json decides the effort; this only counts when the script does not name one.</summary>
+    private const string ErsatzEffort = "high";
+
+    private static string Feld(JsonElement gestartet, string name, string ersatz)
+        => gestartet.TryGetProperty(name, out var w) ? w.GetString() ?? ersatz : ersatz;
 
     private static string Text(JsonElement? daten, string feld)
         => daten is { } d && d.TryGetProperty(feld, out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() ?? "" : "";

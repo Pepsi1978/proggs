@@ -11,7 +11,7 @@ namespace UpdateZentrale.Providers;
 /// audits the UpdateZentrale itself (Windows and Mac, every card and provider, the big updates like Jarvis, OpenLauncher
 /// and the center itself) for logic errors, bugs and bottlenecks, and improves it at equal quality. Prüfen reads the ledger on origin/main (last run, next due date);
 /// Aktualisieren claims the run atomically (push into the ledger) and starts one OpenLauncher session (newest Opus
-/// from models.json, profile minimal, fast mode, effort max) with the prompt from auftrag-vorlage.md.
+/// from models.json, profile minimal, fast mode, effort xhigh) with the prompt from auftrag-vorlage.md.
 ///
 /// The button's job is the claim plus the session start, and that is what the chain verifies right away: the
 /// fingerprint also carries the claim, so it moves the moment the week is claimed, and a running session (here or
@@ -25,7 +25,7 @@ public sealed class UzOptimiererAktualisierer : IAktualisierer
     internal static string Skript => Path.Combine(Pfade.RepoWurzel, "Werkzeuge", "updatezentrale-optimierer", "optimierer.py");
 
     public static string Befehlsbeschreibung => "python Werkzeuge/updatezentrale-optimierer/optimierer.py starten → OpenLauncher.exe "
-                                                + "--jarvis-auftrag <auftrag> --profil minimal --modus schnell --modell <neuestes Opus> --effort max";
+                                                + "--jarvis-auftrag <auftrag> --profil minimal --modus schnell --modell <neuestes Opus> --effort xhigh";
 
     private const string OhnePython = "Python nicht gefunden – über die UpdateZentrale oder winget installieren.";
 
@@ -99,7 +99,7 @@ public sealed class UzOptimiererAktualisierer : IAktualisierer
         }
         protokoll.Report("Sitzung gestartet, Auftrag: " + auftrag);
         return new PruefErgebnis(UpdateZustand.Fertig, InstallierteVersion: Text(daten, "eingebaut"),
-            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort max): prüft die UpdateZentrale auf "
+            Meldung: "OpenLauncher-Sitzung gestartet (" + modell + ", minimal, Schnellmodus, Effort " + Feld(g, "effort", ErsatzEffort) + "): prüft die UpdateZentrale auf "
                      + "Fehler, Logikfehler und Flaschenhälse und verbessert sie, danach Standard-Review (zwei Agenten, höchstens 20 Befunde). "
                      + "Danach meldet sie sich als erledigt, und die Karte ist 8 Tage lang aktuell.",
             Protokoll: lauf.Ausgabe);
@@ -113,11 +113,16 @@ public sealed class UzOptimiererAktualisierer : IAktualisierer
 
     internal static string Argumente(string auftrag, string name, string modell, JsonElement gestartet)
     {
-        string Feld(string n, string ersatz) => gestartet.TryGetProperty(n, out var w) ? w.GetString() ?? ersatz : ersatz;
-        return "--jarvis-auftrag \"" + auftrag + "\" --name \"" + name.Replace("\"", "'") + "\" --profil " + Feld("profil", "minimal")
-               + " --modus " + Feld("modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld("effort", "max")
+        return "--jarvis-auftrag \"" + auftrag + "\" --name \"" + name.Replace("\"", "'") + "\" --profil " + Feld(gestartet, "profil", "minimal")
+               + " --modus " + Feld(gestartet, "modus", "schnell") + " --modell \"" + modell + "\" --effort " + Feld(gestartet, "effort", ErsatzEffort)
                + " --ordner \"" + Pfade.RepoWurzel + "\"";
     }
+
+    /// <summary>konfig.json decides the effort; this only counts when the script does not name one.</summary>
+    private const string ErsatzEffort = "xhigh";
+
+    private static string Feld(JsonElement gestartet, string name, string ersatz)
+        => gestartet.TryGetProperty(name, out var w) ? w.GetString() ?? ersatz : ersatz;
 
     private static string Text(JsonElement? daten, string feld)
         => daten is { } d && d.TryGetProperty(feld, out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() ?? "" : "";
