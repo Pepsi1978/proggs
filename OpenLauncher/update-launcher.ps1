@@ -18,6 +18,33 @@ $launcherExe = Join-Path $releaseDirectory 'OpenLauncher.exe'
 if (-not (Test-Path -LiteralPath $projectFile)) {
     throw "Projektdatei nicht gefunden: $projectFile"
 }
+. (Join-Path $PSScriptRoot '..\Werkzeuge\bau-aus-git\Bau-AusGit.ps1')
+
+<#
+.SYNOPSIS
+    Beendet das Skript mit einer Statuszeile. Ohne sie las der Aufrufer nur "endete mit Code 1".
+#>
+function Stop-Update([string]$Status, [string]$Grund) {
+    Remove-Item -LiteralPath $abzug, $neu -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Output "LAUNCHER_UPDATE_STATUS=$Status ($Grund)"
+    exit 1
+}
+
+# Gebaut wird der Commit HEAD, nie die Arbeitskopie: dort liegen halbfertige Dateien paralleler Sitzungen. Je Lauf eigene
+# Ordner; Reste abgebrochener Laeufe raeumt der naechste nach einer Stunde weg.
+$abzug = Join-Path $projectRoot "obj\update-quelle-$PID"
+$neu = Join-Path $projectRoot "obj\update-neu-$PID"
+Get-ChildItem (Join-Path $projectRoot 'obj') -Directory -Filter 'update-*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+# Neben der exe: der Commit, aus dem sie gebaut ist.
+$commitDatei = Join-Path $releaseDirectory 'quelle-commit.txt'
+$repo = git -C $projectRoot rev-parse --show-toplevel 2>$null
+$ordner = "$(git -C $projectRoot rev-parse --show-prefix 2>$null)".TrimEnd('/')
+if (-not $repo -or -not $ordner) { Stop-Update 'failed' "kein Git-Repo gefunden: $projectRoot -- nichts geaendert" }
+# Der Launcher liest models.json und Profile zur Laufzeit aus dem Checkout. Mit Konfliktmarkern darin fiel er auf seine
+# eingebaute Modell-Liste zurueck (22.12.2026).
+$konflikte = @(git -C $repo diff --name-only --diff-filter=U -- $ordner)
+if ($konflikte.Count -gt 0) { Stop-Update 'refused' "ungeloeste Git-Konflikte in $($konflikte -join ', ') -- nichts geaendert" }
 
 # Die Rueckfrage kommt IMMER -- auch wenn ein Agent (Claude Code, Codex, OpenCode) das Skript
 # aufruft. Frueher entfiel sie ohne Terminal und es galt still "Ja": das Update lief dann ohne
@@ -35,7 +62,7 @@ public static extern int MessageBoxTimeoutW(IntPtr hWnd, string text, string cap
 #>
 function Show-UpdateDialog([bool]$LauncherLaeuft) {
     $text = if ($LauncherLaeuft) {
-        "Der OpenLauncher läuft noch. Für das Update wird er geschlossen, die neue Version wird gebaut und danach automatisch gestartet.`n`nNicht gespeicherte Eingaben gehen dabei verloren. Jetzt aktualisieren?"
+        "Der OpenLauncher läuft noch. Die neue Version wird zuerst gebaut; erst wenn sie fertig ist, wird er geschlossen und neu gestartet.`n`nNicht gespeicherte Eingaben gehen dabei verloren. Jetzt aktualisieren?"
     } else {
         "Die neue Version des OpenLauncher wird gebaut und danach gestartet.`n`nJetzt aktualisieren?"
     }
@@ -61,57 +88,47 @@ function Show-UpdateDialog([bool]$LauncherLaeuft) {
 
 <#
 .SYNOPSIS
-    Version aus der Projektdatei -- einzige Quelle der Wahrheit fuer den Versionsstand.
+    Version aus der Projektdatei des Commits -- einzige Quelle der Wahrheit fuer den Versionsstand.
 #>
-function Get-ProjectVersion {
-    $xml = [xml](Get-Content -LiteralPath $projectFile -Raw)
-    foreach ($group in @($xml.Project.PropertyGroup)) {
-        if ($group.Version) { return ([string]$group.Version).Trim() }
-    }
+function Get-ProjectVersion([string]$Commit) {
+    $text = (git -C $repo show "${Commit}:$ordner/OpenLauncher.csproj") -join "`n"
+    if ($text -match '<Version>\s*([^<\s]+)\s*</Version>') { return $Matches[1] }
     return $null
 }
 
 <#
 .SYNOPSIS
-    Prueft, ob der vorhandene Release-Build bereits dem Quellstand entspricht.
+    Prueft, ob der vorhandene Release-Build bereits aus dem Quellstand dieses Commits stammt.
 .DESCRIPTION
-    Zwei Bedingungen: die gebaute Exe traegt die Version aus der Projektdatei, UND keine Quelldatei
-    ist neuer als die Exe. Damit erkennt das Skript einen Build, der kurz zuvor schon gelaufen ist,
-    und baut nicht ein zweites Mal.
+    Zwei Bedingungen: die Exe traegt die Version des Commits, UND zwischen dem gebauten Commit und diesem hat sich keine
+    Baudatei geaendert. Zeitstempel zaehlen nicht mehr: jede offene .cs einer anderen Sitzung machte einen aktuellen Build
+    "veraltet". Laufzeitdateien wie models.json stehen bewusst nicht in der Liste. Dieselben Dateiarten zaehlt die
+    UpdateZentrale (RepoSkriptAktualisierer.BauQuellen), dazu das Symbol.
 #>
-function Test-BuildIstAktuell {
-    if (-not (Test-Path -LiteralPath $launcherExe)) { return $false }
+function Test-BuildIstAktuell([string]$Commit) {
+    if (-not (Test-Path -LiteralPath $launcherExe) -or -not (Test-Path -LiteralPath $commitDatei)) { return $false }
 
-    $projectVersion = Get-ProjectVersion
-    if (-not $projectVersion) { return $false }
-
-    $builtVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($launcherExe).ProductVersion
-    if (-not $builtVersion) { return $false }
+    $projectVersion = Get-ProjectVersion $Commit
     # ProductVersion kann ein Suffix wie "+commit" tragen -- nur der Versionsteil zaehlt.
-    $builtVersion = ($builtVersion -split '\+')[0].Trim()
-    if ($builtVersion -ne $projectVersion) { return $false }
+    $builtVersion = ("$([System.Diagnostics.FileVersionInfo]::GetVersionInfo($launcherExe).ProductVersion)" -split '\+')[0].Trim()
+    if (-not $projectVersion -or $builtVersion -ne $projectVersion) { return $false }
 
-    # Nur echter Quellcode zaehlt. Laufzeitdateien wie models.json schreibt der Launcher im Betrieb
-    # selbst neu -- wuerden sie mitgeprueft, gaelte der Build unmittelbar nach dem Start wieder als
-    # veraltet und es wuerde bei jedem Aufruf sinnlos neu gebaut.
-    $exeStand = (Get-Item -LiteralPath $launcherExe).LastWriteTimeUtc
-    $quellen = Get-ChildItem -Path $projectRoot -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.Extension -in '.cs', '.xaml', '.csproj' -and $_.FullName -notmatch '\\(bin|obj)\\'
-        }
-    foreach ($quelle in $quellen) {
-        if ($quelle.LastWriteTimeUtc -gt $exeStand) { return $false }
-    }
-    return $true
+    $gebaut = "$(Get-Content -LiteralPath $commitDatei -Raw)".Trim()
+    if ($gebaut -notmatch '^[0-9a-f]{40}$') { return $false }
+    $quellen = @('*.cs', '*.xaml', '*.csproj', '*.props', '*.targets', '*.resx', '*.manifest', '*.ico' | ForEach-Object { ":(glob)$ordner/**/$_" })
+    git -C $repo diff --quiet $gebaut $Commit -- @quellen ":(exclude)$ordner/Profiles" ":(exclude)$ordner/tests" 2>$null
+    return $LASTEXITCODE -eq 0   # 1 = geaendert, 128 = unbekannter Commit: beides baut neu
 }
 
-$buildAktuell = -not $Rebuild -and (Test-BuildIstAktuell)
+$commit = git -C $repo rev-parse --verify --quiet 'HEAD^{commit}'
+if (-not $commit) { Stop-Update 'failed' 'HEAD laesst sich nicht aufloesen -- nichts geaendert' }
+$buildAktuell = -not $Rebuild -and (Test-BuildIstAktuell $commit)
 $runningLaunchers = @(Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue)
 
 # Nichts zu tun: der Build entspricht dem Quellstand und laeuft bereits. Sofort zurueck, statt den
 # Benutzer zu fragen und anschliessend denselben Stand noch einmal zu bauen.
 if ($buildAktuell -and $runningLaunchers.Count -gt 0) {
-    Write-Output "LAUNCHER_UPDATE_STATUS=already-current VERSION=$(Get-ProjectVersion) PID=$($runningLaunchers[0].Id)"
+    Write-Output "LAUNCHER_UPDATE_STATUS=already-current VERSION=$(Get-ProjectVersion $commit) PID=$($runningLaunchers[0].Id)"
     exit 0
 }
 
@@ -133,28 +150,21 @@ else {
     }
 }
 
-if ($runningLaunchers.Count -gt 0) {
-    foreach ($launcher in $runningLaunchers) {
-        if (-not $launcher.HasExited -and -not $launcher.CloseMainWindow()) {
-            throw "Der laufende Launcher konnte nicht kontrolliert geschlossen werden. Bitte schließe ihn manuell und starte das Update erneut."
-        }
-    }
-
-    $deadline = (Get-Date).AddSeconds(10)
-    do {
-        Start-Sleep -Milliseconds 200
-        $runningLaunchers = @($runningLaunchers | Where-Object { -not $_.HasExited })
-    } while ($runningLaunchers.Count -gt 0 -and (Get-Date) -lt $deadline)
-
-    if ($runningLaunchers.Count -gt 0) {
-        throw "Der Launcher wurde nicht innerhalb von 10 Sekunden geschlossen. Das Update wurde nicht durchgeführt."
-    }
-}
-
 if ($buildAktuell) {
-    Write-Output "LAUNCHER_UPDATE_INFO=Build ist bereits aktuell ($(Get-ProjectVersion)) -- es wird nur gestartet."
+    Write-Output "LAUNCHER_UPDATE_INFO=Build ist bereits aktuell ($(Get-ProjectVersion $commit)) -- es wird nur gestartet."
 }
 else {
+    # Das Fenster kann Minuten offen gewesen sein: den Stand von jetzt bauen.
+    $commit = git -C $repo rev-parse --verify 'HEAD^{commit}'
+    $offen = @(git -C $repo status --porcelain -- $ordner ":(exclude)$ordner/Profiles" | Where-Object { $_ -match '\.(cs|xaml|csproj|props|targets|resx|manifest|ico)"?$' })
+    if ($offen.Count -gt 0) {
+        Write-Output "LAUNCHER_UPDATE_INFO=Nicht committete Aenderungen werden nicht mitgebaut (gebaut wird $($commit.Substring(0, 9))):"
+        $offen | ForEach-Object { Write-Output "  $_" }
+    }
+    # Der laufende Launcher bleibt offen, bis der neue Bau fertig ist: frueher war er bei rotem Bau schon beendet.
+    try { Expand-GitCommit -Repo $repo -Commit $commit -Pfade $ordner, ":(exclude)$ordner/Profiles" -Ziel $abzug }
+    catch { Stop-Update 'failed' "Abzug aus Git gescheitert: $($_.Exception.Message) Der Launcher ist unveraendert" }
+
     # Keine Build-Server: MSBuild-Knoten, MSBuild-Server und der Compiler-Server (VBCSCompiler)
     # bleiben sonst nach dem Build minutenlang am Leben und halten die geerbte Ausgabe-Pipe des
     # Aufrufers offen. Das Skript ist dann laengst fertig, der Agent wartet aber bis in sein
@@ -162,16 +172,37 @@ else {
     $env:MSBUILDDISABLENODEREUSE = '1'
     $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
     $env:UseSharedCompilation = 'false'
+    $projekt = Join-Path $abzug "$ordner\OpenLauncher.csproj"
     $build = Start-Process -FilePath 'dotnet' -ArgumentList @(
-        'build', $projectFile, '-c', 'Release',
+        'build', "`"$projekt`"", '-c', 'Release', '-o', "`"$neu`"",
         '-nodeReuse:false', '-p:UseSharedCompilation=false', '-p:UseRazorBuildServer=false'
-    ) -WorkingDirectory $projectRoot -Wait -PassThru -NoNewWindow
-    if ($build.ExitCode -ne 0) {
-        throw "Der Release-Build ist fehlgeschlagen (Exit-Code $($build.ExitCode))."
+    ) -WorkingDirectory $abzug -Wait -PassThru -NoNewWindow
+    if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $neu 'OpenLauncher.exe'))) {
+        Stop-Update 'failed' "Release-Build von $($commit.Substring(0, 9)) gescheitert, Exit-Code $($build.ExitCode) -- der Launcher ist unveraendert"
     }
-    if (-not (Test-Path -LiteralPath $launcherExe)) {
-        throw "Die aktualisierte Launcher-Datei wurde nicht erzeugt: $launcherExe"
+}
+
+# Neu abfragen: waehrend Rueckfrage und Bau kann einer dazugekommen oder zugegangen sein.
+$runningLaunchers = @(Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue)
+$runningLaunchers | ForEach-Object { $null = $_.CloseMainWindow() }
+$deadline = (Get-Date).AddSeconds(10)
+while (($runningLaunchers = @($runningLaunchers | Where-Object { -not $_.HasExited })).Count -gt 0 -and (Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 200
+}
+if ($runningLaunchers.Count -gt 0) {
+    Stop-Update 'failed' 'der laufende Launcher liess sich nicht innerhalb von 10 Sekunden schliessen -- nichts eingespielt. Bitte von Hand schliessen und erneut starten'
+}
+
+$einspielFehler = $null
+if (-not $buildAktuell) {
+    $tausch = Copy-MitRueckbau -Neu $neu -Ziel $releaseDirectory
+    if ($tausch.Ok) { [IO.File]::WriteAllText($commitDatei, $commit) }
+    else {
+        $einspielFehler = "$($tausch.Detail), bisherige Fassung $(if ($tausch.Zurueck) { 'vollstaendig zurueck' } else { 'NICHT vollstaendig zurueck' })"
+        # Unbekannter Mischstand: ohne den gemerkten Commit baut der naechste Lauf auf jeden Fall neu.
+        if (-not $tausch.Zurueck) { Remove-Item -LiteralPath $commitDatei -Force -ErrorAction SilentlyContinue }
     }
+    Remove-Item -LiteralPath $abzug, $neu -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # Nur die Umgebung des neuen Launchers bereinigen, nicht die aufrufende Sitzung
@@ -247,7 +278,7 @@ if ($istErhoeht) {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     }
     if (-not $newLauncher) {
-        throw "Der aktualisierte Launcher wurde über die geplante Aufgabe (ohne Admin-Rechte) nicht gestartet (LastTaskResult=$taskErgebnis)."
+        Stop-Update 'failed' "$(if ($einspielFehler) { "$einspielFehler; " })der Launcher wurde ueber die geplante Aufgabe (ohne Admin-Rechte) nicht gestartet, LastTaskResult=$taskErgebnis"
     }
     Write-Output 'Hinweis: Skript lief mit Admin-Rechten -- Launcher bewusst ohne Admin-Rechte gestartet (sonst tippen TVO/CVO nicht in die CLI).'
 } elseif (Test-Path -LiteralPath $startHelfer) {
@@ -258,9 +289,15 @@ if ($istErhoeht) {
     $newLauncher = [System.Diagnostics.Process]::Start($launcherStart)
 }
 Start-Sleep -Seconds 1
-if ($newLauncher.HasExited) {
-    throw 'Der aktualisierte Launcher wurde gestartet, aber sofort wieder beendet.'
+if ($einspielFehler) {
+    Stop-Update 'failed' "$einspielFehler; $(if ($newLauncher.HasExited) { 'sie startet nicht' } else { 'sie laeuft wieder' })"
 }
+if ($newLauncher.HasExited) {
+    # Die gesicherte Fassung zurueckholen, damit ein kaputter Stand nicht der einzige bleibt.
+    $zurueck = -not $buildAktuell -and -not (Get-Process -Name 'OpenLauncher' -ErrorAction SilentlyContinue) -and (Restore-Fassung -Ziel $releaseDirectory)
+    Stop-Update 'failed' "der aktualisierte Launcher beendete sich sofort wieder$(if ($zurueck) { '; die bisherige Fassung liegt wieder bereit und laesst sich normal starten' })"
+}
+Remove-Item -LiteralPath "$releaseDirectory.alt" -Recurse -Force -ErrorAction SilentlyContinue
 
-Write-Output "LAUNCHER_UPDATE_STATUS=started VERSION=$(Get-ProjectVersion) PID=$($newLauncher.Id)"
+Write-Output "LAUNCHER_UPDATE_STATUS=started VERSION=$(Get-ProjectVersion $commit) PID=$($newLauncher.Id)"
 exit 0

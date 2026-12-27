@@ -1,5 +1,5 @@
 #Requires -Version 7
-# Version 1.9.0 - 11.12.2026, 14:53 Uhr
+# Version 1.10.0 - 27.12.2026, 17:12 Uhr
 <#
 .SYNOPSIS
     Baut ein Voice-Overlay (CVO/TVO) sauber neu und startet es neu — in EINEM Schritt.
@@ -14,7 +14,11 @@
 
     Dieses Skript killt darum IMMER zuerst ALLE Waechter UND .exe-Prozesse des Ziels
     in einem Rutsch (per NAMENS-Filter, damit die ausfuehrende pwsh nie getroffen wird),
-    baut dann die publish/.exe und startet das Overlay sauber wieder ueber watcher.vbs.
+    tauscht dann die publish/.exe und startet das Overlay sauber wieder ueber watcher.vbs.
+
+    Gebaut wird VORHER, waehrend das Overlay weiterlaeuft, und zwar der Commit HEAD aus Git statt
+    der Arbeitskopie (dort liegen halbfertige Dateien paralleler Sitzungen). Ein roter Build laesst
+    das laufende Overlay unberuehrt; scheitert das Einspielen, kommt die alte Fassung ganz zurueck.
 
     Filtert die Prozesse strikt per Win32_Process-Name (NIE nur per CommandLine —
     ein CommandLine-Filter wuerde die eigene pwsh-Shell matchen und sie killen, Exit 255).
@@ -58,6 +62,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
 . (Join-Path $repoRoot 'voice-overlay-deploy-guard.ps1')
+. (Join-Path $repoRoot 'Werkzeuge\bau-aus-git\Bau-AusGit.ps1')
 
 # --- Overlay-Konfiguration (eine Quelle der Wahrheit) ---
 $Overlays = @{
@@ -76,6 +81,8 @@ $Overlays = @{
         Exe    = 'TerminalVoiceOverlay.exe'
         Port   = 5723
         Task   = 'Spracheingabe - Terminal'
+        # Was der Bau ausserhalb seines Ordners braucht (Content-Verweis der csproj).
+        Zusatz = @('Jarvis/app/src/main/assets/parakeet/bpe.vocab')
     }
 }
 
@@ -165,37 +172,33 @@ function Wait-OverlayIdle {
     return Enter-VoiceOverlayDeploymentWindow -ProcessName $O.Name -Port $O.Port -TimeoutSeconds $TimeoutSeconds
 }
 
-# Prueft, ob die publish/.exe schreibbar (= nicht gelockt) ist.
-function Test-ExeFree {
+# Legt den Commit HEAD in $O.Abzug bereit; $O.Quelle ist danach der Projektordner darin.
+function New-Abzug {
     param([hashtable]$O)
-    $exePath = Join-Path $O.Folder "publish\$($O.Exe)"
-    if (-not (Test-Path $exePath)) { return $true }   # noch kein Build -> nichts gelockt
-    try {
-        $fs = [System.IO.File]::Open($exePath, 'Open', 'ReadWrite', 'None')
-        $fs.Close(); $fs.Dispose()
-        return $true
-    }
-    catch { return $false }
+    $leaf = Split-Path $O.Folder -Leaf
+    $O.Commit = git -C $repoRoot rev-parse --verify --quiet 'HEAD^{commit}'
+    if (-not $O.Commit) { throw 'HEAD laesst sich nicht aufloesen.' }
+    $O.Abzug = Join-Path $O.Folder "obj\update-quelle-$PID"
+    $O.Neu = Join-Path $O.Folder "obj\update-neu-$PID"
+    $O.Quelle = Join-Path $O.Abzug $leaf
+    Expand-GitCommit -Repo $repoRoot -Commit $O.Commit -Pfade (@($leaf) + $O.Zusatz) -Ziel $O.Abzug
 }
 
-# Ruft die vorhandene publish.ps1 des Overlays auf (self-contained single-file .exe).
+# Baut den Abzug in $O.Neu, das laufende Overlay bleibt unberuehrt. Nicht ueber publish.ps1: das reserviert das Overlay und
+# sperrte die Spracheingabe waehrend des ganzen Baus. Die Schalter muessen zu publish.ps1 passen.
 function Invoke-Publish {
     param([hashtable]$O)
-    $publishScript = Join-Path $O.Folder 'publish.ps1'
-    if (-not (Test-Path $publishScript)) {
-        Write-Err "publish.ps1 nicht gefunden: $publishScript"
-        return $false
-    }
-    Push-Location $O.Folder
-    try {
-        # Ohne Out-Host wuerde die gesamte Kindprozess-Ausgabe Teil des
-        # Funktionsrueckgabewerts. Ein Array aus Textzeilen plus abschliessendem
-        # $false ist in PowerShell truthy und maskierte bisher Publish-Fehler.
-        pwsh -NoProfile -File $publishScript | Out-Host
-        $publishExitCode = $LASTEXITCODE
-        return ($publishExitCode -eq 0)
-    }
-    finally { Pop-Location }
+    # Ohne Out-Host wuerde die gesamte Kindprozess-Ausgabe Teil des
+    # Funktionsrueckgabewerts. Ein Array aus Textzeilen plus abschliessendem
+    # $false ist in PowerShell truthy und maskierte bisher Publish-Fehler.
+    dotnet publish (Join-Path $O.Quelle "$($O.Name).csproj") -c Release -r win-x64 --self-contained true `
+        -p:PublishSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true `
+        -nodeReuse:false -p:UseSharedCompilation=false `
+        -o $O.Neu | Out-Host
+    $publishExitCode = $LASTEXITCODE
+    return ($publishExitCode -eq 0)
 }
 
 # The product version may carry a suffix: "1.2.3", "1.2.3 (stamp)" or "1.2.3+hash".
@@ -211,7 +214,7 @@ function Test-VersionMatches {
 function Get-ProjectVersions {
     param([hashtable]$O, [int]$TimeoutSeconds = 60)
 
-    $projectPath = Join-Path $O.Folder "$($O.Name).csproj"
+    $projectPath = Join-Path $O.Quelle "$($O.Name).csproj"
     if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
         return @{ State = 'unknown'; Detail = "Projektdatei fehlt: $projectPath" }
     }
@@ -254,6 +257,11 @@ function Get-ProjectVersions {
 function Test-OverlayPreflight {
     param([string]$T)
 
+    try { New-Abzug -O $Overlays[$T] }
+    catch {
+        Write-Err "${T}: Der Commit HEAD liess sich nicht aus Git holen. $($_.Exception.Message)"
+        return $false
+    }
     $versions = Get-ProjectVersions -O $Overlays[$T]
     switch ($versions.State) {
         'broken' {
@@ -275,8 +283,8 @@ function Test-OverlayPreflight {
 function Test-BuiltArtifact {
     param([hashtable]$O)
 
-    $projectPath = Join-Path $O.Folder "$($O.Name).csproj"
-    $exePath = Join-Path $O.Folder "publish\$($O.Exe)"
+    $projectPath = Join-Path $O.Quelle "$($O.Name).csproj"
+    $exePath = Join-Path $O.Neu $O.Exe
     if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf) -or
         -not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
         return @{ Ok = $false; Expected = '<fehlt>'; Actual = '<fehlt>' }
@@ -372,7 +380,7 @@ public static extern int MessageBoxTimeoutW(IntPtr hWnd, string text, string cap
 function Show-UpdateDialog {
     param([string[]]$Names)
     $liste = ($Names | ForEach-Object { "• $_" }) -join "`n"
-    $text = "Update für:`n$liste`n`nDas Overlay wird beendet, neu gebaut und danach automatisch neu gestartet. Solange ist keine Spracheingabe möglich.`n`nBitte erst bestätigen, wenn du gerade nicht sprichst. Jetzt aktualisieren?"
+    $text = "Update für:`n$liste`n`nDie neue Version wird zuerst gebaut, das Overlay läuft solange weiter. Danach startet es kurz neu; für diese Sekunden ist keine Spracheingabe möglich.`n`nBitte erst bestätigen, wenn du gerade nicht sprichst. Jetzt aktualisieren?"
     $title = 'Spracheingabe aktualisieren'
     # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST
     # Nein ist vorausgewaehlt: das Fenster holt sich den Vordergrund, ein Enter aus Diktat oder
@@ -424,6 +432,12 @@ if ($Target -eq 'CVO') {
 }
 $targets = @('TVO')   # "Both" now means TVO only
 
+# Reste abgebrochener Laeufe; was juenger als eine Stunde ist, kann noch in Arbeit sein.
+Get-ChildItem (Join-Path $Overlays.TVO.Folder 'obj') -Directory -Filter 'update-*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+try {
+
 # A rejected target stays running and untouched.
 $failed = @($targets | Where-Object { -not (Test-OverlayPreflight -T $_) })
 $targets = @($targets | Where-Object { $failed -notcontains $_ })
@@ -450,16 +464,6 @@ switch (Show-UpdateDialog -Names $names) {
     }
 }
 
-# Freigabe fuer publish.ps1 und das Publish-Ziel im csproj: eine Kennung in der Umgebung PLUS eine
-# Datei mit genau dieser Kennung. Beides gilt nur, solange dieses Skript laeuft -- am Ende werden
-# Datei und Variable entfernt. Eine geerbte oder in einer Sitzung liegengebliebene Variable ist ohne
-# die Datei wertlos, ein selbst gesetzter Wert ebenso.
-$freigabe = [Guid]::NewGuid().ToString('N')
-$freigabeDatei = Join-Path ([IO.Path]::GetTempPath()) "overlay-freigabe-$freigabe"
-Set-Content -LiteralPath $freigabeDatei -Value (Get-Date -Format o) -Encoding utf8
-$env:OVERLAY_REBUILD_FREIGABE = $freigabe
-try {
-
 foreach ($t in $targets) {
     $O = $Overlays[$t]
     Write-Head "$t  ($($O.Name) -> $($O.Label))"
@@ -476,52 +480,47 @@ foreach ($t in $targets) {
         continue
     }
 
-    # Schritt 0: Datenverlust-Schutz — warten, falls gerade aufgenommen/transkribiert wird.
-    $reservationHeld = Wait-OverlayIdle -O $O
+    # Schritt 1: bauen, das Overlay laeuft weiter. Ein roter Build beendet nichts.
+    Write-Step "Schritt 1/3: $($O.Commit.Substring(0, 9)) bauen (das Overlay laeuft weiter)..."
+    if (-not (Invoke-Publish -O $O)) {
+        Write-Err "Build FEHLGESCHLAGEN fuer $t, das laufende Overlay ist unberuehrt."
+        $failed += $t
+        continue
+    }
+    $artifact = Test-BuiltArtifact -O $O
+    if (-not $artifact.Ok) {
+        Write-Err "Build-Artefakt passt nicht zum Projekt: erwartet $($artifact.Expected), gefunden $($artifact.Actual). Das laufende Overlay ist unberuehrt."
+        $failed += $t
+        continue
+    }
+    Write-Ok 'Build erfolgreich.'
 
-    # Schritt 1: alle Prozesse beenden
-    Write-Step 'Schritt 1/3: Prozesse beenden (Watcher + exe)...'
+    # Schritt 2: Datenverlust-Schutz — warten, falls gerade aufgenommen/transkribiert wird —, dann beenden und tauschen.
+    $reservationHeld = Wait-OverlayIdle -O $O
+    Write-Step 'Schritt 2/3: Prozesse beenden (Watcher + exe) und neue Fassung einspielen...'
     try {
         Stop-Overlay -O $O
     }
     finally {
         Exit-VoiceOverlayDeploymentWindow -ProcessName $O.Name -Port $O.Port -Reserved $reservationHeld
     }
-
-    if (-not (Test-ExeFree -O $O)) {
-        Write-Step 'publish/.exe noch gelockt — warte zusaetzlich 2s...'
-        Start-Sleep -Seconds 2
-    }
-
-    # Schritt 2: bauen
-    Write-Step 'Schritt 2/3: publish bauen (dauert ~1-3 Min)...'
-    if (-not (Invoke-Publish -O $O)) {
-        Write-Err "Build FEHLGESCHLAGEN fuer $t."
+    $publishDir = Join-Path $O.Folder 'publish'
+    $tausch = Copy-MitRueckbau -Neu $O.Neu -Ziel $publishDir
+    if (-not $tausch.Ok) {
+        Write-Err "$($tausch.Detail), bisherige Fassung $(if ($tausch.Zurueck) { 'vollstaendig zurueck' } else { 'NICHT vollstaendig zurueck' })."
         $failed += $t
-        # Das Overlay ist schon beendet; die bisherige publish\.exe funktioniert weiter -- also
-        # wieder starten, damit die Spracheingabe nicht bis zum naechsten Handgriff fehlt.
-        if (-not $NoStart -and (Test-Path -LiteralPath (Join-Path $O.Folder "publish\$($O.Exe)"))) {
-            Write-Step 'Starte die bisherige Version wieder.'
-            try { Start-Overlay -O $O } catch { Write-Err "Neustart der bisherigen Version fehlgeschlagen: $($_.Exception.Message)" }
-        }
+        if (-not $NoStart) { try { Start-Overlay -O $O } catch { Write-Err "Neustart der bisherigen Version fehlgeschlagen: $($_.Exception.Message)" } }
         continue
     }
-    $artifact = Test-BuiltArtifact -O $O
-    if (-not $artifact.Ok) {
-        Write-Err "Build-Artefakt passt nicht zum Projekt: erwartet $($artifact.Expected), gefunden $($artifact.Actual)."
-        $failed += $t
-        if (-not $NoStart) { try { Start-Overlay -O $O } catch { Write-Err "Neustart fehlgeschlagen: $($_.Exception.Message)" } }
-        continue
-    }
-    Write-Ok 'Build erfolgreich.'
 
-    # Build-Zeitpunkt der frischen exe merken — Referenz fuer "laeuft die NEUE Version?".
-    $exePath = Join-Path $O.Folder "publish\$($O.Exe)"
-    $buildTime = (Get-Item $exePath).LastWriteTime
+    # Zeitpunkt des Tauschs merken — Referenz fuer "laeuft die NEUE Version?". Nicht die Schreibzeit der exe: robocopy
+    # behaelt die Bauzeit, und waehrend des Baus lief noch die alte Fassung.
+    $buildTime = Get-Date
 
     # Schritt 3: neu starten + VERIFIZIEREN dass die NEUE Version laeuft
     if ($NoStart) {
         Write-Step 'Schritt 3/3: -NoStart gesetzt -> kein Neustart.'
+        Remove-Item -LiteralPath "$publishDir.alt" -Recurse -Force -ErrorAction SilentlyContinue
         continue
     }
     Write-Step 'Schritt 3/3: Overlay neu starten + verifizieren dass die NEUE Version laeuft...'
@@ -600,13 +599,20 @@ foreach ($t in $targets) {
     if (-not $verified) {
         Write-Err "${t}: Konnte NICHT verifizieren dass die NEUE Version laeuft — bitte manuell pruefen (Task-Manager, publish\watcher.log)."
         $failed += $t
+        # Startet die neue Fassung gar nicht, die gesicherte zurueckholen: lieber die alte Spracheingabe als keine.
+        if ($r.Count -lt 1 -and (Restore-Fassung -Ziel $publishDir)) {
+            Write-Step 'Hole die bisherige Version zurueck und starte sie.'
+            try { Start-Overlay -O $O } catch { Write-Err "Neustart der bisherigen Version fehlgeschlagen: $($_.Exception.Message)" }
+        }
     }
+    else { Remove-Item -LiteralPath "$publishDir.alt" -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 }
 finally {
-    Remove-Item -LiteralPath $freigabeDatei -Force -ErrorAction SilentlyContinue
-    Remove-Item Env:\OVERLAY_REBUILD_FREIGABE -ErrorAction SilentlyContinue
+    foreach ($O in $Overlays.Values) {
+        if ($O.Abzug) { Remove-Item -LiteralPath $O.Abzug, $O.Neu -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 Write-Host ''

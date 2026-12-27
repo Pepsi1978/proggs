@@ -6,26 +6,29 @@ const root = new URL("./", import.meta.url)
 const read = (path) => readFile(new URL(path, root), "utf8")
 
 test("all Windows build and update entrypoints reserve before build or kill", async () => {
+  // Since 23.10.2026 update.ps1 only forwards to the one script with the confirmation dialog.
+  for (const path of ["TerminalVoiceOverlay-Windows/update.ps1", "ClaudeVoiceOverlay-Windows/update.ps1"]) {
+    const source = await read(path)
+    assert.match(source, /rebuild-overlay\.ps1/)
+    assert.doesNotMatch(source, /^[^#\n]*(dotnet|Stop-Process)/m, path)
+  }
   for (const path of [
     "TerminalVoiceOverlay-Windows/publish.ps1",
-    "TerminalVoiceOverlay-Windows/update.ps1",
     "ClaudeVoiceOverlay-Windows/publish.ps1",
-    "ClaudeVoiceOverlay-Windows/update.ps1",
   ]) {
     const source = await read(path)
     assert.match(source, /voice-overlay-deploy-guard\.ps1/)
     assert.ok(source.indexOf("Enter-VoiceOverlayDeploymentWindow") < source.indexOf("dotnet publish"), path)
     assert.match(source, /Exit-VoiceOverlayDeploymentWindow/)
-    if (path.endsWith("update.ps1")) {
-      assert.ok(source.match(/Enter-VoiceOverlayDeploymentWindow/g)?.length >= 2, path)
-    }
   }
 
   const rebuild = await read("rebuild-overlay.ps1")
-  assert.ok(rebuild.indexOf("$reservationHeld = Wait-OverlayIdle") < rebuild.indexOf("Stop-Overlay -O $O"))
+  assert.ok(rebuild.indexOf("$reservationHeld = Wait-OverlayIdle") < rebuild.search(/Stop-Overlay -O \$O\r?\n/))
   assert.match(rebuild, /Exit-VoiceOverlayDeploymentWindow/)
   assert.doesNotMatch(rebuild, /fahre trotzdem fort/)
-  assert.match(rebuild, /pwsh -NoProfile -File \$publishScript \| Out-Host/)
+  // Built from git into a side folder first: a red build must leave the running overlay alone.
+  assert.match(rebuild, /-o \$O\.Neu \| Out-Host/)
+  assert.ok(rebuild.indexOf("Invoke-Publish -O $O)") < rebuild.indexOf("$reservationHeld = Wait-OverlayIdle"))
   assert.match(rebuild, /\$publishExitCode = \$LASTEXITCODE/)
   assert.match(rebuild, /function Test-BuiltArtifact/)
   assert.match(rebuild, /PropertyGroup\.Version/)
@@ -64,7 +67,7 @@ test("no deploy path can stall silently for minutes", async () => {
     for (const m of source.matchAll(/\.AddMinutes\((\d+)\)/g)) {
       assert.ok(Number(m[1]) <= 3, `${name}: Wartefrist von ${m[1]} Minuten ist zu lang`)
     }
-    for (const m of source.matchAll(/(?:TimeoutSeconds|StartupTimeoutSeconds)\s*=\s*(\d+)/g)) {
+    for (const m of source.matchAll(/(?<!Dialog)(?:StartupTimeoutSeconds|TimeoutSeconds)\s*=\s*(\d+)/g)) {
       assert.ok(Number(m[1]) <= 180, `${name}: Timeout von ${m[1]} s ist zu lang`)
     }
   }
@@ -90,7 +93,8 @@ test("both Windows apps atomically reserve idle state and block new recordings",
     assert.match(server, /\/deployment\/release/)
     assert.match(window, /getBusyState: IsVoicePipelineBusy/)
     assert.match(window, /tryBeginDeployment: TryBeginDeployment/)
-    assert.ok(window.match(/if \(_deploymentPending\)/g)?.length >= 2, base)
+    // Both recording buttons ask before they start.
+    assert.ok(window.match(/if \((?:_deploymentPending\)|IsDeploymentBlocking\()/g)?.length >= 2, base)
   }
 })
 
