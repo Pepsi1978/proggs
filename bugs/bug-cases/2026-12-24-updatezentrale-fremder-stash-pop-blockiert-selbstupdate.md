@@ -51,4 +51,5 @@ Die Karte bot das Update trotzdem an, und jeder Klick scheiterte gleich.
   gemeldet, nie still liegen gelassen.
 - Aufräumen fremder Konflikte nur verlustfrei: Der Stash bleibt liegen (`git stash pop` löscht ihn bei Konflikt nicht).
   Vorher prüfen, ob die lokale Fassung schon in `HEAD..origin/main` steckt (Blob-Vergleich je Commit), nie `reset --hard`.
-- Weitere Skripte (`update-launcher.ps1`, `rebuild-overlay.ps1`) können dasselbe Feld bekommen, sobald sie aus Git bauen können.
+- Nachtrag 27.12.2026: Der Verursacher war auf Rechnern mit `core.hooksPath=.githooks` weiter aktiv, dort lag eine zweite, alte Hook-Kopie
+  (siehe `2026-12-27-updatezentrale-drei-stille-fehler.md`). `update-launcher.ps1` und `rebuild-overlay.ps1` bauen seitdem ebenfalls aus Git.

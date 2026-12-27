@@ -18,6 +18,16 @@ os.environ["KI_MODELLE_ANDROID"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ki_modelle as km  # noqa: E402
 
+
+def _zustand():
+    """Auch Tests ohne SIM schreiben nie in das echte verlauf.log: Der Optimierer hielte ihre erfundenen Fehler für echte."""
+    p = SIM / "zustand"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+km.zustand_ordner = _zustand
+
 MODELS = [
     {"ProviderId": "anthropic", "Models": [
         {"Slug": "claude-fable-5-2[1m]", "DisplayName": "Claude Fable 5.2", "IsHidden": False},
