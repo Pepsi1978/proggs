@@ -59,7 +59,7 @@ public partial class SettingsDialog
             GermanRewrite.Save(settings);
             // Neu gewaehltes Projekt gleich einlesen, nicht erst beim ersten Diktat.
             if (settings.Enabled && CodexAccount.IsConnected)
-                ProjectKnowledge.RefreshInBackground(settings.Project, settings.Model);
+                ProjectKnowledge.RefreshInBackground(settings.Project, settings.Model, now: true);
         }
         catch (Exception ex)
         {
@@ -72,6 +72,7 @@ public partial class SettingsDialog
 
     // ── Projekt ──
 
+    /// <summary>Alle eigenen Ordner, auch gerade nicht erreichbare: sie werden nur ausgeblendet, nie vergessen.</summary>
     private List<string> _projectFolders = new();
     private List<string> _repoProjects = new();
 
@@ -79,7 +80,7 @@ public partial class SettingsDialog
 
     private void InitProjects(GermanRewrite.Settings saved)
     {
-        _projectFolders = ProjectKnowledge.OwnFolders(saved.Folders);
+        _projectFolders = (saved.Folders ?? ProjectKnowledge.DefaultFolders).ToList();
         FillProjects(saved.Project);
         ProjectBox.SelectionChanged += (_, _) => UpdateProjectState();
         BtnProjectRead.Click += (_, _) =>
@@ -106,7 +107,7 @@ public partial class SettingsDialog
     private void FillProjects(string selected)
     {
         // Das gewaehlte Projekt bleibt immer in der Liste, auch bevor die Repo-Projekte geladen sind.
-        var paths = _projectFolders.Concat(_repoProjects).ToList();
+        var paths = _projectFolders.Where(System.IO.Directory.Exists).Concat(_repoProjects).ToList();
         if (selected.Length > 0 && !paths.Contains(selected, StringComparer.OrdinalIgnoreCase)) paths.Insert(0, selected);
         ProjectBox.Items.Clear();
         ProjectBox.Items.Add(new Choice("", "Kein Projekt — nur gutes Deutsch"));
@@ -123,7 +124,7 @@ public partial class SettingsDialog
         var connected = CodexAccount.IsConnected;
         ProjectBox.IsEnabled = connected;
         BtnProjectFolder.IsEnabled = connected;
-        BtnProjectRead.IsEnabled = connected && project.Length > 0;
+        BtnProjectRead.IsEnabled = connected && project.Length > 0 && !ProjectKnowledge.IsPending(project);
         ProjectStatus.Visibility = project.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (project.Length == 0) return;
         var (text, ok) = ProjectKnowledge.Status(project);

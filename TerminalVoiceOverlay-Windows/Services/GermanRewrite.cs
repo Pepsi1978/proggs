@@ -107,6 +107,7 @@ Gib ausschließlich den fertigen Text aus: ohne Einleitung, Kommentar, Anführun
                     answer = await CodexAccount.AskAsync(next.Id, effort, instructions, messages, cacheKey, limit.Token).ConfigureAwait(false);
                     DiagLog.Info("GermanRewrite", "model_replaced", ("old", settings.Model), ("new", next.Id));
                     Save(Load() with { Model = next.Id, Effort = effort });
+                    settings = settings with { Model = next.Id, Effort = effort };
                 }
             }
             catch (OperationCanceledException)

@@ -31,7 +31,7 @@ namespace TerminalVoiceOverlay.Services
 
         private const int MaxOverviewChars = 150_000;
         private const int MaxDocChars = 30_000;
-        private const int MaxTreeChars = 40_000;
+        private const int MaxTreeChars = 60_000;
         private const int MaxPickedFiles = 20;
         private const int MaxPickedChars = 15_000;
         private const long MaxFileBytes = 1_000_000;
@@ -39,6 +39,8 @@ namespace TerminalVoiceOverlay.Services
         private static readonly SemaphoreSlim ReadGate = new(1, 1);
         private static readonly object StateLock = new();
         private static readonly Dictionary<string, DateTimeOffset> LastCheck = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Projekte, die gerade eingelesen werden oder darauf warten: jedes hoechstens einmal.</summary>
+        private static readonly HashSet<string> Pending = new(StringComparer.OrdinalIgnoreCase);
         private static string? _readingPath;
         private static string? _lastError;
         private static string? _lastErrorPath;
@@ -52,10 +54,7 @@ namespace TerminalVoiceOverlay.Services
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "proggs");
 
         /// <summary>Eigene Ordner, solange Frank keine Auswahl gespeichert hat.</summary>
-        private static readonly string[] DefaultFolders = { @"E:\SchwedischerSee" };
-
-        public static List<string> OwnFolders(string[]? saved) =>
-            (saved ?? DefaultFolders).Where(Directory.Exists).ToList();
+        public static readonly string[] DefaultFolders = { @"E:\SchwedischerSee" };
 
         /// <summary>Die Projektordner im Repo, alphabetisch. Blockiert kurz (git), nicht auf dem UI-Thread aufrufen.</summary>
         public static List<string> RepoProjects()
@@ -101,10 +100,9 @@ namespace TerminalVoiceOverlay.Services
             string? error;
             lock (StateLock)
             {
-                if (_readingPath != null)
-                    return Same(_readingPath, project)
-                        ? ("wird eingelesen, das dauert ein bis zwei Minuten …", true)
-                        : ($"wartet, „{NameOf(_readingPath)}“ wird gerade eingelesen …", true);
+                if (_readingPath != null && Same(_readingPath, project))
+                    return ("wird eingelesen, das dauert ein bis zwei Minuten …", true);
+                if (Pending.Contains(project)) return ("wartet, bis ein anderes Projekt fertig eingelesen ist …", true);
                 error = _lastErrorPath != null && Same(_lastErrorPath, project) ? _lastError : null;
             }
             var knowledge = Load(project);
@@ -113,6 +111,8 @@ namespace TerminalVoiceOverlay.Services
                 ? ("noch nicht eingelesen", false)
                 : ($"eingelesen am {knowledge.CreatedAt.LocalDateTime:dd.MM.yyyy, HH:mm} Uhr", true);
         }
+
+        public static bool IsPending(string project) { lock (StateLock) return Pending.Contains(project); }
 
         private static bool Same(string a, string b) =>
             string.Equals(a.TrimEnd('\\', '/'), b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
@@ -123,19 +123,21 @@ namespace TerminalVoiceOverlay.Services
         /// Prueft im Hintergrund, ob das Projekt neu eingelesen werden muss: sofort, wenn noch kein
         /// Wissen da ist, sonst hoechstens stuendlich und nur bei Aenderungen.
         /// </summary>
-        public static void RefreshInBackground(string project, string model)
+        /// <param name="now">Direkt nach dem Speichern: auch dann pruefen, wenn die letzte Pruefung gerade erst war.</param>
+        public static void RefreshInBackground(string project, string model, bool now = false)
         {
-            if (project.Length == 0 || !Directory.Exists(project)) return;
+            if (project.Length == 0) return;
             lock (StateLock)
             {
-                if (_readingPath != null) return;
-                if (LastCheck.TryGetValue(project, out var last) && DateTimeOffset.UtcNow - last < CheckEvery) return;
+                if (Pending.Contains(project)) return;
+                if (!now && LastCheck.TryGetValue(project, out var last) && DateTimeOffset.UtcNow - last < CheckEvery) return;
                 LastCheck[project] = DateTimeOffset.UtcNow;
             }
             _ = Task.Run(async () =>
             {
                 try
                 {
+                    if (!Directory.Exists(project)) return;
                     var known = Load(project);
                     if (known != null && (DateTimeOffset.UtcNow - known.CreatedAt < RefreshAfter
                         || known.Fingerprint == Fingerprint(project, ListFiles(project)))) return;
@@ -148,6 +150,8 @@ namespace TerminalVoiceOverlay.Services
         /// <summary>Liest das Projekt jetzt ein. Fehler landen in <see cref="Status"/> und als Tray-Hinweis, wenn noch kein Wissen da ist.</summary>
         public static async Task ReadAsync(string project, string model)
         {
+            lock (StateLock) { if (!Pending.Add(project)) return; }
+            Changed?.Invoke();
             await ReadGate.WaitAsync().ConfigureAwait(false);
             var sw = Stopwatch.StartNew();
             lock (StateLock) { _readingPath = project; _lastError = null; LastCheck[project] = DateTimeOffset.UtcNow; }
@@ -155,6 +159,7 @@ namespace TerminalVoiceOverlay.Services
             var first = Load(project) == null;
             try
             {
+                if (!Directory.Exists(project)) throw new CodexException("Der Ordner ist gerade nicht erreichbar.");
                 var files = await Task.Run(() => ListFiles(project)).ConfigureAwait(false);
                 if (files.Count == 0) throw new CodexException("Im Ordner gibt es keine lesbaren Textdateien.");
                 var fingerprint = Fingerprint(project, files);
@@ -167,6 +172,7 @@ namespace TerminalVoiceOverlay.Services
                 Directory.CreateDirectory(Path.GetDirectoryName(store)!);
                 AtomicFile.WriteAllText(store, JsonSerializer.Serialize(
                     new Knowledge(project, fingerprint, DateTimeOffset.UtcNow, text.Trim())));
+                if (picked.Length == 0) DiagLog.Warn("ProjectKnowledge", "no_picked_files", ("project", project));
                 DiagLog.Perf("ProjectKnowledge", "read_done", sw, ("project", project), ("model", model), ("files", files.Count),
                     ("inChars", overview.Length + picked.Length), ("outChars", text.Length));
                 if (first) App.ShowTrayBalloon("Projekt eingelesen",
@@ -181,7 +187,7 @@ namespace TerminalVoiceOverlay.Services
             }
             finally
             {
-                lock (StateLock) _readingPath = null;
+                lock (StateLock) { _readingPath = null; Pending.Remove(project); }
                 ReadGate.Release();
                 Changed?.Invoke();
             }
@@ -220,11 +226,12 @@ Nenne nur, was im Material steht. Keine Zugangsdaten, keine Einleitung.";
         private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
         {
             "bin", "obj", "build", "node_modules", "publish", "dist", "__pycache__", "Intermediate", "Saved", "DerivedDataCache",
-            "Binaries", "Programme", "Installer", "Zwischenspeicher", "site-packages", "vendor",
+            "Binaries", "Programme", "Installer", "Zwischenspeicher", "site-packages", "vendor", "ue_pakete",
         };
 
         private static readonly Regex SensitiveName = new(
-            @"(^|[\\/])(\.env[^\\/]*|[^\\/]*\.env|auth\.json|[^\\/]*(secret|passw|credential|keystore|geheim)[^\\/]*)$",
+            // Gilt fuer jeden Pfadteil, also auch fuer Ordner. Alles mit fuehrendem Punkt (.env, .mcp.json) bleibt draussen.
+            @"(^|/)(\.[^/]*|[^/]*\.env|sk|auth\.json|tokens?\.json|[^/]*(secret|passw|credential|keystore|geheim)[^/]*)(/|$)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         /// <summary>Nennenswerte Beschreibungen zuerst; der aktuelle Stand vor den allgemeinen Texten.</summary>
@@ -236,53 +243,111 @@ Nenne nur, was im Material steht. Keine Zugangsdaten, keine Einleitung.";
         private static bool Usable(string relative) =>
             TextExtensions.Contains(Path.GetExtension(relative)) && !SensitiveName.IsMatch(relative);
 
-        /// <summary>Relative Pfade der lesbaren Textdateien: in Git nur versionierte Dateien, sonst die oberen Ordnerebenen.</summary>
-        private static List<string> ListFiles(string project)
+        /// <summary>Datei mit Pfad relativ zum Projekt, immer mit "/" (das Modell gibt die Pfade als JSON zurueck).</summary>
+        /// <param name="Changed">Aenderungszeit; bei Git-Projekten leer, dort zaehlt der Commit.</param>
+        private readonly record struct Entry(string Path, DateTime Changed);
+
+        /// <summary>Die lesbaren Textdateien: in Git nur versionierte, sonst die oberen Ordnerebenen.</summary>
+        private static List<Entry> ListFiles(string project)
         {
             var tracked = Git(project, "ls-files", "-z");
+            // Ein gescheitertes git darf nicht dazu fuehren, dass ignorierte Dateien gelesen werden.
+            if (tracked == null && InsideGit(project)) throw new CodexException("Git antwortet für diesen Ordner nicht.");
             if (!string.IsNullOrEmpty(tracked))
-                return tracked.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(Usable).ToList();
+                return tracked.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(Usable).Select(f => new Entry(f, default)).ToList();
 
-            var found = new List<string>();
-            var queue = new Queue<(string Dir, int Depth)>();
-            queue.Enqueue((project, 0));
-            while (queue.Count > 0 && found.Count < 3000)
+            var found = new List<Entry>();
+            var queue = new Queue<(DirectoryInfo Dir, int Depth)>();
+            queue.Enqueue((new DirectoryInfo(project), 0));
+            while (queue.Count > 0 && found.Count < 20_000)
             {
                 var (dir, depth) = queue.Dequeue();
                 try
                 {
-                    found.AddRange(Directory.EnumerateFiles(dir).Select(f => Path.GetRelativePath(project, f)).Where(Usable).Take(150));
-                    if (depth >= 3) continue;
-                    foreach (var sub in new DirectoryInfo(dir).EnumerateDirectories())
-                        if (!sub.Name.StartsWith('.') && !SkippedFolders.Contains(sub.Name) && (sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                            queue.Enqueue((sub.FullName, depth + 1));
+                    foreach (var file in dir.EnumerateFiles())
+                    {
+                        var relative = Path.GetRelativePath(project, file.FullName).Replace('\\', '/');
+                        if (Usable(relative)) found.Add(new Entry(relative, file.LastWriteTimeUtc));
+                    }
+                    if (depth >= 5) continue;
+                    foreach (var sub in dir.EnumerateDirectories())
+                        // Verknuepfungen nur ganz oben folgen (Schwedischer See: Projekt liegt auf F:), sonst drohen Schleifen.
+                        if (!sub.Name.StartsWith('.') && !SkippedFolders.Contains(sub.Name)
+                            && (depth == 0 || (sub.Attributes & FileAttributes.ReparsePoint) == 0))
+                            queue.Enqueue((sub, depth + 1));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* gesperrter Ordner: auslassen */ }
             }
             return found;
         }
 
-        private static string Fingerprint(string project, List<string> files)
+        private static bool InsideGit(string folder)
         {
-            var commit = Git(project, "log", "-1", "--format=%H", "--", ".")?.Trim();
-            if (!string.IsNullOrEmpty(commit)) return commit;
-            var newest = files.Select(f => { try { return File.GetLastWriteTimeUtc(Path.Combine(project, f)); } catch { return DateTime.MinValue; } })
-                .DefaultIfEmpty(DateTime.MinValue).Max();
-            return $"{files.Count}:{newest.Ticks}";
+            for (var dir = new DirectoryInfo(folder); dir != null; dir = dir.Parent)
+                if (Path.Exists(Path.Combine(dir.FullName, ".git"))) return true;
+            return false;
         }
 
-        private static string Overview(string project, List<string> files)
+        private static string Fingerprint(string project, List<Entry> files)
+        {
+            var commit = Git(project, "log", "-1", "--format=%H", "--", ".")?.Trim();
+            return !string.IsNullOrEmpty(commit) ? commit
+                : $"{files.Count}:{files.Select(f => f.Changed).DefaultIfEmpty().Max().Ticks}";
+        }
+
+        /// <summary>
+        /// Die Dateiliste, bei Ueberlaenge reihum aus jedem Ordner (neueste zuerst) statt am Ende
+        /// abgeschnitten: so bleibt jeder Bereich des Projekts sichtbar.
+        /// </summary>
+        private static string Tree(List<Entry> files)
+        {
+            var folders = files.GroupBy(f => Path.GetDirectoryName(f.Path) ?? "")
+                .OrderBy(g => g.Key.Count(ch => ch is '/' or '\\')).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderByDescending(f => f.Changed).ToList()).ToList();
+            var chosen = new List<string>();
+            var length = 0;
+            for (var round = 0; length < MaxTreeChars && chosen.Count < files.Count; round++)
+                foreach (var folder in folders)
+                {
+                    if (round >= folder.Count) continue;
+                    if (length >= MaxTreeChars) break;
+                    chosen.Add(folder[round].Path);
+                    length += folder[round].Path.Length + 1;
+                }
+            chosen.Sort(StringComparer.OrdinalIgnoreCase);
+            var hidden = files.Count - chosen.Count;
+            return string.Join('\n', chosen) + (hidden > 0 ? $"\n… und {hidden} weitere Dateien in diesen Ordnern" : "");
+        }
+
+        /// <summary>Letzte Commits des Projekts; bei Sammelordnern die der Unterordner mit eigenem Git.</summary>
+        private static string RecentChanges(string project)
+        {
+            const string format = "--format=%cs %s";
+            var log = Git(project, "log", "-40", format, "--", ".");
+            if (!string.IsNullOrWhiteSpace(log)) return log;
+            var text = new StringBuilder();
+            foreach (var sub in Directory.EnumerateDirectories(project).Where(d => Path.Exists(Path.Combine(d, ".git"))))
+            {
+                var part = Git(sub, "log", "-25", format);
+                if (!string.IsNullOrWhiteSpace(part)) text.Append("In ").Append(NameOf(sub)).Append(":\n").Append(part);
+            }
+            return text.ToString();
+        }
+
+        private static string Overview(string project, List<Entry> files)
         {
             var text = new StringBuilder();
             text.Append("PROJEKT: ").Append(NameOf(project)).Append('\n');
 
-            var log = Git(project, "log", "-40", "--format=%cs %s", "--", ".");
-            if (!string.IsNullOrWhiteSpace(log)) text.Append("\nLETZTE ÄNDERUNGEN (neueste zuerst):\n").Append(Redact(log));
+            var log = RecentChanges(project);
+            if (log.Length > 0) text.Append("\nLETZTE ÄNDERUNGEN (neueste zuerst):\n").Append(Redact(log));
+            var newest = files.Where(f => f.Changed != default).OrderByDescending(f => f.Changed).Take(30).ToList();
+            if (newest.Count > 0)
+                text.Append("\nZULETZT BEARBEITETE DATEIEN:\n")
+                    .AppendJoin('\n', newest.Select(f => $"{f.Changed.ToLocalTime():dd.MM.yyyy HH:mm} {f.Path}")).Append('\n');
+            text.Append("\nDATEILISTE:\n").Append(Tree(files)).Append('\n');
 
-            var tree = string.Join('\n', files);
-            text.Append("\nDATEILISTE:\n").Append(tree.Length > MaxTreeChars ? tree[..MaxTreeChars] + "\n… (gekürzt)" : tree).Append('\n');
-
-            var docs = files.Where(f => f.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !f.Contains('/') && !f.Contains('\\'))
+            var docs = files.Select(f => f.Path).Where(f => f.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !f.Contains('/'))
                 .OrderBy(f =>
                 {
                     var index = Array.FindIndex(DocOrder, d => Path.GetFileNameWithoutExtension(f).StartsWith(d, StringComparison.OrdinalIgnoreCase));
@@ -296,7 +361,7 @@ Nenne nur, was im Material steht. Keine Zugangsdaten, keine Einleitung.";
             return text.ToString();
         }
 
-        private static string ReadPicked(string project, List<string> files, string answer)
+        private static string ReadPicked(string project, List<Entry> files, string answer)
         {
             var start = answer.IndexOf('[');
             var end = answer.LastIndexOf(']');
@@ -304,7 +369,7 @@ Nenne nur, was im Material steht. Keine Zugangsdaten, keine Einleitung.";
             try { paths = start >= 0 && end > start ? JsonSerializer.Deserialize<string[]>(answer[start..(end + 1)]) ?? Array.Empty<string>() : Array.Empty<string>(); }
             catch (JsonException) { paths = Array.Empty<string>(); }
             // Nur Pfade aus der eigenen Liste: das Modell kann so nichts ausserhalb des Projekts anfordern.
-            var allowed = files.ToHashSet(StringComparer.Ordinal);
+            var allowed = files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
             var text = new StringBuilder();
             foreach (var path in paths.Where(p => p != null && allowed.Contains(p)).Distinct().Take(MaxPickedFiles))
                 AppendFile(text, project, path, MaxPickedChars);
@@ -330,7 +395,9 @@ Nenne nur, was im Material steht. Keine Zugangsdaten, keine Einleitung.";
             @"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----" +
             @"|\b(sk-|gsk_|hf_|gh[pousr]_|github_pat_|AIza|xox[abp]-)[A-Za-z0-9_\-]{16,}" +
             @"|\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]+" +
-            @"|(?<=(password|passwort|kennwort|secret|token|api[_-]?key)[""']?\s*[:=]\s*[""']?)[A-Za-z0-9_\-/+]{16,}",
+            @"|(?<=\bBearer\s+)[A-Za-z0-9._\-]{16,}" +
+            // Lieber harmlosen Code mitschwaerzen als ein kurzes Passwort durchlassen.
+            @"|(?<=(password|passwort|kennwort|pwd|secret|token|api[_-]?key)[""'`]?\s*([:=]|\bist\b|\blautet\b)\s*[""'`]?)[^\s""'`,;]{4,}",
             RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 
         private static string Redact(string text) => Secrets.Replace(text, "[entfernt]");
@@ -357,7 +424,7 @@ Nenne nur, was im Material steht. Keine Zugangsdaten, keine Einleitung.";
                     process.Kill(entireProcessTree: true);
                     return null;
                 }
-                return process.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
+                return process.ExitCode == 0 && output.Wait(5_000) ? output.Result : null;
             }
             catch (Exception ex)
             {
