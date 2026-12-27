@@ -426,6 +426,12 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Abhilfe:** Editor vor dem Geländebau neu starten, nichts Großes daneben rechnen. Im frischen Editor lief derselbe Bau mit höchstens 119 GB durch. In Gruppen zu speichern hilft nicht, weil das erste Speichern trotzdem alle Stücke baut.
 - **Folgefehler im eigenen Ablauf:** Nach dem Absturz brach die Verbindung zum Editor nicht ab, das Steuerskript wartete bis zu seinem Zeitlimit von 30 Minuten. **Abhilfe:** alle 10 Sekunden nachsehen, ob `UnrealEditor.exe` noch läuft. Nicht auf `CrashReportClientEditor.exe` prüfen: Der läuft als Wächter immer mit und führt zu Fehlalarm.
 
+## 25. Editor startet nicht oder Skripte finden kurz nach dem Start nichts (selbst erlebt, 5.9.0, 27.12.2026)
+
+- **Start bleibt bei rund 1 GB stehen.** Letzte Zeilen im Protokoll: `Zen utility process has been running for 8.0 seconds without completing, aborting`. Unter hoher Last (mehrere große Rechnungen auf derselben Platte) antwortet das Hilfsprogramm `zen.exe service status` nicht rechtzeitig, danach geht es nicht weiter. Von Hand aufgerufen antwortete es kurz darauf in 0,2 s. **Abhilfe:** Prozess beenden und neu starten, im Startskript automatisch: nach gut zwei Minuten ohne Antwort und unter 3 GB Speicher gilt der Start als gescheitert.
+- **Skript meldet „Inhalt fehlt“ oder findet 0 Treffer, obwohl alles da ist.** Die Dateiliste wird nach dem Start im Hintergrund eingelesen. **Abhilfe:** ein eigener Schritt am Ende des Starts mit `scan_paths_synchronous(['/Game'])`, `wait_for_completion()` und einer Mindestzahl (hier 1.723 Fab-Inhalte in 23 s).
+- **Der Zwischenspeicher wächst still.** Nach einem Tag mit vielen Gelände- und Netzbauten lag Zen bei 331 GB. Freien Platz des Laufwerks beim Planen mitprüfen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
