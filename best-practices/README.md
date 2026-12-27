@@ -147,6 +147,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
 - [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.
 - [Regelbare Welt](gaming/unreal-regelbare-welt.md): PCG, Edit Layers, Rücknahme.
+- [Drohne und Spielaufnahme](gaming/unreal-drohne-und-spielaufnahme.md): Kameradrohne, Ausweichen, Video aus dem laufenden Spiel.
 - [Fernsteuerung](gaming/unreal-fernsteuerung-mcp-python-sprache.md): Installation, MCP, Python, Spracheingabe.
 - [Geodaten und Photogrammetrie](gaming/gelaende-geodaten-und-photogrammetrie.md): schwedische Höhendaten, Lizenzen, Weg nach Unreal.
 - [Arcade-Fahrgefühl und Fahrzeug-Innenräume](gaming/arcade-fahrgefuehl.md): Drift- und Gegenlenkhilfe, Kamera, Sprünge, Startwerte.

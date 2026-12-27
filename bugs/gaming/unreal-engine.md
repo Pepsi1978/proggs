@@ -413,10 +413,12 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 
 ## 23. Flackernde Kästchen auf fernem Wasser (selbst erlebt und gemessen, 5.9.0, 27.12.2026)
 
+> **WIEDER OFFEN (27.12.2026 11:39):** Die Abhilfe unten mildert nur. Aus 2 bis 4 m Augenhöhe springen weiter helle und dunkle Kästchen, am stärksten in einem Band fester Entfernung. Verdacht aus der Recherche, noch nicht am Bild bestätigt: Lumens Ersatzspur für die Ferne hat 16 Schritte mit je Bild wechselndem Versatz und beginnt am Culling-Radius; ein Rückfall im Stoff, der Specular dämpft, verdunkelt auch echte Treffer. **Lehre: aus mindestens fünf Augenhöhen und an mehreren Seen prüfen, bevor man es behoben nennt.**
+
 - **Symptom:** Auf flach gesehenem Wasser bauen sich ständig kleine viereckige Flecken auf. Direkt über dem Wasser am stärksten, von oben gar nicht. Betroffen ist nur die Spiegelung des fernen Waldes; Himmel und Wolken spiegeln sauber.
 - **Ursache:** Lumen sucht das Spiegelbild im sichtbaren Bild. Die Tiefentoleranz `r.Lumen.Reflections.HierarchicalScreenTraces.RelativeDepthThickness` steht auf 0.005. Bei wenigen Grad Blickwinkel verfehlt der Strahl den fernen Wald blockweise und springt auf die Ersatzszene, die dort Himmel zeigt.
 - **Abhilfe:** Wert auf **0.015**. Gemessen am Testblick: ab 0.010 geschlossene Spiegelung, Bildsprünge 0,33 auf 0,13 %; bei 0.05 entstehen neue Blöcke. Blick von oben unverändert.
-- **Bestätigt** im Editor und im gebauten Spiel mit DLSS (Kontrollfahrt 27.12.2026, 03:10): ferner Wald geschlossen gespiegelt, keine Kästchen.
+- **Zu früh bestätigt:** Die Kontrollfahrt vom 27.12.2026, 03:10 Uhr zeigte keine Kästchen, prüfte aber nur Einzelbilder und nicht die mittlere Augenhöhe.
 - **Falsche Wege:** `DistantScreenTraces 0` und `ScreenTraces 0` (statt Wald spiegelt sich Himmel), `r.Water.SingleLayer.TiledComposite 0` (Wasser wird weiß).
 - **So findet man es:** feste Kamera, Bildserie nur vom betroffenen Streifen, Schalter einzeln umlegen, die Streifen untereinander ansehen. Die Zahl allein reicht nicht, der falsche Weg kann ruhiger messen als der richtige.
 
@@ -447,6 +449,31 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 2. **Symptom:** `The material can only contain up to 32 output Landscape Grass nodes (current number: 33)`, der Bodenstoff bleibt halb gebaut im Speicher und wird vom nächsten „Alles sichern“ kaputt gespeichert. **Ursache:** Höchstzahl der Grasausgänge je Stoff. **Fix:** Arten mit gleicher Verteilung in einen Grastyp mit mehreren Varianten legen (eigene Dichte, Größe und Sichtweite je Variante gehen weiter). **Vorbeugen:** vor dem Löschen der alten Knoten zählen und anhalten.
 3. **Symptom:** Eine Skriptkette läuft nach einem Fehler weiter. **Ursache:** Manche Unreal-Fehler kommen ohne „Traceback“ und ohne „Exception“ zurück, nur mit `File "<script>", line …`. **Fix:** auch darauf prüfen.
 4. **Symptom:** Von Kuppen am Kartenrand sieht man ein blaues Meer oder eine senkrechte Wasserwand. **Ursache:** Die Wasserfläche läuft bis zum Horizont, das Gelände nicht. Fällt aus dem Wald und am Hauptsee nie auf. **Prüfen:** je Himmelsrichtung ein Blick nach außen, aus Augenhöhe und aus 60 m Höhe.
+
+## 28. Videoaufnahme, Kameradrohne, Spiegelungen: bekannte Fallen (Recherche und Engine-Quelltext, 5.9.0, 27.12.2026 11:39)
+
+| Fehlerbild | Ursache | Abhilfe |
+|---|---|---|
+| Video enthält Anzeigen und Rand | Abgriff am Backbuffer, also nach Slate | Scene View Extension, `PostRenderViewFamily_RenderThread`; auf den Spielviewport filtern, sie läuft auch bei Scene Captures |
+| Beispielcode mit `OnBackBufferReadyToPresent` baut nicht | 5.9 liefert `ISlateViewportProvider&` | `GetBackBufferResource()` |
+| „Shader type was loaded too late“ beim Start | Global Shader in Modul mit LoadingPhase `Default` | eigenes Modul mit `PostConfigInit` oder ohne Shader auskommen |
+| Spiel bricht bei der Aufnahme ein | Sink Writer nutzt ab Werk keine Hardware | `MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS` |
+| Bild läuft dem Ton davon | Dauer am Fragmentende nur nominell | ein Bild zurückhalten, echte Dauer setzen, B-Bilder aus |
+| Kein Spulen in Windows-Programmen | MP4 noch fragmentiert | nach dem Stopp umpacken |
+| AAC-Encoder teilt durch null | Tonprobe mit Dauer 0 | immer echte Dauer |
+| Farben verschoben | RGB an den Encoder oder fehlende Kennzeichnung | selbst nach BT.709, 16 bis 235, und kennzeichnen |
+| H.264 scheitert auf sehr breiten Schirmen | Grenze 4096 Bildpunkte | verkleinern |
+| Drohnenbild zu weit | Hersteller nennen den diagonalen Winkel | waagrecht `2*atan(18/f)` |
+| Rotor scheint zu kriechen | 6000 U/min bei 60 Bildern/s | durchsichtige Drehscheibe |
+| Hindernisschutz zittert | Ausweichseite je Bild neu gewählt | Seite 1 s halten |
+| Eigene Arme im Bild | Kamera an der Aufhängung, Blick nach oben | eigenes Netz für diese Sicht ausblenden |
+| Wolken spiegeln sich als weiche Kleckse, Wasser wirkt gering aufgelöst (gemessen) | `cubemap_resolution` des SkyLight steht auf 128 je Würfelseite | erhöhen, Kosten und Umgebungslicht vorher messen |
+| Konsolenwert liest sich als 0 und wirkt „aus“ | Variable gibt es nicht (zum Beispiel `r.Lumen.Reflections.HardwareRayTracing` in 5.9) | Vorhandensein prüfen, nicht nur den Wert |
+| Schalter `r.Lumen.Reflections.*` wirken nicht am Wasser | Single Layer Water hat eigene unter `r.Water.SingleLayer.Reflection.*` | diese setzen |
+| Modell ist unsichtbar, nur Innenseiten zu sehen (selbst erlebt) | Flächen verkehrt herum | nach jedem Export Umlaufsinn prüfen, vorher und nach dem Import ein Bild von außen |
+| Umgedrehte Boote schweben (selbst erlebt) | Höhe vom Ursprung statt von der echten Unterseite gerechnet | nach dem Drehen die tiefsten Punkte messen; große Dinge in die Schwebeprüfung aufnehmen |
+
+Quellen: Engine 5.9.0 (`SlateRHIRenderer.cpp`, `SlateRenderer.h`, `Shader.cpp`, `SceneViewExtension.h`), https://learn.microsoft.com/en-us/windows/win32/medfound/aac-encoder , https://github.com/getopenscreen/openscreen/issues/1164 , https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-decoder . Wege: `best-practices/gaming/unreal-drohne-und-spielaufnahme.md`.
 
 ## Quellenschlüssel zu Abschnitt 2
 
