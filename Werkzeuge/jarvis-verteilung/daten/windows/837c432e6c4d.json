@@ -1,0 +1,13 @@
+{
+ "quelle": "837c432e6c4d5352dad9fbb4907c9fd9907475bf",
+ "plattform": "windows",
+ "titel": "Jarvis: dialogwächter erkennen auftragsprogramme auch nach sofort beendeter start-shell am sitzungskennzeichen der umgebung (1.8.1213)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-27T16:39:32+01:00"
+}

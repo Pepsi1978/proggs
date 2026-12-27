@@ -1,0 +1,13 @@
+{
+ "quelle": "dba0deba5c453cdb9850b187dc186e10aee4a630",
+ "plattform": "windows",
+ "titel": "Jarvis: fernwartungs-rückfrage nur noch für dialoge aus programmieraufträgen, die etwas zu entscheiden haben, und nur wenn niemand am rechner sitzt (1.8.1211)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Doku; nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-27T16:39:32+01:00"
+}
