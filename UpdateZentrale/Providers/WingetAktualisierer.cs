@@ -49,12 +49,76 @@ public sealed class WingetAktualisierer : IAktualisierer
         var lauf = await ListeAsync(eintrag, protokoll, abbruch);
         var dateiVersion = DateiVersion(eintrag);
         var ergebnis = MitVersionsdatei(eintrag, ListeAuswerten(lauf, eintrag.WingetId ?? "", HierVorhanden(eintrag), dateiVersion), dateiVersion);
+        var veraltet = QuelleVeraltet(lauf.Ausgabe) && !await QuelleFrischGenugAsync(protokoll, abbruch);
         if (ArpZustaendig(eintrag, ergebnis))
-            return await ArpPruefenAsync(eintrag, ergebnis, protokoll, abbruch);
-        return ergebnis.Zustand == UpdateZustand.UpdateVerfuegbar && !string.IsNullOrWhiteSpace(eintrag.WingetInstallerTyp)
-            ? await AngebotMitInstallerTypAsync(eintrag, ergebnis, protokoll, abbruch)
-            : ergebnis;
+            return NurMitFrischemKatalog(await ArpPruefenAsync(eintrag, ergebnis, protokoll, abbruch), veraltet);
+        if (ergebnis.Zustand == UpdateZustand.UpdateVerfuegbar && !string.IsNullOrWhiteSpace(eintrag.ArpName))
+            ergebnis = SchonNeuerInstalliert(eintrag, ergebnis, await ArpVersionAsync(eintrag));
+        if (ergebnis.Zustand != UpdateZustand.UpdateVerfuegbar || string.IsNullOrWhiteSpace(eintrag.WingetInstallerTyp))
+            return NurMitFrischemKatalog(ergebnis, veraltet);
+        // The type search asks winget up to three more times, and each call tries the broken source again (64 s on 24.12.2026).
+        return veraltet
+            ? NurMitFrischemKatalog(ergebnis with { Zustand = UpdateZustand.Aktuell }, veraltet)
+            : await AngebotMitInstallerTypAsync(eintrag, ergebnis, protokoll, abbruch);
     }
+
+    // ---------------- Veralteter Katalog ----------------
+
+    /// <summary>
+    /// winget could not refresh its catalog and answers from the old one -- with exit code 0. On 24.12.2026 that turned 36
+    /// cards "current" on a catalog 15 hours old. German and English text of the same winget message.
+    /// </summary>
+    internal static bool QuelleVeraltet(string? ausgabe)
+        => (ausgabe ?? "").Contains("die Quelle zu aktualisieren", StringComparison.OrdinalIgnoreCase)
+           || (ausgabe ?? "").Contains("attempting to update the source", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Up to this age a catalog still counts: one short hiccup must not turn every winget card red.</summary>
+    internal static readonly TimeSpan QuelleHoechstalter = TimeSpan.FromHours(6);
+
+    /// <summary>"current" from a stale catalog is unknown; an update it does show is real and stays.</summary>
+    internal static PruefErgebnis NurMitFrischemKatalog(PruefErgebnis ergebnis, bool veraltet)
+        => veraltet && ergebnis.Zustand == UpdateZustand.Aktuell
+            ? ergebnis with
+            {
+                Zustand = UpdateZustand.Fehler,
+                VerfuegbareVersion = "",
+                Meldung = "winget konnte seinen Katalog nicht auffrischen – ob es ein Update gibt, ist unbekannt."
+            }
+            : ergebnis;
+
+    /// <summary>The last successful refresh in "winget source list --name winget": the only line that is a timestamp.</summary>
+    internal static DateTime? QuelleStand(string ausgabe)
+        => System.Text.RegularExpressions.Regex.Match(ausgabe, @"\b(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})") is { Success: true } m
+           && DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
+                                     System.Globalization.DateTimeStyles.None, out var zeit) ? zeit : null;
+
+    private static (int Generation, bool Frisch)? _quelleFrisch;
+
+    /// <summary>Asked once per shared list: every card of the pass gets the same answer.</summary>
+    private static async Task<bool> QuelleFrischGenugAsync(IProgress<string> protokoll, CancellationToken abbruch)
+    {
+        await Reihe.WaitAsync(abbruch);
+        try
+        {
+            var generation = Volatile.Read(ref _sammelLauf);
+            if (_quelleFrisch is { } schon && schon.Generation == generation) return schon.Frisch;
+            var lauf = await WingetAsync("source list --name winget --disable-interactivity", TimeSpan.FromMinutes(1), abbruch);
+            var stand = lauf.Abgelaufen || lauf.ExitCode != 0 ? null : QuelleStand(lauf.Ausgabe);
+            var frisch = stand is { } z && DateTime.Now - z < QuelleHoechstalter;
+            protokoll.Report("winget-Katalog nicht aufgefrischt, letzter Stand: " + (stand?.ToString("dd.MM.yyyy HH:mm") ?? "unbekannt")
+                             + (frisch ? " – jung genug." : " – zu alt."));
+            _quelleFrisch = (generation, frisch);
+            return frisch;
+        }
+        finally
+        {
+            Reihe.Release();
+        }
+    }
+
+    /// <summary>Test seam for the read-only winget queries of a check.</summary>
+    internal static Func<string, TimeSpan, CancellationToken, Task<BefehlErgebnis>> WingetAsync { get; set; }
+        = (args, zeit, abbruch) => Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, zeit, abbruch: abbruch);
 
     // ---------------- Rückfall auf die Windows-Deinstallationsliste (ARP) ----------------
 
@@ -120,6 +184,20 @@ public sealed class WingetAktualisierer : IAktualisierer
             .OrderByDescending(v => v, Comparer<string>.Create((a, b) => ArpVergleiche(a, b, eintrag.ArpVergleichAb)))
             .FirstOrDefault() ?? "";
     }
+
+    /// <summary>
+    /// winget correlates only one of several side-by-side installs (Windows SDK: 7705), Visual Studio may have brought a
+    /// newer one (9457). An offer up to that one is no update: the fingerprint is the newest install and would not move,
+    /// so installing it ended as "not verified".
+    /// </summary>
+    internal static PruefErgebnis SchonNeuerInstalliert(ProgrammEintrag eintrag, PruefErgebnis ergebnis, string arp)
+        => arp.Length > 0 && ArpVergleiche(arp, ergebnis.VerfuegbareVersion, eintrag.ArpVergleichAb) >= 0
+            ? ergebnis with
+            {
+                Zustand = UpdateZustand.Aktuell, InstallierteVersion = arp, VerfuegbareVersion = "",
+                Meldung = "Auf dem neuesten Stand (" + arp + " ist schon installiert, winget bietet " + ergebnis.VerfuegbareVersion + ")."
+            }
+            : ergebnis;
 
     /// <summary>The registry walk off the calling (UI) thread.</summary>
     private static Task<string> ArpVersionAsync(ProgrammEintrag eintrag) => Task.Run(() => ArpVersion(eintrag));
@@ -245,9 +323,62 @@ public sealed class WingetAktualisierer : IAktualisierer
     /// <summary>True/false from a readable "winget show"; null when the answer is not trustworthy.</summary>
     private static async Task<bool?> HatInstallerTypAsync(ProgrammEintrag eintrag, string version, string typ,
                                                          IProgress<string> protokoll, CancellationToken abbruch)
-        => await ShowAsync(eintrag, "--version " + version + " --installer-type " + typ, protokoll, abbruch) is { } ausgabe
-            ? HatInstaller(ausgabe)
-            : null;
+    {
+        var schluessel = eintrag.WingetQuelle?.Trim() + "|" + eintrag.WingetId + "|" + version + "|" + typ;
+        if (TypAntworten.Lesen(schluessel) is { } gemerkt) return gemerkt;
+        if (await ShowAsync(eintrag, "--version " + version + " --installer-type " + typ, protokoll, abbruch) is not { } ausgabe) return null;
+        var hat = HatInstaller(ausgabe);
+        if (!QuelleVeraltet(ausgabe)) TypAntworten.Merken(schluessel, hat);
+        return hat;
+    }
+
+    /// <summary>
+    /// "Version V of the package has an installer of type T", kept for a week across app starts: the memory cache died with
+    /// every start, and the PowerShell card asked the same two questions each time.
+    /// </summary>
+    internal static class TypAntworten
+    {
+        internal sealed record Antwort(bool Hat, DateTime Zeit);
+        private static readonly TimeSpan Gueltig = TimeSpan.FromDays(7);
+        private static Dictionary<string, Antwort>? _alle;
+        private static string Datei => Path.Combine(Pfade.BenutzerOrdner, "winget-typen.json");
+
+        internal static bool? Lesen(string schluessel)
+        {
+            lock (Gueltigkeit) return Alle().TryGetValue(schluessel, out var a) && DateTime.UtcNow - a.Zeit < Gueltig ? a.Hat : null;
+        }
+
+        internal static void Merken(string schluessel, bool hat)
+        {
+            lock (Gueltigkeit)
+            {
+                var alle = Alle();
+                foreach (var alt in alle.Where(p => DateTime.UtcNow - p.Value.Zeit >= Gueltig).Select(p => p.Key).ToList()) alle.Remove(alt);
+                alle[schluessel] = new Antwort(hat, DateTime.UtcNow);
+                try { Dateien.Austauschen(Datei, System.Text.Json.JsonSerializer.Serialize(alle)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnose.Gefangen(ex, "winget", Schwere.Debug); }
+            }
+        }
+
+        /// <summary>Test seam: read the file again.</summary>
+        internal static void Vergessen() { lock (Gueltigkeit) _alle = null; }
+
+        private static readonly object Gueltigkeit = new();
+
+        private static Dictionary<string, Antwort> Alle()
+        {
+            if (_alle is not null) return _alle;
+            try
+            {
+                if (File.Exists(Datei)) _alle = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, Antwort>>(File.ReadAllText(Datei));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                Diagnose.Gefangen(ex, "winget", Schwere.Debug);
+            }
+            return _alle ??= new Dictionary<string, Antwort>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
 
     /// <summary>
     /// "winget show" for the package, cached for <see cref="TypCacheGueltig"/>; null on timeout,
@@ -262,12 +393,12 @@ public sealed class WingetAktualisierer : IAktualisierer
         try
         {
             protokoll.Report("winget " + args);
-            var lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, TimeSpan.FromMinutes(2), abbruch: abbruch);
+            var lauf = await WingetAsync(args, TimeSpan.FromMinutes(2), abbruch);
             protokoll.Report(lauf.Ausgabe);
             if (lauf.Abgelaufen || lauf.ExitCode != 0
                 || !lauf.Ausgabe.Contains("[" + eintrag.WingetId + "]", StringComparison.OrdinalIgnoreCase))
                 return null;
-            _showCache[args] = (lauf.Ausgabe, DateTime.UtcNow);
+            if (!QuelleVeraltet(lauf.Ausgabe)) _showCache[args] = (lauf.Ausgabe, DateTime.UtcNow);
             return lauf.Ausgabe;
         }
         finally
@@ -322,8 +453,7 @@ public sealed class WingetAktualisierer : IAktualisierer
 
     /// <summary>Something on this machine says the program is there, whatever winget answers.</summary>
     private static bool HierVorhanden(ProgrammEintrag eintrag)
-        => eintrag.IstPaketApp || (!string.IsNullOrWhiteSpace(eintrag.ExePfadWirksam)
-                                   && File.Exists(Pfade.Aufloesen(eintrag.ExePfadWirksam)));
+        => eintrag.IstPaketApp || eintrag.AufDiesemRechnerVorhanden;
 
     /// <summary>
     /// winget keeps one lock on its sources; several runs at once only queue up inside it and
@@ -358,7 +488,7 @@ public sealed class WingetAktualisierer : IAktualisierer
             if (sammelNutzen && await AusSammelabfrageAsync(eintrag, protokoll, abbruch) is { } schnell) return schnell;
 
             protokoll?.Report("winget " + basis + quelle);
-            var lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, basis + quelle, TimeSpan.FromMinutes(2), abbruch: abbruch);
+            var lauf = await WingetAsync(basis + quelle, TimeSpan.FromMinutes(2), abbruch);
             protokoll?.Report(lauf.Ausgabe);
 
             var gefunden = !lauf.Abgelaufen && lauf.ExitCode == 0 && !MeldetKeinPaket(lauf.Ausgabe)
@@ -371,7 +501,7 @@ public sealed class WingetAktualisierer : IAktualisierer
             if (!keinPaket || !HierVorhanden(eintrag)) return lauf;
 
             protokoll?.Report("In der Quelle „" + eintrag.WingetQuelle + "“ nicht eindeutig – Abfrage über alle Quellen: winget " + basis);
-            lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, basis, TimeSpan.FromMinutes(3), abbruch: abbruch);
+            lauf = await WingetAsync(basis, TimeSpan.FromMinutes(3), abbruch);
             protokoll?.Report(lauf.Ausgabe);
             return lauf;
         }
@@ -391,56 +521,77 @@ public sealed class WingetAktualisierer : IAktualisierer
     private static int _generation;
     private static int _sammelGeneration = -1;
 
+    /// <summary>Counts the shared lists really fetched; the catalog's age is asked once for each.</summary>
+    private static int _sammelLauf;
+
+    /// <summary>A failed shared list is not asked again by every card behind it: 35 cards × 3 min time limit would block winget for hours.</summary>
+    private static (BefehlErgebnis Lauf, DateTime Zeit, int Generation)? _sammelFehler;
+    internal static TimeSpan SammelFehlerGueltig { get; set; } = TimeSpan.FromSeconds(60);
+
     /// <summary>Every winget install makes the shared list void -- the re-check must see the new version.</summary>
     internal static void SammelVerwerfen() => Interlocked.Increment(ref _generation);
 
     /// <summary>
     /// Thirty single "winget list --id" calls in a row took most of a check pass (each one opens
     /// winget's source index anew). One "winget list --source winget" holds every correlated
-    /// package; each card picks its own rows from it. Only entries with the default source and
-    /// without a display-name match use it; a package missing from the table, or a failed list,
-    /// falls back to the single query, so the fast path can never turn "installed" into anything
-    /// else. Runs inside <see cref="Reihe"/>.
+    /// package; each card picks its own rows from it. Only entries with the default source use it; a
+    /// package missing from the table, or a failed list, falls back to the single query, so the fast
+    /// path can never turn "installed" into anything else. After a time limit the cards behind it get
+    /// that answer ("unknown") instead of running into the same limit one by one. Runs inside <see cref="Reihe"/>.
     /// </summary>
     private static async Task<BefehlErgebnis?> AusSammelabfrageAsync(ProgrammEintrag eintrag, IProgress<string>? protokoll,
                                                                      CancellationToken abbruch)
     {
-        if (string.IsNullOrWhiteSpace(eintrag.WingetId) || !string.IsNullOrWhiteSpace(eintrag.WingetName)
+        if (string.IsNullOrWhiteSpace(eintrag.WingetId)
             || !string.Equals(eintrag.WingetQuelle?.Trim(), "winget", StringComparison.OrdinalIgnoreCase))
             return null;
 
         var generation = Volatile.Read(ref _generation);
         if (_sammel is null || _sammelGeneration != generation || DateTime.UtcNow - _sammelZeit > SammelGueltig)
         {
+            if (_sammelFehler is { } fehler && fehler.Generation == generation && DateTime.UtcNow - fehler.Zeit < SammelFehlerGueltig)
+                return fehler.Lauf.Abgelaufen ? fehler.Lauf : null;
+
             var args = "list --source winget --disable-interactivity --accept-source-agreements";
-            var lauf = await Kommandozeile.AusfuehrenAsync(Pfade.Winget, args, TimeSpan.FromMinutes(3), abbruch: abbruch);
+            var lauf = await WingetAsync(args, TimeSpan.FromMinutes(3), abbruch);
             Protokollierung.Schreiben("winget", "Sammelabfrage winget " + args + " -> Code " + Code(lauf.ExitCode)
-                                                + (lauf.Abgelaufen ? " (Zeitlimit)" : ""));
+                                                + (lauf.Abgelaufen ? " (Zeitlimit)" : "")
+                                                + (QuelleVeraltet(lauf.Ausgabe) ? " – Katalog nicht aufgefrischt" : ""));
             if (lauf.Abgelaufen || lauf.ExitCode != 0)
             {
                 _sammel = null;
-                return null;
+                if (!lauf.Abgebrochen) _sammelFehler = (lauf, DateTime.UtcNow, generation);
+                return lauf.Abgelaufen ? lauf : null;
             }
+            _sammelFehler = null;
+            _sammelLauf++;
             _sammel = lauf;
             _sammelZeit = DateTime.UtcNow;
             _sammelGeneration = generation;
         }
 
-        var zeilen = SammelZeilen(_sammel.Ausgabe, eintrag.WingetId);
+        var zeilen = SammelZeilen(_sammel.Ausgabe, eintrag.WingetId, eintrag.WingetName);
         if (zeilen.Length == 0)
         {
             // Counted in the log, so a later look can tell whether the fast path really carries.
             Protokollierung.Schreiben("winget", "Sammelabfrage ohne Zeile für " + eintrag.WingetId + " – Einzelabfrage.");
             return null;
         }
+        if (QuelleVeraltet(_sammel.Ausgabe))   // carried along: the card must not read "current" from an old catalog
+            zeilen = _sammel.Ausgabe.Replace("\r", "").Split('\n').First(QuelleVeraltet).Trim() + "\n" + zeilen;
         protokoll?.Report("winget list (Sammelabfrage) " + eintrag.WingetId + ":\n" + zeilen);
         return new BefehlErgebnis(0, zeilen, false);
     }
 
-    /// <summary>The rows of one package from the shared table; empty when it is not in it.</summary>
-    internal static string SammelZeilen(string ausgabe, string id)
+    /// <summary>
+    /// The rows of one package from the shared table; empty when it is not in it. With a display name only rows that carry
+    /// it: an MSIX "PowerShell" beside the MSI has the same id, and its 7.7 would pass for the installed MSI version.
+    /// </summary>
+    internal static string SammelZeilen(string ausgabe, string id, string? name = null)
     {
-        var treffer = ausgabe.Replace("\r", "").Split('\n').Where(z => ZeileLesen(z, id) is not null).ToList();
+        var treffer = ausgabe.Replace("\r", "").Split('\n').Where(z => ZeileLesen(z, id) is not null
+            && (string.IsNullOrWhiteSpace(name) || z[..z.IndexOf(id, StringComparison.OrdinalIgnoreCase)].Contains(name.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .ToList();
         return treffer.Count == 0 ? "" : string.Join("\n", treffer);
     }
 
@@ -495,7 +646,7 @@ public sealed class WingetAktualisierer : IAktualisierer
         // file (Android Studio: "2026.2.1" where the table says "2026.2") lets the offer's extra
         // build digits ("2026.2.1.8") count as the same release.
         var genau = !string.IsNullOrWhiteSpace(dateiVersion);
-        if (genau) installiert = dateiVersion!;
+        if (genau) installiert = Genauer(dateiVersion!, OhneOperator(installiert));
         var zustand = string.IsNullOrWhiteSpace(verfuegbar) || verfuegbar == installiert
                       || (genau && verfuegbar.StartsWith(installiert + ".", StringComparison.Ordinal))
             ? UpdateZustand.Aktuell
@@ -505,6 +656,13 @@ public sealed class WingetAktualisierer : IAktualisierer
             zustand == UpdateZustand.Aktuell ? "Auf dem neuesten Stand." : $"Neue Version {verfuegbar} verfügbar.",
             lauf.Ausgabe);
     }
+
+    /// <summary>
+    /// The more exact of version file and winget table: the file for "2026.2" → "2026.2.1", the table for "2026.2.3" →
+    /// "2026.2.3.6". Android Studio registers the patch since December 2026; reading only the file hid 2026.2.3.7.
+    /// </summary>
+    internal static string Genauer(string datei, string tabelle)
+        => tabelle.StartsWith(datei + ".", StringComparison.Ordinal) ? tabelle : datei;
 
     public async Task<PruefErgebnis> AktualisierenAsync(ProgrammEintrag eintrag, IProgress<string> protokoll, CancellationToken abbruch)
     {
@@ -781,10 +939,6 @@ public sealed class WingetAktualisierer : IAktualisierer
         if (!string.IsNullOrWhiteSpace(eintrag.ArpName) && await ArpVersionAsync(eintrag) is { Length: > 0 } arp)
             return arp;
 
-        // The exact version file moves on a patch update the table does not show ("2026.2" stays).
-        if (DateiVersion(eintrag) is { Length: > 0 } datei)
-            return datei;
-
         if (!File.Exists(Pfade.Winget)) return "";
 
         // A fingerprint marks a moment of an update chain (before, settle polls): the check that
@@ -793,7 +947,9 @@ public sealed class WingetAktualisierer : IAktualisierer
         var lauf = await ListeAsync(eintrag, null, abbruch, sammelNutzen: false);
         var (wert, problem) = ListenFingerabdruck(lauf, eintrag.WingetId ?? "");
         if (problem is not null) Protokollierung.Schreiben(eintrag.Id, "Fingerabdruck unbekannt: " + problem);
-        return wert;
+        // The exact version file moves on an update the coarse table does not show ("2026.2" stays), the table on a patch
+        // the file does not name. Same choice as the check, so both always speak of the same state.
+        return DateiVersion(eintrag) is { Length: > 0 } datei ? (wert.Length == 0 ? "" : Genauer(datei, OhneOperator(wert))) : wert;
     }
 
     /// <summary>

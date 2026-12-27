@@ -63,8 +63,9 @@ public sealed class ProgrammEintrag
     /// build, while its product-info.json says "AndroidStudio2026.2.1". With such a file the offer's extra
     /// build digits ("2026.2.1.8") count as the same release; without one the table is compared as is, so
     /// Git's "2.56.1" against "2.56.1.2" (Git for Windows .windows.2) stays a real update (12.12.2026).
-    /// The same value is the fingerprint, so a new release (2026.2.1 → 2026.2.3) is verifiable; patches
-    /// within one release show in neither source. Named but unreadable: the card is "unknown", never an update.
+    /// When the table names the same release more exactly (Android Studio registers "2026.2.3.6" since December
+    /// 2026), the table wins, so patches show as well. The chosen value is the fingerprint too. Named but
+    /// unreadable: the card is "unknown", never an update.
     /// </summary>
     public string? VersionsDatei { get; set; }
     public string? VersionsDateiMuster { get; set; }
@@ -241,6 +242,12 @@ public sealed class ProgrammEintrag
     /// own bash/sh/mintty, not WSL's bash.exe or an MSYS2 shell). A path that cannot be read counts.
     /// </summary>
     public string? WarteOrdner { get; set; }
+
+    /// <summary>
+    /// What the user has to do when the wait ran out, instead of "try again later": Git's bash belongs to open Claude Code
+    /// and Git Bash windows, and those never end by themselves.
+    /// </summary>
+    public string? WarteHinweis { get; set; }
 
     /// <summary>
     /// Regex on a failed run's output that means "a blocker collided": that run is repeated once

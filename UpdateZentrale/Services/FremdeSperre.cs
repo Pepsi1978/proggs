@@ -13,7 +13,8 @@ namespace UpdateZentrale.Services;
 /// </summary>
 public static class FremdeSperre
 {
-    private static readonly TimeSpan Takt = TimeSpan.FromSeconds(30);
+    /// <summary>Long waits (a vendor's background download) look every 30 s; a wait of minutes must not miss a short gap.</summary>
+    internal static TimeSpan Takt(ProgrammEintrag eintrag) => TimeSpan.FromSeconds(eintrag.WarteMinuten <= 5 ? 5 : 30);
 
     /// <summary>A vendor task still working is no defect: this verdict starts no repair session.</summary>
     internal const string LimitMeldungPraefix = "Noch gesperrt: ";
@@ -51,7 +52,8 @@ public static class FremdeSperre
             var namen = string.Join(", ", noch);
             if (uhr.Elapsed >= rest)
                 return LimitMeldungPraefix + namen + " sperrt das Update von " + eintrag.Name + " auch nach "
-                       + eintrag.WarteMinuten + " min Wartezeit. Der Prozess wird nicht beendet – später erneut aktualisieren.";
+                       + eintrag.WarteMinuten + " min Wartezeit. "
+                       + (string.IsNullOrWhiteSpace(eintrag.WarteHinweis) ? "Der Prozess wird nicht beendet – später erneut aktualisieren." : eintrag.WarteHinweis);
 
             if (!gemeldet)
             {
@@ -60,7 +62,7 @@ public static class FremdeSperre
                 status("Wartet auf " + namen + " …");
             }
 
-            await warten(Takt, abbruch);
+            await warten(Takt(eintrag), abbruch);
         }
     }
 
