@@ -502,6 +502,13 @@ Quellen: Engine 5.9.0 (`SlateRHIRenderer.cpp`, `SlateRenderer.h`, `Shader.cpp`, 
 - **Wiederkehrende Funktion der Fernsteuerung:** Ausgaben eines Python-Laufs werden auf die letzte Zeile und etwa 800 Zeichen gekürzt. Fix: lange Listen aus Unreal direkt in eine Datei schreiben.
 Best Practice: `best-practices/gaming/unreal-agentenmanagement-und-leistung.md`.
 
+## 32. Großer Sammeleinbau: vier Fallen, die erst beim Einbau auffielen (selbst erlebt, 5.9.0, 28.12.2026, 00:41)
+- **Python über die Fernsteuerung darf keine Programme starten.** `subprocess.run(...)` bricht sofort ab: „blocks until the process exits, use await asyncio.create_subprocess_exec“. Fix: das Hilfsprogramm VOR dem Unreal-Schritt außerhalb laufen lassen und nur seine Ergebnisdatei lesen, dabei das Alter der Datei prüfen. Bauskripte vor dem Einbau nach `subprocess` und `os.system` durchsuchen.
+- **Blender rechnet auf der Grafikkarte, während die große Karte offen ist:** 31,3 von 32,6 GB belegt, „Video-Speicher erschöpft“. Folge sind keine Abstürze, sondern falsche Kontrollbilder: eckige, dunkle Schattenflächen und fehlende Pflanzen. Fix: Fremde Rechnungen auf der Karte sperren, solange der Editor über 25 GB Arbeitsspeicher belegt oder das Spiel läuft. Zweifelhafte Bilder erst mit rund 28 s Wartezeit wiederholen, bevor man in den Daten sucht.
+- **Trockenlauf mit Schattenordner hat ein Schlupfloch:** Er leitet nur die Befehle des obersten Shell-Skripts um. Ruft das Skript weitere Skripte auf (`bash paket/einbau.sh dateien`), schreiben diese ECHT. Fix: `bash` und `sh` im Schattenlauf durch eine Funktion ersetzen, die verschachtelte Skripte nur meldet oder ebenfalls umleitet.
+- **Ein Skript schreibt ein Bild neu und verliert einen fremden Kanal:** Eine RGB-Karte trug im Alphakanal die Daten eines anderen Pakets; jeder neue Lauf des ersten Skripts warf ihn weg. Fix: Wer eine geteilte Karte neu schreibt, liest vorher alle Kanäle und behält die fremden. Danach prüfen: Kanalzahl gleich, fremde Kanäle bitgleich.
+- **Dinge, die der Nutzer gelobt hat, nie dem Zufall überlassen:** Ein gelobter Stein stammte aus einer zufällig gestreuten Grasart und war nach dem nächsten Bau verschwunden. Fix: Gelobtes sofort als festen Gegenstand mit Ort, Größe und Drehung ablegen und bei jedem Bau gegen eine Liste gelobter Orte prüfen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
