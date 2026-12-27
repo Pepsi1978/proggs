@@ -422,9 +422,9 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 ## 24. Absturz beim Speichern eines geänderten Nanite-Geländes, Speicher voll (selbst erlebt, 5.9.0, 27.12.2026, 00:34)
 
 - **Symptom:** `Ran out of memory allocating …`, „Die Auslagerungsdatei ist zu klein“, während `LandscapeNaniteMesh_…` gebaut wird. 128 GB Arbeitsspeicher und 232 GB Zusage reichten nicht.
-- **Ursache:** Beim Speichern baut Unreal jedes geänderte Geländestück neu (PreSave), und zwar alle zugleich. Je Netz sind das rund 4 GB. `landscape.Nanite.MaxSimultaneousMultithreadBuilds 2` war gesetzt und bestätigt, begrenzte diesen Weg aber nicht. Dazu war der Editor nach vielen Importen schon mit über 50 GB belegt.
-- **Abhilfe:** Nicht `save_dirty_packages`, sondern die Pakete der `LandscapeStreamingProxy` in Gruppen zu drei mit `save_packages` speichern. Vor großen Geländebauten den Editor neu starten.
-- **Folgefehler im eigenen Ablauf:** Nach dem Absturz blieb das Meldefenster `CrashReportClientEditor` offen, die Verbindung zum Editor brach nicht ab, und das Steuerskript wartete bis zu seinem Zeitlimit von 30 Minuten. **Abhilfe:** alle 10 Sekunden nachsehen, ob der Absturzmelder läuft, dann sofort mit klarer Meldung abbrechen.
+- **Ursache:** Schon das Speichern eines einzigen Geländestücks baut alle geänderten Stücke zugleich (`ALandscapeProxy::PreSave` ruft `ULandscapeInfo::UpdateNanite` für alle). Je Netz sind das bis 4 GB, bei 35 Stücken rund 60 GB zusätzlich. `landscape.Nanite.MaxSimultaneousMultithreadBuilds` ist in 5.9 wirkungslos: Der Aufruf `WaitLaunchNaniteBuild()` steht in `LandscapeNaniteComponent.cpp` auskommentiert, mit dem Hinweis auf mögliche Verklemmung. Der Editor war hier nach vielen Importen schon mit über 50 GB belegt. [am Quelltext geprüft]
+- **Abhilfe:** Editor vor dem Geländebau neu starten, nichts Großes daneben rechnen. Im frischen Editor lief derselbe Bau mit höchstens 119 GB durch. In Gruppen zu speichern hilft nicht, weil das erste Speichern trotzdem alle Stücke baut.
+- **Folgefehler im eigenen Ablauf:** Nach dem Absturz brach die Verbindung zum Editor nicht ab, das Steuerskript wartete bis zu seinem Zeitlimit von 30 Minuten. **Abhilfe:** alle 10 Sekunden nachsehen, ob `UnrealEditor.exe` noch läuft. Nicht auf `CrashReportClientEditor.exe` prüfen: Der läuft als Wächter immer mit und führt zu Fehlalarm.
 
 ## Quellenschlüssel zu Abschnitt 2
 
