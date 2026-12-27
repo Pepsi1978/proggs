@@ -419,6 +419,13 @@ Fix: `r.RayTracing.ResidentGeometryMemoryPoolSizeInMB` anheben; im Spiel `GAreSc
 - **Falsche Wege:** `DistantScreenTraces 0` und `ScreenTraces 0` (statt Wald spiegelt sich Himmel), `r.Water.SingleLayer.TiledComposite 0` (Wasser wird weiß).
 - **So findet man es:** feste Kamera, Bildserie nur vom betroffenen Streifen, Schalter einzeln umlegen, die Streifen untereinander ansehen. Die Zahl allein reicht nicht, der falsche Weg kann ruhiger messen als der richtige.
 
+## 24. Absturz beim Speichern eines geänderten Nanite-Geländes, Speicher voll (selbst erlebt, 5.9.0, 27.12.2026, 00:34)
+
+- **Symptom:** `Ran out of memory allocating …`, „Die Auslagerungsdatei ist zu klein“, während `LandscapeNaniteMesh_…` gebaut wird. 128 GB Arbeitsspeicher und 232 GB Zusage reichten nicht.
+- **Ursache:** Beim Speichern baut Unreal jedes geänderte Geländestück neu (PreSave), und zwar alle zugleich. Je Netz sind das rund 4 GB. `landscape.Nanite.MaxSimultaneousMultithreadBuilds 2` war gesetzt und bestätigt, begrenzte diesen Weg aber nicht. Dazu war der Editor nach vielen Importen schon mit über 50 GB belegt.
+- **Abhilfe:** Nicht `save_dirty_packages`, sondern die Pakete der `LandscapeStreamingProxy` in Gruppen zu drei mit `save_packages` speichern. Vor großen Geländebauten den Editor neu starten.
+- **Folgefehler im eigenen Ablauf:** Nach dem Absturz blieb das Meldefenster `CrashReportClientEditor` offen, die Verbindung zum Editor brach nicht ab, und das Steuerskript wartete bis zu seinem Zeitlimit von 30 Minuten. **Abhilfe:** alle 10 Sekunden nachsehen, ob der Absturzmelder läuft, dann sofort mit klarer Meldung abbrechen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
