@@ -290,7 +290,8 @@ alle Terminalfenster samt laufender CLI-Sitzungen.
 * **Gradle, Kotlin, uv** – ohne winget-Paket und ohne Selbst-Update. `werkzeuge/zip-werkzeug.ps1 -Werkzeug …` lädt die
   neueste Fassung beim Hersteller, entpackt sie nach `%LOCALAPPDATA%\Programs\<Werkzeug>\<Version>` und lässt die Junction
   `current` darauf zeigen; der Benutzer-PATH zeigt danach nur noch auf `current` (beim ersten Lauf umgestellt). Die vorige
-  Fassung bleibt als Rückweg liegen.
+  Fassung bleibt als Rückweg liegen. Liegt das Werkzeug woanders (`C:\Gradle`, `C:\Kotlin`, uv in `~\.local\bin`), erneuert das
+  Skript genau diese Kopie (`pfadWege` mit `-Wurzel` bzw. `-Bin`); bis 1.3.185 fehlten diese drei Karten auf dem Power-PC ganz.
 * **OpenCode CLI** – das Bauskript allein scheiterte, sobald der Windows-Fix nicht mehr auf die neue Version passte. Ein Update
   startet deshalb eine OpenLauncher-Sitzung mit dem Auftrag, die Version über `opencode-setup/build-install-windows-mousefix.ps1`
   zu bauen und den Fix bei Bedarf anzupassen. Eine zweite Sitzung für dieselbe Version startet frühestens nach drei Stunden.

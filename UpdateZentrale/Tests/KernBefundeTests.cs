@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Threading;
 using UpdateZentrale.Models;
 using UpdateZentrale.Providers;
@@ -93,6 +94,22 @@ public sealed class KernBefundeTests
         Assert.Contains("auf altem Stand: Konflikt in models.json", blockiert.Meldung);
         Assert.Same(gruen, RepoSkriptAktualisierer.MitBlockadeHinweis(gruen, new AbgleichErgebnis(true, true, "ok", DateTime.Now)));
         Assert.Same(gruen, RepoSkriptAktualisierer.MitBlockadeHinweis(gruen, new AbgleichErgebnis(false, false, "offline", DateTime.Now)));   // offline says so itself
+    }
+
+    [Fact]
+    public void Zip_Werkzeug_behaelt_den_Platz_im_PATH_und_tauscht_ganz_oder_gar_nicht()
+    {
+        var ordner = new DirectoryInfo(AppContext.BaseDirectory);
+        while (ordner is not null && !File.Exists(Path.Combine(ordner.FullName, "UpdateZentrale.csproj"))) ordner = ordner.Parent;
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("pwsh.exe")
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(ordner!.FullName, "werkzeuge", "test-zip-werkzeug.ps1") }
+        })!;
+        var fehler = p.StandardError.ReadToEndAsync();
+        var ausgabe = p.StandardOutput.ReadToEnd();
+        Assert.True(p.WaitForExit(30_000));
+        Assert.True(p.ExitCode == 0 && ausgabe.Contains("PASS"), ausgabe + fehler.Result);
     }
 
     [Fact]

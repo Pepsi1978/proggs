@@ -74,7 +74,8 @@ public sealed class CliBefundeTests
     private sealed class Verbindung(string name) : IDisposable
     {
         public string Name { get; } = name;
-        public void Dispose() { }
+        public volatile bool Geschlossen;
+        public void Dispose() => Geschlossen = true;
     }
 
     [Fact]
@@ -96,9 +97,30 @@ public sealed class CliBefundeTests
             _ => { gefragt = true; return Task.FromResult(new Verbindung("doh")); }, TimeSpan.FromSeconds(1), CancellationToken.None);
         Assert.Equal("system", gewonnen.Name);
         Assert.False(gefragt);
+        await Task.Delay(200);
+        Assert.False(gewonnen.Geschlossen);   // 1.3.182–185 closed the winner: every version query failed with an SSL error
         await Assert.ThrowsAsync<InvalidOperationException>(() => Netzdienst.MitAusweichAsync<Verbindung>(
             _ => Task.FromException<Verbindung>(new InvalidOperationException("system")),
             _ => Task.FromException<Verbindung>(new IOException("doh")), TimeSpan.FromMilliseconds(10), CancellationToken.None));
+    }
+
+    /// <summary>The whole way through the real client: connect, send, read. The unit tests above missed a socket closed after the race.</summary>
+    [Fact]
+    public async Task Eine_echte_Abfrage_kommt_ueber_den_eigenen_Verbindungsaufbau_an()
+    {
+        using var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        server.Start();
+        var antwort = Task.Run(async () =>
+        {
+            using var klient = await server.AcceptTcpClientAsync();
+            var strom = klient.GetStream();
+            await Task.Delay(300);   // slower than any late cleanup of the race
+            _ = await strom.ReadAsync(new byte[4096]);
+            await strom.WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n1.2.3"));
+        });
+        using var ergebnis = await Netzdienst.HolenAsync(Netzdienst.Client, "http://127.0.0.1:" + ((System.Net.IPEndPoint)server.LocalEndpoint).Port + "/", CancellationToken.None);
+        Assert.Equal("1.2.3", await ergebnis.Content.ReadAsStringAsync());
+        await antwort;
     }
 
     [Fact]

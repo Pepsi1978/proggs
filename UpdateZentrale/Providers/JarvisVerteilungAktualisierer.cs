@@ -21,6 +21,10 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
 
     private static bool _eingerichtet;
 
+    /// <summary>Registering the task writes to the system: never in the hidden logon start, which only reads the state.</summary>
+    internal static bool MussEinrichten(bool eingerichtet, bool manuell, bool fensterSichtbar)
+        => !eingerichtet && (manuell || fensterSichtbar);
+
     internal static string Skript => Path.Combine(Pfade.RepoWurzel, "Werkzeuge", "jarvis-verteilung", "jarvis_verteilung.py");
 
     /// <summary>
@@ -148,7 +152,7 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
     {
         if (!File.Exists(Skript)) return new PruefErgebnis(UpdateZustand.Fehler, Meldung: "Verteil-Skript fehlt: " + Skript);
         if (Python() is not { } python) return new PruefErgebnis(UpdateZustand.Fehler, Meldung: OhnePython);
-        if (!_eingerichtet)
+        if (MussEinrichten(_eingerichtet, Laufart.Manuell, App.FensterSichtbar))
         {
             var e = await Kommandozeile.AusfuehrenAsync(python, "-X utf8 \"" + Skript + "\" einrichten", TimeSpan.FromMinutes(1), Pfade.RepoWurzel, abbruch);
             protokoll.Report(e.Ausgabe);
@@ -201,6 +205,10 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
         // Auch beim Prüfen: dort heißt „fehlgeschlagen“, dass der Hintergrundlauf abbrach – nie als „aktuell“ zeigen.
         if (kurz == "fehlgeschlagen")
             return new PruefErgebnis(UpdateZustand.Fehler, installiert, bereit, text, lauf.Ausgabe);
+        // Offline the script only knows the last fetched state: „aktuell“ would be a guess. No defect of the tool either (prefix).
+        if (!nachInstallation && zustand == "aktuell" && d.TryGetProperty("online", out var online) && online.ValueKind == JsonValueKind.False)
+            return new PruefErgebnis(UpdateZustand.Fehler, installiert, "",
+                CliAktualisierer.NetzGestoertMeldung + "GitHub nicht erreichbar, ob Jarvis aktuell ist, ließ sich nicht prüfen.\n" + text, lauf.Ausgabe);
         var uz = zustand switch
         {
             "aktuell" => UpdateZustand.Aktuell,
@@ -213,7 +221,9 @@ public sealed class JarvisVerteilungAktualisierer : IAktualisierer
             _ => UpdateZustand.Unbekannt
         };
         if (nachInstallation && kurz == "installiert") uz = UpdateZustand.Fertig;
-        // Nichts installiert (wartet auf Live-Gespräch oder Freigabe, blockiert, an die Hintergrundaufgabe übergeben, schon aktuell):
+        // Ein anderer Lauf (etwa das Ende einer Portierungssitzung) hat inzwischen installiert: aktuell, nicht abgebrochen.
+        else if (nachInstallation && kurz == "aktuell" && zustand == "aktuell") uz = UpdateZustand.Aktuell;
+        // Nichts installiert (wartet auf Live-Gespräch oder Freigabe, blockiert, an die Hintergrundaufgabe übergeben):
         // kein Fehler und keine Übergabe an Claude Code, die letzte funktionierende Version bleibt; der Grund steht auf der Karte.
         else if (nachInstallation) uz = UpdateZustand.Abgebrochen;
         return new PruefErgebnis(uz, installiert, bereit, text, lauf.Ausgabe);

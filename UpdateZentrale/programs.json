@@ -418,7 +418,14 @@
       "art": "cli",
       "exePfad": "%LOCALAPPDATA%/Programs/uv/current/uv.exe",
       "exePfadAlternativen": [
-        "%LOCALAPPDATA%/Programs/uv/0.11.28/uv.exe"
+        "%LOCALAPPDATA%/Programs/uv/0.11.28/uv.exe",
+        "%USERPROFILE%/.local/bin/uv.exe"
+      ],
+      "pfadWege": [
+        {
+          "pfad": "%USERPROFILE%/.local/bin/uv.exe",
+          "updateArgumente": "-NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\proggs\\UpdateZentrale\\werkzeuge\\zip-werkzeug.ps1\" -Werkzeug uv -Bin \"%USERPROFILE%\\.local\\bin\""
+        }
       ],
       "versionsArgumente": "--version",
       "versionsUrl": "https://api.github.com/repos/astral-sh/uv/releases/latest",
@@ -789,7 +796,19 @@
       "art": "cli",
       "exePfad": "%LOCALAPPDATA%/Programs/Gradle/current/bin/gradle.bat",
       "exePfadAlternativen": [
-        "%LOCALAPPDATA%/Programs/Gradle/gradle-9.6.1/bin/gradle.bat"
+        "%LOCALAPPDATA%/Programs/Gradle/gradle-9.6.1/bin/gradle.bat",
+        "C:/Gradle/current/bin/gradle.bat",
+        "C:/Gradle/gradle-9.6.1/bin/gradle.bat"
+      ],
+      "pfadWege": [
+        {
+          "pfad": "C:/Gradle/current/bin/gradle.bat",
+          "updateArgumente": "-NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\proggs\\UpdateZentrale\\werkzeuge\\zip-werkzeug.ps1\" -Werkzeug gradle -Wurzel C:\\Gradle"
+        },
+        {
+          "pfad": "C:/Gradle/gradle-9.6.1/bin/gradle.bat",
+          "updateArgumente": "-NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\proggs\\UpdateZentrale\\werkzeuge\\zip-werkzeug.ps1\" -Werkzeug gradle -Wurzel C:\\Gradle"
+        }
       ],
       "versionsArgumente": "--version",
       "versionsUrl": "https://services.gradle.org/versions/current",
@@ -817,7 +836,19 @@
       "art": "cli",
       "exePfad": "%LOCALAPPDATA%/Programs/Kotlin/current/kotlinc/bin/kotlinc.bat",
       "exePfadAlternativen": [
-        "%LOCALAPPDATA%/Programs/Kotlin/kotlinc-2.4.0/kotlinc/bin/kotlinc.bat"
+        "%LOCALAPPDATA%/Programs/Kotlin/kotlinc-2.4.0/kotlinc/bin/kotlinc.bat",
+        "C:/Kotlin/current/kotlinc/bin/kotlinc.bat",
+        "C:/Kotlin/kotlinc/bin/kotlinc.bat"
+      ],
+      "pfadWege": [
+        {
+          "pfad": "C:/Kotlin/current/kotlinc/bin/kotlinc.bat",
+          "updateArgumente": "-NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\proggs\\UpdateZentrale\\werkzeuge\\zip-werkzeug.ps1\" -Werkzeug kotlin -Wurzel C:\\Kotlin"
+        },
+        {
+          "pfad": "C:/Kotlin/kotlinc/bin/kotlinc.bat",
+          "updateArgumente": "-NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\proggs\\UpdateZentrale\\werkzeuge\\zip-werkzeug.ps1\" -Werkzeug kotlin -Wurzel C:\\Kotlin"
+        }
       ],
       "versionsArgumente": "-version",
       "versionsUrl": "https://api.github.com/repos/JetBrains/kotlin/releases/latest",

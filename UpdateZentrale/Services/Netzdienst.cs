@@ -114,8 +114,8 @@ public static class Netzdienst
         {
             await Task.WhenAny(laufend[0], Task.Delay(nach, rest.Token));
             abbruch.ThrowIfCancellationRequested();
-            if (laufend[0].Status == TaskStatus.RanToCompletion) return laufend[0].Result;
-            laufend.Add(ausweich(rest.Token));
+            // A finished main way is taken by the loop below: it leaves the list first, else the finally disposes the winner.
+            if (!laufend[0].IsCompletedSuccessfully) laufend.Add(ausweich(rest.Token));
             while (laufend.Count > 0)
             {
                 var fertig = await Task.WhenAny(laufend);
