@@ -131,7 +131,7 @@ public sealed class FernFenster : Window
 {
     private readonly Fernziel ziel;
     private readonly Image bild = new() { Stretch = Stretch.Uniform, Focusable = false };
-    private readonly TextBlock status;
+    private readonly TextBlock status, mikroAnzeige;
     private readonly Border leiste;
     private readonly TextBlock vollbildText;
     private TcpClient? client;
@@ -162,6 +162,11 @@ public sealed class FernFenster : Window
         status.HorizontalAlignment = HorizontalAlignment.Center; status.VerticalAlignment = VerticalAlignment.Center;
         status.IsHitTestVisible = false;
 
+        mikroAnzeige = Tx("● Mikrofon an", 13, FontWeights.SemiBold, Farbe.Weiss);
+        mikroAnzeige.HorizontalAlignment = HorizontalAlignment.Left; mikroAnzeige.VerticalAlignment = VerticalAlignment.Top;
+        mikroAnzeige.Margin = new Thickness(16, 10, 0, 0); mikroAnzeige.Background = Brushes.Firebrick; mikroAnzeige.Padding = new Thickness(8, 3, 8, 3);
+        mikroAnzeige.IsHitTestVisible = false; mikroAnzeige.Visibility = Visibility.Collapsed;
+
         vollbildText = Tx("Vollbild (F11)", 12, FontWeights.SemiBold, Farbe.Weiss);
         var vollKnopf = Knopf(vollbildText, VollbildUmschalten);
         var schluesselKnopf = Knopf(Tx("Strg+Alt+Entf", 12, FontWeights.SemiBold, Farbe.Weiss), () => Senden(Eingabe("taste", ("k", "entf"), ("m", new[] { "ctrl", "alt" }))));
@@ -182,6 +187,7 @@ public sealed class FernFenster : Window
         var grid = new Grid { Background = Brushes.Black, Focusable = true, FocusVisualStyle = null };
         grid.Children.Add(bild);
         grid.Children.Add(status);
+        grid.Children.Add(mikroAnzeige);
         grid.Children.Add(leiste);
         Content = grid;
 
@@ -197,6 +203,7 @@ public sealed class FernFenster : Window
         LocationChanged += (_, _) => { if (gefangen) Zentrieren(); };
         bild.SizeChanged += (_, _) => { if (gefangen) Zentrieren(); };
         PreviewKeyUp += TasteHoch;
+        tastenWache.Tick += (_, _) => TastenPruefen();
         bild.MouseWheel += (_, e) =>
         {
             // 120 = eine Rastung, etwa 50 Bildpunkte; positiv = nach oben wie am Handy.
@@ -288,8 +295,9 @@ public sealed class FernFenster : Window
     /// <summary>Strg, Umschalt oder Alt mitten im Ziehen gedrückt oder losgelassen: drüben nachziehen (Kopieren statt Verschieben).</summary>
     private void ModsAngleichen()
     {
-        if (!echteMaus || gedrueckt.Count == 0) return;
-        var m = Zusatztasten();
+        if (!echteMaus) return;
+        // Auch bei gefangenem Zeiger ohne Maustaste (Umschalt zum Rennen, AltGr, Alt+Eingabe); sonst ist drüben nichts zu halten.
+        var m = gedrueckt.Count > 0 || gefangen ? Zusatztasten() : Array.Empty<string>();
         var t = string.Join("+", m);
         if (t == gesendeteMods) return;
         gesendeteMods = t;
@@ -331,6 +339,7 @@ public sealed class FernFenster : Window
         if (!gefangen) letzterPunkt = imTotbereich ? druckPunkt : Punkt(e);
         KnopfSenden(e.ChangedButton, false, letzterPunkt);
         if (gedrueckt.Count > 0) return;
+        ModsAngleichen();
         imTotbereich = false;
         if (!gefangen) bild.ReleaseMouseCapture();
     }
@@ -399,6 +408,7 @@ public sealed class FernFenster : Window
         imTotbereich = false;
         foreach (var b in tasten)
             if (echteMaus || b == MouseButton.Left) KnopfSenden(b, false, letzterPunkt);
+        ModsAngleichen();
         if (!gefangen && bild.IsMouseCaptured) bild.ReleaseMouseCapture();
     }
 
@@ -422,6 +432,7 @@ public sealed class FernFenster : Window
                 if (!fangHinweis) { fangHinweis = true; Meldung("Das Programm drüben steuert jetzt mit der Maus. Alt+Tab gibt sie frei."); }
             }
             gefangen = true;
+            ModsAngleichen();
             Zentrieren();
             // Sonst verließe eine schnelle Bewegung das Bild, und nichts holte den Zeiger zurück.
             bild.CaptureMouse();
@@ -429,6 +440,7 @@ public sealed class FernFenster : Window
         else
         {
             gefangen = false;
+            ModsAngleichen();
             SetCursorPos(rueckkehr.X, rueckkehr.Y);
             if (gedrueckt.Count == 0 && bild.IsMouseCaptured) bild.ReleaseMouseCapture();
         }
@@ -485,16 +497,21 @@ public sealed class FernFenster : Window
     /// Unreal). F9 immer: Das Sprachfenster nimmt auf, solange die Taste unten ist. Sonst bleibt es beim Text, damit Umlaute und Akzente stimmen.</summary>
     private bool TasteHalten(Key key)
     {
-        if (!echteTasten || key is Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.None or Key.DeadCharProcessed or Key.ImeProcessed) return false;
+        if (!echteTasten || key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.None or Key.DeadCharProcessed or Key.ImeProcessed) return false;
         var vk = KeyInterop.VirtualKeyFromKey(key);
         if (vk is < 8 or > 254) return false;
-        if (tastenUnten.Contains(vk)) return true; // Wiederholung beim Halten
-        var zusatz = key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl;
-        // Zusatztasten beim Ziehen gleicht ModsAngleichen ab.
-        var halten = zusatz ? gefangen && gedrueckt.Count == 0 : gefangen || gedrueckt.Count > 0 || (key == Key.F9 && Keyboard.Modifiers == ModifierKeys.None);
+        if (tastenUnten.Contains(vk))
+        {
+            // Beim Halten wiederholt Windows die Taste nur hier; F9 braucht das nicht.
+            if (key != Key.F9) Senden(Eingabe("tastung", ("vk", vk), ("an", true)), verwerfbar: true);
+            return true;
+        }
+        // Strg, Umschalt und Alt hält ModsAngleichen.
+        var halten = gefangen || gedrueckt.Count > 0 || (key == Key.F9 && Keyboard.Modifiers == ModifierKeys.None);
         if (!halten) return false;
         tastenUnten.Add(vk);
-        if (key == Key.F9 && fernMikro) MikroStarten();
+        tastenWache.Start();
+        if (key == Key.F9 && fernMikro) { f9Zeit = DateTime.UtcNow; MikroStarten(); }
         Senden(Eingabe("tastung", ("vk", vk), ("an", true)));
         return true;
     }
@@ -503,9 +520,30 @@ public sealed class FernFenster : Window
     {
         ModsAngleichen();
         var vk = KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
+        // Ziffernblock mit Umschalt: gedrückt als „8“, losgelassen als „Pfeil hoch“.
+        if (!tastenUnten.Contains(vk) && Ziffernblock.TryGetValue(vk, out var ziffer)) vk = ziffer;
         if (!tastenUnten.Remove(vk)) return;
         Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
         e.Handled = true;
+    }
+
+    /// <summary>Taste ohne Num bzw. mit Umschalt → Ziffer oder Komma des Ziffernblocks.</summary>
+    private static readonly Dictionary<int, int> Ziffernblock = new()
+    {
+        [0x2D] = 0x60, [0x23] = 0x61, [0x28] = 0x62, [0x22] = 0x63, [0x25] = 0x64, [0x0C] = 0x65, [0x27] = 0x66, [0x24] = 0x67, [0x26] = 0x68, [0x21] = 0x69, [0x2E] = 0x6E,
+    };
+    private readonly DispatcherTimer tastenWache = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
+
+    /// <summary>Ging das Loslassen hier verloren (Sperrbildschirm, UAC, Fenstermenü), bliebe die Taste drüben unten.</summary>
+    private void TastenPruefen()
+    {
+        foreach (var vk in tastenUnten.Where(v => (GetAsyncKeyState(v) & 0x8000) == 0).ToList())
+        {
+            tastenUnten.Remove(vk);
+            Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+        }
+        if (tastenUnten.Count == 0) tastenWache.Stop();
     }
 
     private void TastenLoslassen()
@@ -523,6 +561,8 @@ public sealed class FernFenster : Window
     /// <summary>Gesprochenes, bis das Programm drüben zuhört: So fehlt die erste Silbe nicht.</summary>
     private readonly Queue<byte[]> mikroPuffer = new();
     private int mikroLauf;
+    /// <summary>Letztes F9 hier: Nur dann darf der Rechner drüben das Mikrofon anfordern.</summary>
+    private DateTime f9Zeit;
 
     /// <summary>F9 gedrückt oder drüben angefordert: aufnehmen. Fordert binnen 10 s niemand den Ton an, geht das Mikrofon wieder aus und nichts wurde gesendet.</summary>
     private void MikroStarten()
@@ -531,12 +571,15 @@ public sealed class FernFenster : Window
         int lauf;
         lock (mikroSperre)
         {
-            if (mikro != null || beendet) return;
-            m = mikro = new Mikrofon();
-            mikroGewollt = false;
+            if (beendet || (mikro != null && mikroGewollt)) return;
+            // Ein früheres F9 blieb ungenutzt: dessen Ton wegwerfen, die Frist neu beginnen.
             mikroPuffer.Clear();
             lauf = ++mikroLauf;
+            if (mikro != null) { MikroFrist(lauf); return; }
+            m = mikro = new Mikrofon();
+            mikroGewollt = false;
         }
+        MikroFrist(lauf);
         var wandler = new Umwandler(16000);
         m.BeiPuffer = p =>
         {
@@ -550,31 +593,45 @@ public sealed class FernFenster : Window
                 if (mikroGewollt) while (mikroPuffer.TryDequeue(out var t)) RahmenSenden(0x13, t);
             }
         };
-        Task.Run(async () =>
+        Task.Run(() =>
         {
             try { m.Starten(); }
             catch (Exception ex)
             {
                 Log("fernwartung", "Mikrofon für die Fernwartung nicht nutzbar", wo: "Fernwartung", fehler: ex.Message);
                 Meldung($"Das Mikrofon an diesem Rechner geht nicht: {ex.Message}");
-                MikroStoppen(lauf);
+                MikroStoppen();
+                RahmenSenden(0x13, Array.Empty<byte>()); // drüben gilt dann das eigene Mikrofon
                 return;
             }
             // Wurde inzwischen gestoppt, bliebe das eben gestartete Mikrofon sonst offen.
-            lock (mikroSperre) if (!ReferenceEquals(mikro, m)) { _ = m.StoppenImHintergrund(); return; }
-            await Task.Delay(10_000);
-            bool gewollt;
-            lock (mikroSperre) gewollt = mikroGewollt;
-            if (gewollt) await Task.Delay(100_000); // das Sprachfenster nimmt höchstens 90 s auf
-            MikroStoppen(lauf);
+            bool weg;
+            lock (mikroSperre) weg = !ReferenceEquals(mikro, m);
+            if (weg) m.Stoppen();
         });
     }
+
+    private void MikroFrist(int lauf) => Task.Run(async () =>
+    {
+        await Task.Delay(10_000);
+        bool gewollt;
+        lock (mikroSperre) gewollt = mikroGewollt && lauf == mikroLauf;
+        if (gewollt) await Task.Delay(100_000); // das Sprachfenster nimmt höchstens 90 s auf
+        MikroStoppen(lauf);
+    });
 
     private void MikroAngefordert(bool an)
     {
         if (!an) { MikroStoppen(); return; }
-        MikroStarten();
-        lock (mikroSperre) mikroGewollt = true;
+        if ((DateTime.UtcNow - f9Zeit).TotalSeconds > 15) { RahmenSenden(0x13, Array.Empty<byte>()); return; }
+        bool laeuft;
+        lock (mikroSperre) { laeuft = mikro != null; if (laeuft) mikroGewollt = true; }
+        if (!laeuft)
+        {
+            MikroStarten();
+            lock (mikroSperre) mikroGewollt = mikro != null;
+        }
+        Haupt.Post(() => { bool an2; lock (mikroSperre) an2 = mikroGewollt; mikroAnzeige.Visibility = an2 ? Visibility.Visible : Visibility.Collapsed; });
     }
 
     /// <summary>[lauf]: nur diese Aufnahme beenden, nicht eine inzwischen neu begonnene.</summary>
@@ -589,7 +646,9 @@ public sealed class FernFenster : Window
             mikroGewollt = false;
             mikroPuffer.Clear();
         }
-        if (m != null) _ = m.StoppenImHintergrund();
+        if (m == null) return;
+        _ = m.StoppenImHintergrund();
+        Haupt.Post(() => mikroAnzeige.Visibility = Visibility.Collapsed);
     }
 
     private static readonly Dictionary<Key, string> Sondertasten = new()
@@ -654,6 +713,9 @@ public sealed class FernFenster : Window
                 Meldung($"Die Zwischenablage ist zu lang ({t.Length:N0} Zeichen, höchstens {MaxEinfuegen:N0}). Nichts eingetippt.");
                 return;
             }
+            // Gehaltene Tasten machten aus dem Text sonst lauter Tastenkürzel.
+            TastenLoslassen();
+            if (gesendeteMods.Length > 0) { gesendeteMods = ""; Senden(Eingabe("mods", ("m", Array.Empty<string>()))); }
             Senden(Eingabe("text", ("s", t)));
         }
         catch { }
@@ -743,6 +805,7 @@ public sealed class FernFenster : Window
             {
                 // Sonst hielte drüben eine tote Sitzung den Rechner wach und sperrte das Handy aus.
                 ausgang.Writer.TryComplete();
+                echteTasten = false; fernMikro = false; // sonst öffnete F9 nach dem Ende weiter das Mikrofon
                 MikroStoppen();
                 Haupt.Post(() => { puls.Stop(); tastenUnten.Clear(); ZeigerSetzen("pfeil", false); });
                 try { c.Close(); } catch { }

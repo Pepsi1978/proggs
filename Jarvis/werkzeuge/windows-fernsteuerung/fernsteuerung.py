@@ -160,6 +160,9 @@ def maus_eingabe(flags, x=0, y=0, daten=0) -> INPUT:
 
 
 def taste_eingabe(vk=0, scan=0, flags=0) -> INPUT:
+    # Immer mit Abtastcode: Unreal und viele Spiele unterscheiden etwa Umschalt links und rechts nur daran.
+    if vk and not scan:
+        scan = user32.MapVirtualKeyW(vk, 0)
     i = INPUT(type=TASTATUR)
     i.u.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
     return i
@@ -315,7 +318,7 @@ VK = {
     **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"},
     **{f"f{i}": 0x6F + i for i in range(1, 13)},
 }
-ERWEITERT = {0x25, 0x26, 0x27, 0x28, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x5B}
+ERWEITERT = {0x25, 0x26, 0x27, 0x28, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x5B, 0x2D, 0x6F, 0x5C, 0x5D, 0xA3, 0xA5}
 # „cmd“ vom Mac-Gegenstück entspricht unter Windows Strg (Kopieren, Einfügen, Rückgängig …).
 MODS = [("cmd", 0x11), ("command", 0x11), ("ctrl", 0x11), ("control", 0x11), ("strg", 0x11), ("shift", 0x10), ("alt", 0x12), ("win", 0x5B), ("windows", 0x5B)]
 MOD_NAMEN = {m for m, _ in MODS}
@@ -384,10 +387,10 @@ class Eingabe:
             self.vk_unten.append(vk)
 
     def _mods_angleichen(self, j):
-        """Strg, Umschalt oder Alt mitten im Ziehen gedrückt oder losgelassen."""
-        if not self.tasten:
-            return
+        """Strg, Umschalt oder Alt beim Ziehen oder bei gefangenem Zeiger gedrückt oder losgelassen. Loslassen geht immer."""
         soll = self._mods(j)
+        if not self.tasten and not self.gefangen:
+            soll = [c for c in soll if c in self.gehalten]
         weg, neu = [c for c in self.gehalten if c not in soll], [c for c in soll if c not in self.gehalten]
         if senden_eingaben([taste_eingabe(c, 0, T_HOCH) for c in reversed(weg)] + [taste_eingabe(c) for c in neu]):
             self.gehalten = soll
@@ -411,7 +414,8 @@ class Eingabe:
             senden_eingaben(liste)
         elif b in self.tasten:
             liste.append(maus_eingabe(hoch, daten=wert))
-            letzte = self.tasten == [b]
+            # Bei gefangenem Zeiger bleiben sie unten (Umschalt zum Rennen); die Gegenseite gleicht sie danach ab.
+            letzte = self.tasten == [b] and not self.gefangen
             if letzte:
                 liste += [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)]
             if not senden_eingaben(liste):
@@ -806,12 +810,24 @@ class Sitzung:
 class Fernmikro:
     """Mikrofon der Fernbedienung für ein Programm auf diesem Rechner. Es verbindet sich mit 127.0.0.1:47802 und bekommt ein Byte: 1 = es folgt der
     Ton (PCM 16 Bit, 16 kHz, mono), solange es verbunden bleibt; 0 = das eigene Mikrofon nehmen. 1 gibt es nur, wenn eben jemand aus der
-    Ferne eine Taste drückte: Wer selbst am Rechner sitzt, spricht weiter in dessen Mikrofon, und niemand hört ungefragt mit."""
+    Ferne F9 drückte und sein Mikrofon wirklich Ton liefert: Wer selbst am Rechner sitzt, spricht weiter in dessen Mikrofon."""
+
+    class Kunde:
+        def __init__(self, k, s):
+            self.k, self.s = k, s
+            self.ton_da = False
+            self.antwort = threading.Event()
+
+        def auflegen(self):
+            try:
+                self.k.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def __init__(self, dienst):
         self.dienst = dienst
         self.sperre = threading.Lock()
-        self.kunde = None  # (Verbindung des Programms, Sitzung)
+        self.kunde = None
         threading.Thread(target=self._lauschen, daemon=True, name="fernmikro").start()
 
     def _lauschen(self):
@@ -827,53 +843,76 @@ class Fernmikro:
             k, _ = server.accept()
             threading.Thread(target=self._bedienen, args=(k,), daemon=True, name="fernmikro-kunde").start()
 
+    def _melden(self, s):
+        """Immer den jetzigen Stand, unter der Sperre: So überholt kein „aus“ das „an“ des nächsten Programms. Bei Rückstau erneut."""
+        while s.offen:
+            with self.sperre:
+                if s.senden_json(0x08, {"mikro": self.kunde is not None and self.kunde.s is s}):
+                    return
+            time.sleep(0.05)
+
     def _bedienen(self, k):
-        s = self.dienst.sitzung
+        s, neu = self.dienst.sitzung, None
         try:
+            # Liest das Programm nicht mehr, darf es die Fernwartung nicht anhalten (ton() läuft in deren Lesefaden).
+            k.setsockopt(socket.SOL_SOCKET, 0x1005, 300)  # SO_SNDTIMEO in ms
             if s is None or not s.mikro or time.monotonic() - self.dienst.taste_fern > 10:
                 k.sendall(b"\x00")
                 return
-            k.sendall(b"\x01")
+            neu = self.Kunde(k, s)
             with self.sperre:
-                alt, self.kunde = self.kunde, (k, s)
+                alt, self.kunde = self.kunde, neu
             if alt:
-                alt[0].close()
+                alt.auflegen()
+            self._melden(s)
+            neu.antwort.wait(3)
+            with self.sperre:
+                if not neu.ton_da and self.kunde is neu:
+                    self.kunde = None
+            if not neu.ton_da:
+                log("Mikrofon der Fernbedienung liefert nichts, das eigene gilt")
+                k.sendall(b"\x00")
+                return
             log("Mikrofon der Fernbedienung an")
-            s.senden_json(0x08, {"mikro": True})
             while k.recv(64):  # kommt erst zurück, wenn das Programm auflegt
                 pass
         except OSError:
             pass
         finally:
             with self.sperre:
-                meiner = self.kunde is not None and self.kunde[0] is k
-                if meiner:
+                if neu is not None and self.kunde is neu:
                     self.kunde = None
             k.close()
-            if meiner:
+            if neu is not None:
                 log("Mikrofon der Fernbedienung aus")
-                s.senden_json(0x08, {"mikro": False})
+                self._melden(s)
 
     def ton(self, s, daten: bytes):
-        kunde = self.kunde
-        if kunde and kunde[1] is s and daten:
-            try:
-                kunde[0].sendall(daten)
-            except OSError:
-                pass
+        """Leer: Das Mikrofon dort geht nicht oder wurde nicht freigegeben."""
+        with self.sperre:
+            kunde = self.kunde
+            if kunde is None or kunde.s is not s:
+                return
+            erster = bool(daten) and not kunde.ton_da
+            if daten:
+                kunde.ton_da = True
+        try:
+            if daten:
+                kunde.k.sendall(b"\x01" + daten if erster else daten)
+        except OSError:
+            kunde.auflegen()
+        kunde.antwort.set()
 
     def sitzung_weg(self, s):
         kunde = self.kunde
-        if kunde and kunde[1] is s:
-            try:
-                kunde[0].shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+        if kunde and kunde.s is s:
+            kunde.antwort.set()
+            kunde.auflegen()
 
 
 class Dienst:
     def __init__(self):
-        self.taste_fern = -1e9  # letzter Tastendruck oder Klick aus der Ferne
+        self.taste_fern = -1e9  # letztes F9 aus der Ferne
         self.fernmikro = Fernmikro(self)
         self.sitzung = None
         self.aufnahme = None
@@ -1057,7 +1096,7 @@ class Dienst:
             # Schlüsselbilder kommen ohnehin alle 2 s (siehe SCHLUESSEL_ABSTAND).
             return
         j["live"] = True
-        if t in ("tastung", "taste", "knopf") and j.get("an", True):
+        if t == "tastung" and j.get("an") and j.get("vk") == 0x78:
             self.taste_fern = time.monotonic()
         self.eingaben.put(j)
 
