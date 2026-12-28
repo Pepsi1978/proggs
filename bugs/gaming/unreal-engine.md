@@ -537,6 +537,18 @@ Kennzeichen: [Q] Quelltext 5.9.0 gelesen, [W] Netzquelle gelesen, [WS] nur Sucha
 - **Laub flimmert mit Tiefenunschärfe:** Gegenprobe ohne Tiefenunschärfe, dann Halbmesser klein halten und die beiden Werte gegen Höfe setzen [WS <https://forums.unrealengine.com/t/ue5-dof-flickering/1366598>; Abhilfe A].
 - **Unscharfes Cockpit trotz ausgeschalteter Tiefenunschärfe:** oft Kantenglättung oder Hochskalierer. Beide getrennt prüfen [WS <https://forums.flightsimulator.com/t/blurry-glass-panel-dispays-under-dlss-in-cockpit-wide-view/529001>].
 
+## 36. Fahrgeräusche: Überblendung, Schleifen, Drehzahl (Engine-Quelltext 5.9.0 und Recherche, 28.12.2026)
+| Symptom | Ursache | Abhilfe |
+|---|---|---|
+| Zwischen zwei Belag- oder Drehzahlschleifen wird es kurz leiser | MetaSound-Überblendknoten blendet linear, bei unabhängigen Klängen 3 dB Loch in der Mitte | Lautstärken selbst als Sinus und Kosinus rechnen |
+| Belag klingt bei jedem Wiedereinstieg gleich | stumme Schleifen werden angehalten und beginnen von vorn (Virtualisierung „Restart“ ist Vorgabe) | „Play When Silent“ oder zufälliger Startpunkt |
+| Schotter klingt wie Getrappel | Einzelsteine im festen oder gleichmäßigen Takt, 4 bis 20 je Sekunde | dichter Teppich, darüber wenige Treffer mit Zufallsabständen und Varianten |
+| Schleife wird mit dem Tempo nur lauter | Ereignistakt steckt in der Aufnahme | getrennte Aufnahmen für langsam und schnell, Ereignisse aus dem Weg |
+| Innen Matsch oder zu helle Steine | Innenaufnahme doppelt gefiltert oder Außenaufnahme ungefiltert | Filter nur für Außenaufnahmen |
+| Hybridmotor bleibt bei 80 bis 100 km/h auf Leerlaufdrehzahl | Batterieanteil wird dauerhaft vom Leistungswunsch abgezogen | Batterie darf nur kurzzeitig stützen, Drehzahl aus Leistung |
+
+Aufbau und Maßstab: `best-practices/gaming/fahrgeraeusche.md`.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:

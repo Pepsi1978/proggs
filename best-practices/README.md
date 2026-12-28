@@ -135,6 +135,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Wetter, Licht, Himmel](gaming/naturwelt-wetter-licht-himmel.md): Lux und EV nach Sonnenstand, zehn Wetterzustände, Wolken, Nebel, Regen, Sonne und Mond.
 - [Wettersystem](gaming/naturwelt-wettersystem.md): Großwetterlagen, Fronten, Lebensläufe von Gewitter bis Nebel, Böen, Klimawerte Südwestschweden, Prüfverfahren; Programm [`wettermodell.py`](gaming/code/wettermodell.py).
 - [Geräusche](gaming/naturwelt-geraeusche.md): freie Klangquellen mit Lizenz, Schritte je Untergrund, Stimmenplanung.
+- [Fahrgeräusche](gaming/fahrgeraeusche.md): Auto innen und außen, Beläge, Hybrid, E-Bike; Maßstab in dB(A), Aufbau der Schichten, Prüfmaße.
 - [Klangsynthese](gaming/naturwelt-klangsynthese.md): Wind, Regen, Wasser, Feuer, Donner und Schritte rechnen, Klangprofil je Wetterlage; Programme in [`code/klaenge/`](gaming/code/klaenge/).
 - [Spielfigur](gaming/spielfigur-unreal.md): MetaHuman, Animationen, Bewegung, Schwimmen, Kollisionsteppich.
 - [Spuren, lose Dinge, Stoßklang](gaming/naturwelt-spuren-lose-dinge-stossklang.md): Fußspuren auf Nanite-Boden, Steine heben und stapeln, Stofftafel, Aufprallgeräusche.
