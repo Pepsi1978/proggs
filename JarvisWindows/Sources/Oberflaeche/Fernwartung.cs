@@ -1,11 +1,13 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -144,7 +146,6 @@ public sealed class FernFenster : Window
     private bool vollbild;
     private WindowState vorherZustand;
     private DateTime letzteBewegung;
-    private bool linksGedrueckt;
     private readonly DispatcherTimer puls;
 
     public FernFenster(Fernziel z)
@@ -184,45 +185,31 @@ public sealed class FernFenster : Window
         grid.Children.Add(leiste);
         Content = grid;
 
-        bild.MouseLeftButtonDown += (_, e) =>
-        {
-            Keyboard.Focus(grid);
-            var (x, y) = Punkt(e);
-            letzterPunkt = (x, y);
-            if (e.ClickCount == 2) { Senden(Eingabe("klick", ("x", x), ("y", y), ("doppel", true))); e.Handled = true; return; }
-            linksGedrueckt = true;
-            bild.CaptureMouse();
-            Senden(Eingabe("runter", ("x", x), ("y", y)));
-            e.Handled = true;
-        };
-        bild.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!linksGedrueckt) return;
-            linksGedrueckt = false;
-            bild.ReleaseMouseCapture();
-            var (x, y) = Punkt(e);
-            Senden(Eingabe("hoch", ("x", x), ("y", y)));
-        };
-        bild.MouseRightButtonUp += (_, e) => { var (x, y) = Punkt(e); Senden(Eingabe("rechtsklick", ("x", x), ("y", y))); e.Handled = true; };
-        bild.MouseMove += (_, e) =>
-        {
-            if ((DateTime.UtcNow - letzteBewegung).TotalMilliseconds < 25) return;
-            letzteBewegung = DateTime.UtcNow;
-            var (x, y) = Punkt(e);
-            letzterPunkt = (x, y);
-            Senden(Eingabe(linksGedrueckt ? "ziehen" : "bewegen", ("x", x), ("y", y)), verwerfbar: true);
-        };
+        bild.MouseDown += MausRunter;
+        bild.MouseUp += MausHoch;
+        bild.MouseMove += MausBewegt;
+        nachzug = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
+        nachzug.Tick += (_, _) => BewegungSenden();
         // Geht der Fang verloren (Alt+Tab, Windows-Taste, UAC mitten im Ziehen), bleibt die Taste drüben sonst gedrückt.
         bild.LostMouseCapture += (_, _) => TasteLoslassen();
-        Deactivated += (_, _) => TasteLoslassen();
+        Deactivated += (_, _) => { TasteLoslassen(); FangSetzen(false); };
+        Activated += (_, _) => FangSetzen(fangGewuenscht);
         bild.MouseWheel += (_, e) =>
         {
-            var (x, y) = Punkt(e);
             // 120 = eine Rastung, etwa 50 Bildpunkte; positiv = nach oben wie am Handy.
             var weg = (int)Math.Round(e.Delta / 120.0 * 50);
-            Senden(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Eingabe("scrollen", ("x", x), ("y", y), ("dx", weg), ("dy", 0)) : Eingabe("scrollen", ("x", x), ("y", y), ("dx", 0), ("dy", weg)));
+            var quer = Keyboard.Modifiers == ModifierKeys.Shift;
+            Rollen(Punkt(e), quer ? weg : 0, quer ? 0 : weg);
             e.Handled = true;
         };
+        // Seitlich kippendes Rad: WPF kennt dafür kein Ereignis.
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool erledigt) =>
+        {
+            if (msg != 0x020E || !bild.IsMouseOver) return IntPtr.Zero; // WM_MOUSEHWHEEL
+            Rollen(letzterPunkt, (int)Math.Round((short)((w.ToInt64() >> 16) & 0xFFFF) / -120.0 * 50), 0);
+            erledigt = true;
+            return 1;
+        });
         grid.MouseMove += (_, e) =>
         {
             // Im Vollbild erscheint die Leiste nur, wenn die Maus oben an den Rand fährt.
@@ -241,11 +228,158 @@ public sealed class FernFenster : Window
         puls.Tick += (_, _) => Senden(Eingabe("puls"));
     }
 
+    // --- Maus: Der Dienst drüben bekommt jede Taste einzeln gedrückt und losgelassen, als hinge die Maus dort. ---
+
+    /// <summary>Der Dienst kennt „knopf“, „relativ“ und meldet den Zeiger (Info maus=2); ältere Dienste und der Mac bekommen die einfachen Klicks.</summary>
+    private volatile bool echteMaus;
+    private readonly List<MouseButton> gedrueckt = new();
+    /// <summary>So weit darf die Maus beim Klicken zittern (Bildpunkte hier). Das Bild ist verkleinert: Zwei Punkte hier sind drüben schnell sechs,
+    /// und Windows machte aus dem Klick ein Ziehen (Schwelle 4), aus dem Doppelklick zwei einzelne.</summary>
+    private const double Totbereich = 4;
+    private bool imTotbereich;
+    private Point druckOrt;
+    private (double X, double Y) druckPunkt;
+    private MouseButton druckTaste;
+    private readonly DispatcherTimer nachzug;
+    /// <summary>Ein Programm drüben hat den Zeiger versteckt und liest nur die Bewegung (Unreal-Ansicht, Spiele): Der Zeiger hier steht dann fest.</summary>
+    private bool gefangen, fangGewuenscht;
+    private PunktPx rueckkehr, mitte;
+
+    [StructLayout(LayoutKind.Sequential)] private struct PunktPx { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out PunktPx p);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+
+    private static string Tastenname(MouseButton b) => b switch
+    {
+        MouseButton.Left => "links", MouseButton.Right => "rechts", MouseButton.Middle => "mitte", MouseButton.XButton1 => "x1", _ => "x2",
+    };
+
+    private string[] Zusatztasten()
+    {
+        var k = Keyboard.Modifiers;
+        var m = new List<string>();
+        if (k.HasFlag(ModifierKeys.Control)) m.Add(ziel == Fernziel.Mac ? "cmd" : "ctrl");
+        if (k.HasFlag(ModifierKeys.Alt)) m.Add("alt");
+        if (k.HasFlag(ModifierKeys.Shift)) m.Add("shift");
+        return m.ToArray();
+    }
+
+    private void KnopfSenden(MouseButton b, bool an, (double X, double Y) p)
+    {
+        nachzug.Stop();
+        if (echteMaus) Senden(Eingabe("knopf", ("b", Tastenname(b)), ("an", an), ("x", p.X), ("y", p.Y), ("m", an ? Zusatztasten() : Array.Empty<string>())));
+        else if (b == MouseButton.Left) Senden(Eingabe(an ? "runter" : "hoch", ("x", p.X), ("y", p.Y)));
+        else if (b == MouseButton.Right && !an) Senden(Eingabe("rechtsklick", ("x", p.X), ("y", p.Y)));
+    }
+
+    private void MausRunter(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (Content is UIElement flaeche) Keyboard.Focus(flaeche);
+        // Der zweite Klick trifft genau dieselbe Stelle wie der erste, sonst erkennt Windows drüben keinen Doppelklick.
+        var p = e.ClickCount >= 2 && e.ChangedButton == druckTaste ? druckPunkt : Punkt(e);
+        druckPunkt = p; druckTaste = e.ChangedButton; druckOrt = e.GetPosition(bild);
+        letzterPunkt = p;
+        if (!echteMaus && e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
+        {
+            Senden(Eingabe("klick", ("x", p.X), ("y", p.Y), ("doppel", true)));
+            return;
+        }
+        imTotbereich = gedrueckt.Count == 0;
+        if (!gedrueckt.Contains(e.ChangedButton)) gedrueckt.Add(e.ChangedButton);
+        KnopfSenden(e.ChangedButton, true, p);
+        bild.CaptureMouse();
+    }
+
+    private void MausHoch(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (!gedrueckt.Remove(e.ChangedButton)) return;
+        if (!gefangen) letzterPunkt = imTotbereich ? druckPunkt : Punkt(e);
+        KnopfSenden(e.ChangedButton, false, letzterPunkt);
+        if (gedrueckt.Count > 0) return;
+        imTotbereich = false;
+        bild.ReleaseMouseCapture();
+    }
+
+    private void MausBewegt(object sender, MouseEventArgs e)
+    {
+        if (gefangen)
+        {
+            if ((DateTime.UtcNow - letzteBewegung).TotalMilliseconds < 8 || !GetCursorPos(out var jetzt)) return;
+            int dx = jetzt.X - mitte.X, dy = jetzt.Y - mitte.Y;
+            if (dx == 0 && dy == 0) return;
+            letzteBewegung = DateTime.UtcNow;
+            Senden(Eingabe("relativ", ("dx", dx), ("dy", dy)), verwerfbar: true);
+            SetCursorPos(mitte.X, mitte.Y);
+            return;
+        }
+        if (imTotbereich && gedrueckt.Count > 0)
+        {
+            var weg = e.GetPosition(bild) - druckOrt;
+            if (Math.Abs(weg.X) < Totbereich && Math.Abs(weg.Y) < Totbereich) return;
+            imTotbereich = false;
+        }
+        letzterPunkt = Punkt(e);
+        // Höchstens rund 100-mal je Sekunde; die letzte Stelle kommt über den Nachzug immer an.
+        if ((DateTime.UtcNow - letzteBewegung).TotalMilliseconds >= 10) BewegungSenden();
+        else if (!nachzug.IsEnabled) nachzug.Start();
+    }
+
+    private void BewegungSenden()
+    {
+        nachzug.Stop();
+        if (gefangen) return;
+        letzteBewegung = DateTime.UtcNow;
+        Senden(Eingabe(gedrueckt.Contains(MouseButton.Left) ? "ziehen" : "bewegen", ("x", letzterPunkt.X), ("y", letzterPunkt.Y)), verwerfbar: true);
+    }
+
+    private void Rollen((double X, double Y) p, int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        Senden(Eingabe("scrollen", ("x", p.X), ("y", p.Y), ("dx", dx), ("dy", dy), ("m", dx != 0 ? Array.Empty<string>() : Zusatztasten())));
+    }
+
     private void TasteLoslassen()
     {
-        if (!linksGedrueckt) return;
-        linksGedrueckt = false;
-        Senden(Eingabe("hoch", ("x", letzterPunkt.X), ("y", letzterPunkt.Y)));
+        if (gedrueckt.Count == 0) return;
+        var tasten = gedrueckt.ToArray();
+        gedrueckt.Clear();
+        imTotbereich = false;
+        foreach (var b in tasten)
+            if (echteMaus || b == MouseButton.Left) KnopfSenden(b, false, letzterPunkt);
+        if (bild.IsMouseCaptured) bild.ReleaseMouseCapture();
+    }
+
+    private void FangSetzen(bool an)
+    {
+        an = an && IsActive && bild.IsVisible && !beendet;
+        if (an == gefangen) return;
+        if (an)
+        {
+            GetCursorPos(out rueckkehr);
+            var m = bild.PointToScreen(new Point(bild.ActualWidth / 2, bild.ActualHeight / 2));
+            mitte = new PunktPx { X = (int)m.X, Y = (int)m.Y };
+            gefangen = true;
+            SetCursorPos(mitte.X, mitte.Y);
+        }
+        else
+        {
+            gefangen = false;
+            SetCursorPos(rueckkehr.X, rueckkehr.Y);
+        }
+    }
+
+    private void ZeigerSetzen(string form, bool fang)
+    {
+        bild.Cursor = form switch
+        {
+            "text" => Cursors.IBeam, "warten" => Cursors.Wait, "kreuz" => Cursors.Cross, "nwse" => Cursors.SizeNWSE, "nesw" => Cursors.SizeNESW,
+            "we" => Cursors.SizeWE, "ns" => Cursors.SizeNS, "alle" => Cursors.SizeAll, "nein" => Cursors.No, "hand" => Cursors.Hand,
+            "start" => Cursors.AppStarting, "weg" => Cursors.None, _ => Cursors.Arrow,
+        };
+        fangGewuenscht = fang;
+        FangSetzen(fang);
     }
 
     private static Border Knopf(UIElement inhalt, Action aktion)
@@ -255,11 +389,11 @@ public sealed class FernFenster : Window
         return b;
     }
 
-    private (double, double) Punkt(MouseEventArgs e)
+    private (double X, double Y) Punkt(MouseEventArgs e)
     {
         var p = e.GetPosition(bild);
         var w = Math.Max(1, bild.ActualWidth); var h = Math.Max(1, bild.ActualHeight);
-        return (Math.Round(Math.Clamp(p.X / w, 0, 0.9999), 4), Math.Round(Math.Clamp(p.Y / h, 0, 0.9999), 4));
+        return (Math.Round(Math.Clamp(p.X / w, 0, 0.9999), 5), Math.Round(Math.Clamp(p.Y / h, 0, 0.9999), 5));
     }
 
     private static Dictionary<string, object?> Eingabe(string t, params (string, object?)[] felder)
@@ -398,7 +532,7 @@ public sealed class FernFenster : Window
                 var s = c.GetStream();
                 strom = s;
                 _ = Task.Run(() => Schreiben(s));
-                Senden(new Dictionary<string, object?> { ["token"] = token }, 0x10);
+                Senden(new Dictionary<string, object?> { ["token"] = token, ["maus"] = 2 }, 0x10);
                 Senden(Eingabe("schluesselbild"));
                 Haupt.Post(() => { if (!beendet) puls.Start(); });
                 Log("fernwartung", $"Fernwartung zu {ziel.Label} verbunden", wo: "Fernwartung");
@@ -418,7 +552,7 @@ public sealed class FernFenster : Window
             {
                 // Sonst hielte drüben eine tote Sitzung den Rechner wach und sperrte das Handy aus.
                 ausgang.Writer.TryComplete();
-                Haupt.Post(() => puls.Stop());
+                Haupt.Post(() => { puls.Stop(); ZeigerSetzen("pfeil", false); });
                 try { c.Close(); } catch { }
                 lock (dekoderSperre) { dekoder?.Dispose(); dekoder = null; }
             }
@@ -476,6 +610,7 @@ public sealed class FernFenster : Window
                 {
                     infoErhalten = true;
                     using var d = JsonDocument.Parse(daten);
+                    echteMaus = Zahl(d.RootElement, "maus") >= 2;
                     var w = Zahl(d.RootElement, "w");
                     var h = Zahl(d.RootElement, "h");
                     var ok = !d.RootElement.TryGetProperty("ok", out var oe) || oe.ValueKind != JsonValueKind.False;
@@ -504,6 +639,14 @@ public sealed class FernFenster : Window
                     using var d = JsonDocument.Parse(daten);
                     var gesperrt = d.RootElement.TryGetProperty("gesperrt", out var g) && g.ValueKind == JsonValueKind.True;
                     Haupt.Post(() => Title = $"Fernwartung – {ziel.Label}{(gesperrt ? " (gesperrt)" : "")}");
+                    break;
+                }
+            case 0x07:
+                {
+                    using var d = JsonDocument.Parse(daten);
+                    var form = d.RootElement.TryGetProperty("zeiger", out var z) && z.ValueKind == JsonValueKind.String ? z.GetString() ?? "" : "";
+                    var fang = d.RootElement.TryGetProperty("gefangen", out var f) && f.ValueKind == JsonValueKind.True;
+                    Haupt.Post(() => ZeigerSetzen(form, fang));
                     break;
                 }
             case 0x04:

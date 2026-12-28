@@ -7,8 +7,9 @@
 #
 # Protokoll, beide Richtungen: [1 Byte Typ][4 Byte Länge, Big Endian][Nutzlast]
 #   PC -> Handy: 0x01 Info-JSON {w,h,ok}, 0x02 H.264-Bild (Annex B), 0x03 Zustand-JSON {tastatur,geheim,gesperrt},
-#                0x04 Meldung-JSON {meldung}
-#   Handy -> PC: 0x10 Anmeldung-JSON {token, art?}, 0x11 Eingabe-JSON {t:…}
+#                0x04 Meldung-JSON {meldung}, 0x07 Zeiger-JSON {zeiger, gefangen} (nur bei Anmeldung mit maus=2)
+#   Handy -> PC: 0x10 Anmeldung-JSON {token, art?, maus?}, 0x11 Eingabe-JSON {t:…}
+#   Echte Maus (Info meldet maus=2): „knopf“ {b, an, x, y, m} für jede Taste, „relativ“ {dx, dy} bei gefangenem Zeiger.
 #   Computer Use (art=werkzeug, eigene Verbindung neben der Live-Sitzung): siehe befehle.py
 # Nur lokal; von außen (Tunnel, Port 47800) kommt man über weiterleitung.js (Firewall).
 
@@ -121,6 +122,9 @@ user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
 
 MOUSE, TASTATUR = 0, 1
 M_BEWEGEN, M_LINKS_RUNTER, M_LINKS_HOCH, M_RECHTS_RUNTER, M_RECHTS_HOCH = 0x0001, 0x0002, 0x0004, 0x0008, 0x0010
+# Taste -> (Flag runter, Flag hoch, Zusatzwert); x1/x2 sind die Seitentasten (Zurück/Vor).
+MAUSTASTEN = {"links": (0x0002, 0x0004, 0), "rechts": (0x0008, 0x0010, 0), "mitte": (0x0020, 0x0040, 0),
+              "x1": (0x0080, 0x0100, 1), "x2": (0x0080, 0x0100, 2)}
 M_RAD, M_RAD_QUER, M_VIRTUELL, M_ABSOLUT = 0x0800, 0x1000, 0x4000, 0x8000
 T_ERWEITERT, T_HOCH, T_UNICODE = 0x0001, 0x0002, 0x0004
 
@@ -129,7 +133,9 @@ def senden_eingaben(liste) -> None:
     if not liste:
         return
     feld = (INPUT * len(liste))(*liste)
-    user32.SendInput(len(liste), feld, ctypes.sizeof(INPUT))
+    n = user32.SendInput(len(liste), feld, ctypes.sizeof(INPUT))
+    if n != len(liste):
+        log(f"Windows nahm nur {n} von {len(liste)} Eingaben an (Fehler {ctypes.get_last_error()})")
 
 
 def maus_eingabe(flags, x=0, y=0, daten=0) -> INPUT:
@@ -227,6 +233,36 @@ def fokus():
     return text, geheim
 
 
+class CURSORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("flags", wt.DWORD), ("hCursor", ctypes.c_void_p), ("ptScreenPos", wt.POINT)]
+
+
+user32.GetCursorInfo.argtypes = [ctypes.POINTER(CURSORINFO)]
+user32.LoadCursorW.argtypes = [wt.HINSTANCE, ctypes.c_void_p]
+user32.LoadCursorW.restype = ctypes.c_void_p
+user32.GetClipCursor.argtypes = [ctypes.POINTER(wt.RECT)]
+ZEIGER = {user32.LoadCursorW(None, nr): name for nr, name in (
+    (32512, "pfeil"), (32513, "text"), (32514, "warten"), (32515, "kreuz"), (32642, "nwse"), (32643, "nesw"),
+    (32644, "we"), (32645, "ns"), (32646, "alle"), (32648, "nein"), (32649, "hand"), (32650, "start"))}
+
+
+def zeiger_stand(taste_gedrueckt: bool):
+    """(Zeigerform, gefangen). Gefangen: Das Programm hat den Zeiger versteckt und liest nur noch die Bewegung selbst (Unreal beim
+    Ziehen in der Ansicht, Spiele mit Mausblick). Ohne gedrückte Taste zählt das nur, wenn es ihn auch eingesperrt hat; beim Tippen
+    versteckt Windows den Zeiger nämlich ebenfalls."""
+    i = CURSORINFO(cbSize=ctypes.sizeof(CURSORINFO))
+    if not user32.GetCursorInfo(ctypes.byref(i)):
+        return "pfeil", False
+    if i.flags & 1 and i.hCursor:
+        return ZEIGER.get(i.hCursor, "pfeil"), False
+    if taste_gedrueckt:
+        return "weg", True
+    r = wt.RECT()
+    user32.GetClipCursor(ctypes.byref(r))
+    eng = r.right - r.left < user32.GetSystemMetrics(78) or r.bottom - r.top < user32.GetSystemMetrics(79) - 100
+    return "weg", bool(eng)
+
+
 class Wachhalter:
     """Während einer Verbindung Rechner und Bildschirm wach halten; danach gelten wieder Windows' eigene Einstellungen."""
 
@@ -275,6 +311,9 @@ def taste_finden(name: str):
 class Eingabe:
     def __init__(self):
         self.gedrueckt = False
+        self.tasten = []  # gedrückte Maustasten der echten Maus („knopf“), in Reihenfolge
+        self.gehalten = []  # dafür gehaltene Zusatztasten (Strg+Klick, Alt+Ziehen …)
+        self.gefangen = False
         self.meldung = lambda text: None
 
     def _punkt(self, j):
@@ -289,12 +328,46 @@ class Eingabe:
         x, y = self._punkt(j)
         return maus_eingabe(M_BEWEGEN | M_ABSOLUT | M_VIRTUELL, x, y)
 
+    @staticmethod
+    def _mods(j):
+        namen = [str(x).lower() for x in j.get("m", [])]
+        return list(dict.fromkeys(c for m, c in MODS if m in namen))
+
+    def _knopf(self, j):
+        """Maustaste wirklich drücken oder loslassen, so lange wie am anderen Rechner. Zusatztasten bleiben bis zum Loslassen unten."""
+        b = str(j.get("b", "links"))
+        if b not in MAUSTASTEN:
+            return
+        runter, hoch, wert = MAUSTASTEN[b]
+        # Gefangener Zeiger: Ein Sprung an eine feste Stelle würde die Ansicht verreißen.
+        liste = [] if self.gefangen else [self._bewegen(j)]
+        if j.get("an"):
+            for c in self._mods(j):
+                if c not in self.gehalten:
+                    self.gehalten.append(c)
+                    liste.append(taste_eingabe(c))
+            if b not in self.tasten:
+                self.tasten.append(b)
+            liste.append(maus_eingabe(runter, daten=wert))
+        elif b in self.tasten:
+            self.tasten.remove(b)
+            liste.append(maus_eingabe(hoch, daten=wert))
+            if not self.tasten:
+                liste += [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)]
+                self.gehalten = []
+        senden_eingaben(liste)
+
     def ausfuehren(self, j):
         t = j.get("t")
-        if t not in ("bewegen", "ziehen", "text", "entsperren", "scrollen"):
-            log(f"Eingabe: {t} {j.get('k', '')}")
+        if t not in ("bewegen", "ziehen", "relativ", "text", "entsperren", "scrollen"):
+            log(f"Eingabe: {t} {j.get('k', '')}{j.get('b', '')}{'' if 'an' not in j else ' runter' if j['an'] else ' hoch'}")
         if t in ("bewegen", "ziehen"):
-            senden_eingaben([self._bewegen(j)])
+            if not self.gefangen:
+                senden_eingaben([self._bewegen(j)])
+        elif t == "relativ":
+            senden_eingaben([maus_eingabe(M_BEWEGEN, int(j.get("dx", 0)), int(j.get("dy", 0)))])
+        elif t == "knopf":
+            self._knopf(j)
         elif t == "klick":
             n = min(max(int(j.get("n", 1)), 1), 3)
             if j.get("doppel"):
@@ -315,11 +388,14 @@ class Eingabe:
         elif t == "scrollen":
             # Finger nach unten schiebt den Inhalt nach unten (wie am Mac); 120 = eine Rastung, etwa 50 Pixel.
             dx, dy = float(j.get("dx", 0)), float(j.get("dy", 0))
-            liste = [self._bewegen(j)] if "x" in j else []
+            liste = [self._bewegen(j)] if "x" in j and not self.gefangen else []
+            mods = [c for c in self._mods(j) if c not in self.gehalten]  # Strg+Rad zoomt
+            liste += [taste_eingabe(c) for c in mods]
             if dy:
                 liste.append(maus_eingabe(M_RAD, daten=int(dy * 2.4)))
             if dx:
                 liste.append(maus_eingabe(M_RAD_QUER, daten=int(-dx * 2.4)))
+            liste += [taste_eingabe(c, 0, T_HOCH) for c in reversed(mods)]
             senden_eingaben(liste)
         elif t == "text":
             self.schreiben(str(j.get("s", "")))
@@ -330,6 +406,9 @@ class Eingabe:
             if self.gedrueckt:
                 senden_eingaben([maus_eingabe(M_LINKS_HOCH)])
                 self.gedrueckt = False
+            senden_eingaben([maus_eingabe(MAUSTASTEN[b][1], daten=MAUSTASTEN[b][2]) for b in self.tasten]
+                            + [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)])
+            self.tasten, self.gehalten, self.gefangen = [], [], False
         elif t == "entsperren":
             self.meldung("Den Windows-Sperrbildschirm lässt Windows aus der Ferne nicht bedienen. Bitte den PC einmal am Gerät entsperren.")
 
@@ -435,8 +514,9 @@ class Aufnahme:
     """ffmpeg-Prozess je Verbindung. Liefert vollständige Bilder (alle NAL-Einheiten eines Bildes, Annex B mit
     4-Byte-Startcodes, ohne AUD/SEI), SPS und PPS stehen vor jedem Schlüsselbild."""
 
-    def __init__(self, w, h, bild, ende):
+    def __init__(self, w, h, bild, ende, mit_zeiger=True):
         self.w, self.h = w, h
+        self.mit_zeiger = mit_zeiger
         self.bild, self.ende = bild, ende
         self.proc = None
         self.gestoppt = False
@@ -445,7 +525,7 @@ class Aufnahme:
         geraet, filter_kette, kod = _kodierer_teile(kodierer(), self.w, self.h)
         befehl = [
             FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", *geraet,
-            "-fflags", "nobuffer", "-f", "lavfi", "-i", f"ddagrab=output_idx=0:framerate={BILDER_PRO_SEKUNDE}:draw_mouse=1",
+            "-fflags", "nobuffer", "-f", "lavfi", "-i", f"ddagrab=output_idx=0:framerate={BILDER_PRO_SEKUNDE}:draw_mouse={int(self.mit_zeiger)}",
             "-vf", filter_kette, *kod,
             "-b:v", BITRATE, "-maxrate", "8M", "-bufsize", "4M", "-bf", "0", "-g", str(SCHLUESSEL_ABSTAND),
             "-bsf:v", "dump_extra=freq=keyframe,h264_metadata=aud=insert",
@@ -519,6 +599,8 @@ class Sitzung:
         self.dienst = dienst
         self.angemeldet = False
         self.werkzeug = False
+        self.echte_maus = False  # Gegenseite zeigt den Zeiger selbst (0x07), er fehlt dann im Bild
+        self.zeiger = None
         self.zuletzt = time.monotonic()
         self.offen = True
         self.schlange = queue.Queue(maxsize=8)
@@ -560,6 +642,7 @@ class Sitzung:
                             # Reißt der Tunnel ohne Abschied ab, bliebe die Verbindung sonst für immer offen (Aufnahme bis 150 s).
                             self.sock.settimeout(300)
                         else:
+                            self.echte_maus = j.get("maus") == 2
                             self.dienst.angemeldet(self)
                     else:
                         log("Anmeldung abgelehnt")
@@ -656,6 +739,7 @@ class Dienst:
             log(f"Computer Use nicht geladen: {BEFEHLE_FEHLER}")
         threading.Thread(target=self._eingaben, daemon=True, name="eingabe").start()
         threading.Thread(target=self._beobachten, daemon=True, name="zustand").start()
+        threading.Thread(target=self._zeiger, daemon=True, name="zeiger").start()
 
     def _eingaben(self):
         # Der Reihe nach, aber nicht im Lesefaden (langes Tippen soll Puls und Bild nicht anhalten).
@@ -669,6 +753,24 @@ class Dienst:
                     self.eingabe_.ausfuehren(j)
             except Exception as e:
                 log(f"Eingabe fehlgeschlagen: {e}")
+
+    def _zeiger(self):
+        """Zeigerform laufend melden: Die Gegenseite zeigt sie am eigenen, verzögerungsfreien Mauszeiger."""
+        while True:
+            s = self.sitzung
+            if s is None or not s.echte_maus:
+                time.sleep(0.3)
+                continue
+            try:
+                stand = zeiger_stand(bool(self.eingabe_.tasten))
+                self.eingabe_.gefangen = stand[1]
+                if stand != s.zeiger:
+                    s.zeiger = stand
+                    s.senden_json(0x07, {"zeiger": stand[0], "gefangen": stand[1]})
+            except Exception as e:
+                log(f"Zeiger: {e}")
+                time.sleep(1)
+            time.sleep(0.03)
 
     def angemeldet(self, s: Sitzung):
         log("angemeldet")
@@ -746,7 +848,7 @@ class Dienst:
                     if self.sitzung is not s or self.aufnahme is not neu:
                         return
                     if erstes[0]:
-                        s.senden_json(0x01, {"w": w, "h": h, "ok": False})
+                        s.senden_json(0x01, {"w": w, "h": h, "ok": False, "maus": 2})
                     if self.zustand[2]:
                         return  # gesperrt: _beobachten startet die Aufnahme nach dem Entsperren neu
                     self.fehlstarts += 1
@@ -772,7 +874,7 @@ class Dienst:
                         log(f"kein Bild nach {ERSTES_BILD_FRIST} s, Aufnahme neu")
                         neu.proc.kill()  # nicht stop(): ende() soll laufen und nachhelfen
 
-            neu = Aufnahme(w, h, bild, ende)
+            neu = Aufnahme(w, h, bild, ende, mit_zeiger=not s.echte_maus)
             wecker = threading.Timer(ERSTES_BILD_FRIST, frist)
             wecker.daemon = True
             self.aufnahme = neu
@@ -780,7 +882,7 @@ class Dienst:
             wecker.start()
             # Info schon beim Start (Quick Sync braucht etwa 1 s bis zum ersten Bild): So steht der Dekoder am Handy,
             # wenn das erste Schlüsselbild kommt; sonst ginge es verloren und das Bild bliebe bis zum nächsten schwarz.
-            s.senden_json(0x01, {"w": w, "h": h, "ok": True})
+            s.senden_json(0x01, {"w": w, "h": h, "ok": True, "maus": 2})
 
     def eingabe(self, s: Sitzung, j):
         if self.sitzung is not s:
