@@ -3,20 +3,33 @@ python -X utf8 kontextwacht.py dauer | einmal [Prozent zum Testen]
 Ab 80 %: schreibt jede Minute SELBST NOTSTAND.md (letzte Wortwechsel, Protokollende, Helfer, Rechner). Bei 80, 90 und 95 % Alarm „WACHT: KONTEXT …“ über mithoeren.py, alle 5 min wieder, bis die Übergabedatei (einstellungen.json, „uebergabe“) danach neu geschrieben ist.
 Liest das Sitzungsprotokoll nur auf diesem Rechner. NOTSTAND.md enthält Gesprächstext: nie in ein öffentliches Repo."""
 import sys,json,os,glob,time,re,shutil
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from einstellungen import E,PROTOKOLLE,Z,gehoert
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from einstellungen import E,PROTOKOLLE,Z,hier
 W=E['uebergabe']; ST=Z+'kontextwacht.json'; NOT=PROTOKOLLE+'NOTSTAND.md'; GEHEIM=re.compile(r'passwor|kennwor|api.?key|sk-ant|token=|secret',re.I)
 def ende(p,n=6_000_000):
     with open(p,'rb') as f: f.seek(max(0,os.path.getsize(p)-n)); return f.read().split(b'\n')[1:]
-def sitzung():      # neueste Sitzung, die an diesem Projekt arbeitet
-    for p in sorted(glob.glob(E['claude']['verlaeufe']+'*.jsonl'),key=os.path.getmtime,reverse=True)[:6]:
-        if gehoert(p): return p
+def sitzung():      # die Sitzung DIESES Projekts: zuerst die in unreal_projekte.json eingetragene, sonst die, die den Projektordner am häufigsten nennt (andere Sitzungen erwähnen ihn oft nur nebenbei)
+    L=[p for p in sorted(glob.glob(E['claude']['verlaeufe']+'*.jsonl'),key=os.path.getmtime,reverse=True)[:8] if time.time()-os.path.getmtime(p)<86400]
+    try: fest=set(json.load(open(hier+'unreal_projekte.json',encoding='utf-8')).get('sitzungen',[]))
+    except Exception: fest=set()
+    for p in L:
+        if os.path.basename(p)[:-6] in fest: return p
+    if not E['claude']['nur_sitzungen_mit_projekt']: return L[0] if L else None
+    n=E['wurzel'].rstrip('/'); arten=[a.lower().encode() for a in {n,n.replace('/','\\\\'),'/'+n[0].lower()+n[2:]}]
+    N=[]
+    for p in L:
+        b=b'\n'.join(ende(p,1_500_000)).lower(); N.append((sum(b.count(a) for a in arten),p))
+    N=[q for q in N if q[0]>=30]
+    return max(N)[1] if N else None
+def grenzen():
+    try: return json.load(open(Z+'kontextgrenzen.json',encoding='utf-8'))
+    except Exception: return {}
 def lies(p):
     n=0; t=[]
     for z in ende(p):
         if b'"isSidechain":true' in z: continue
         if b'"subtype":"compact_boundary"' in z:
             n=0; q=re.search(rb'"trigger":"auto".*?"preTokens":(\d+)|"preTokens":(\d+).*?"trigger":"auto"',z); q=int(q.group(1) or q.group(2)) if q else 0
-            if q>100000: open(Z+'kontextgrenze.txt','w').write(str(q))      # Grenze aus der letzten Komprimierung lernen
+            if q>100000: G=grenzen(); G[os.path.basename(p)]=q; json.dump(G,open(Z+'kontextgrenzen.json','w',encoding='utf-8'))      # Grenze DIESER Sitzung aus ihrer letzten Komprimierung lernen
             continue
         if b'"message"' not in z: continue
         try: d=json.loads(z)
@@ -39,7 +52,7 @@ def einmal(test=None):
     except Exception: s={}
     p=sitzung()
     if not p: return 'keine Sitzung gefunden'
-    n,t=lies(p); g=float(datei(Z+'kontextgrenze.txt',n=1).strip() or 0) if os.path.exists(Z+'kontextgrenze.txt') else float(E['kontextgrenze']); pr=test or 100*n/g; j=time.time()
+    n,t=lies(p); g=float(grenzen().get(os.path.basename(p)) or E['kontextgrenze']); pr=test or 100*n/g; j=time.time()
     if pr<70 and s.get('seit') and os.path.exists(NOT):      # nach der Komprimierung: letzten Notstand aufheben
         os.makedirs(PROTOKOLLE+'notstand',exist_ok=True); shutil.copy2(NOT,PROTOKOLLE+'notstand/NOTSTAND_'+time.strftime('%Y-%m-%d_%H%M')+'.md')
     if pr<70 or s.get('sitzung')!=os.path.basename(p): s=dict(sitzung=os.path.basename(p),seit={})
