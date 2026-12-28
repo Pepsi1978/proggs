@@ -123,6 +123,7 @@ best-practices/
 Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`. Einstieg: [`unreal-engine.md`](gaming/unreal-engine.md).
 
 - **[Natur bauen, Regelwerk](gaming/naturwelt-bauen-regelwerk.md): zuerst lesen.** Reihenfolge, Abwechslung, Fels, Ufer, Häuser, Licht, typische Anfangsfehler und Prüfliste aus einem ganzen Projekt.
+- [Mountainbike-Naturtrails](gaming/naturwelt-mountainbike-naturtrails.md): Spurbreite, Gefälle, Wurzeln, Stege, Kehren, Sprunghügel, Schotterzufahrten mit Quellen; Liniensuche im Höhenmodell und Fahrprobe auf dem Prüfstand.
 - [Wind und Bewegung](gaming/naturwelt-wind-und-bewegung.md): Schwingfrequenz und Ausschlag von Bäumen, Gras, Schilf je Windstufe, Böen, DynamicWind.
 - [Seewasser und Wellen](gaming/naturwelt-see-wasser-und-wellen.md): Wellenhöhe nach Wind und freier Strecke, Schaum, braunes Wasser, Spiegelung, Uferlinie.
 - [Schaum und Gischt](gaming/naturwelt-schaum-und-gischt.md): Lebenslauf eines Brechers, Flächenanteil nach Wind, Schaumtextur in Python, HLSL ohne Render Target, Spritzer am Fels.
