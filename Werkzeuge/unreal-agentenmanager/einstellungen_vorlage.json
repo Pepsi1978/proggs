@@ -3,6 +3,7 @@
  "wurzel": "D:/MeinProjekt",
  "zwischenspeicher": "{wurzel}/Zwischenspeicher",
  "protokolle": "{wurzel}/Protokolle",
+ "uebergabe": "{wurzel}/WEITER_HIER.md",
  "unreal": {
   "version": "5.9",
   "engine": "D:/UnrealEngine/UE_5.9",
@@ -27,7 +28,7 @@
  "ueberwachung": {
   "kein_paketordner": ["log", "aus", "bilder", "tmp", "probe", "test"],
   "ordner_meiden": [],
-  "dauerlaeufe": "(?:helferwacht|fensterwacht)\\.py[\"']?\\s+dauer|mithoeren\\.py"
+  "dauerlaeufe": "(?:helferwacht|fensterwacht|kontextwacht)\\.py[\"']?\\s+dauer|mithoeren\\.py"
  },
  "rollen": [
   {"name": "Tempo-Agent", "muster": "Tempo", "auftrag": "Flaschenhälse messen und beseitigen"},

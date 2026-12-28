@@ -21,6 +21,7 @@ Gilt für alle Unreal-Projekte und Engine-Versionen (5.9, 6 und Nachfolger). Eng
 | `einstellungen.py` | liest `einstellungen.json`, einzige Stelle für Pfade und Grenzen |
 | `helferwacht.py` | Agentenmanager, Dauerprozess; schreibt `AGENTENSTAND.md` und Alarme |
 | `rechnerwacht.py` | Platten, Speicher, Prozessor, Grafikkarte; schreibt `RECHNERSTAND.md` |
+| `kontextwacht.py`, `kontextwacht_start.ps1` | Kontextwächter, Dauerprozess: ab 80 % Füllung schreibt er selbst `NOTSTAND.md` und mahnt bei 80, 90 und 95 % die Übergabe an; lernt die Grenze aus jeder Komprimierung |
 | `mithoeren.py` | zeigt Alarme in der Sitzung (Werkzeug Monitor), startet den Agentenmanager neu |
 | `startpruefung.py` | prüft und startet alle Rollen |
 | `helferwacht_start.ps1`, `alles_starten.ps1` | starten die Dauerprozesse unabhängig von der Konsole |
@@ -39,6 +40,7 @@ Starthaken und Autostart ändern Einstellungen von Claude Code und Windows. Beid
 
 | Alarm | Bedeutung | Was tun |
 |---|---|---|
+| KONTEXT | das Gespräch ist fast voll, die Übergabe älter als die Schwelle | sofort vollständige Übergabe schreiben, dann weiterarbeiten |
 | VERWAIST | der Lauf ist weg oder der Helfer wurde beim Neustart abgerissen | Ergebnis ansehen, Helfer wecken oder Lauf neu starten |
 | WARTET AUF TOTES | eine Schleife wartet auf eine Datei, an der niemand arbeitet | Schleife beenden, fehlende Arbeit nachholen |
 | STEHT STILL | keine Rechenzeit, keine Ein- oder Ausgabe | Eingabe, Fenster oder Netz prüfen |

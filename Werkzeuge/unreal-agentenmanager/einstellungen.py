@@ -5,11 +5,11 @@ import glob, json, os, sys
 
 hier = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/') + '/'; MEINE = os.environ.get('AGENTENMANAGER_EINSTELLUNGEN', hier + 'einstellungen.json')
 VORGABE = {
-    'zwischenspeicher': '{wurzel}/Zwischenspeicher', 'protokolle': '{wurzel}/Protokolle',
+    'zwischenspeicher': '{wurzel}/Zwischenspeicher', 'protokolle': '{wurzel}/Protokolle', 'uebergabe': '{wurzel}/WEITER_HIER.md', 'laufprotokolle': '', 'kontextgrenze': 968000,
     'unreal': {'version': '', 'engine': '', 'projektordner': '{wurzel}', 'editor_prozess': 'UnrealEditor.exe', 'aufruf_muster': r'unrealeditor-cmd|runuat|unrealbuildtool'},
     'programme': {'python': sys.executable.replace('\\', '/'), 'pwsh': 'pwsh', 'bash': 'C:/Program Files/Git/bin/bash.exe', 'blender': ''},
     'claude': {'prozesse': ['claude.exe'], 'verlaeufe': 'auto', 'ausgaben': 'auto', 'nur_sitzungen_mit_projekt': True},
-    'ueberwachung': {'kein_paketordner': ['log', 'aus', 'bilder', 'tmp', 'probe', 'test'], 'ordner_meiden': [], 'dauerlaeufe': r'(?:helferwacht|fensterwacht)\.py["\']?\s+dauer|mithoeren\.py'},
+    'ueberwachung': {'kein_paketordner': ['log', 'aus', 'bilder', 'tmp', 'probe', 'test'], 'ordner_meiden': [], 'dauerlaeufe': r'(?:helferwacht|fensterwacht|kontextwacht)\.py["\']?\s+dauer|mithoeren\.py'},
     'fristen': {'verlauf_h': 8, 'stumm_min': 12, 'stillstand_s': 150, 'stillstand_unreal_min': 30, 'schlange_min': 12, 'alarm_wiederholen_min': 30, 'takt_s': 35},
     'platten': {'C': {'grenze_gb': 40, 'wozu': 'Windows'}},
     'rechnerwacht': {'speicher_frei_gb': 9, 'zusage_prozent': 88, 'karte_grad': 83, 'zuwachs_gb_h': 0.3},

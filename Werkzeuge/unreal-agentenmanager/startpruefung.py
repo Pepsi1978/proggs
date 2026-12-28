@@ -29,6 +29,9 @@ else:
     z.append(('Agentenmanager', 'läuft', f'Lebenszeichen vor {alt(LEBT, True):.0f} s'))
 r = alt(PROTOKOLLE + 'RECHNERSTAND.md'); z.append(('Rechnerwacht', 'läuft' if r < 300 else 'STEHT', f'RECHNERSTAND.md vor {r:.0f} s geschrieben' if r < 1e8 else 'nie'))
 if r >= 300: tun.append('Rechnerwacht steht: helferwacht.log im Zwischenspeicher lesen, Fehler beheben')
+kw = alt(Z + 'kontextwacht_lebt.txt')                                  # Kontextwächter: vor jeder Komprimierung eine Übergabe
+if kw >= 200: start(hier + 'kontextwacht_start.ps1')
+z.append(('Kontextwächter', 'läuft' if kw < 200 else 'NEU GESTARTET', f'Lebenszeichen vor {kw:.0f} s' if kw < 1e8 else 'kontextwacht.py'))
 h = alt(Z + 'claude_hoert.txt', True); z.append(('Mithören der Alarme', 'läuft' if h < 60 else 'FEHLT', f'Lebenszeichen vor {h:.0f} s' if h < 1e8 else 'nie'))
 if h >= 60: tun.append(f'Werkzeug Monitor starten: `python -u -X utf8 {hier}mithoeren.py`, Beschreibung „Alarme des Agentenmanagers“, timeout_ms 1800000')
 g = alt(REGEL, True); z.append(('Regelprüfung alle 20 min', 'läuft' if g < 45 * 60 else 'FEHLT', f'zuletzt vor {g / 60:.0f} min' if g < 1e8 else 'nie'))
