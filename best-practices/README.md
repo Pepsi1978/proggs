@@ -150,6 +150,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Ruhiges, scharfes Bild](gaming/unreal-bildqualitaet.md): TSR, Renderanteil, Wasserfilter, Wolkenkorn, Schattenspeicher, DLSS-Stand, Messen.
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
 - [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.
+- [Straßen und Schotter](gaming/unreal-strassen-und-schotter.md): Detailkante beim Fahren, Anisotropie und Mip-Versatz, Schotter, Beläge, Reifenspuren.
 - [Regelbare Welt](gaming/unreal-regelbare-welt.md): PCG, Edit Layers, Rücknahme.
 - [Drohne und Spielaufnahme](gaming/unreal-drohne-und-spielaufnahme.md): Kameradrohne, Ausweichen, Video aus dem laufenden Spiel.
 - [Fernsteuerung](gaming/unreal-fernsteuerung-mcp-python-sprache.md): Installation, MCP, Python, Spracheingabe.

@@ -375,3 +375,17 @@ Je Änderung denselben Blick, getrennt nach Ausschnitten (Nadeln, Schilf, Himmel
 Werte zu `r.TSR.Visualize`: `TemporalSuperResolution.cpp:415-440` [B].
 
 ---
+
+## 9. Feinschliff-Prüflauf und Ausgabe mit DLSS/HDR (28.12.2026 20:55)
+
+Webrecherche, nicht nachgestellt. Eine gemeinsame amtliche oder Studio-Prüfliste für den Grafik-Feinschliff wurde nicht gefunden; die Liste ist zusammengestellt [A].
+
+**Regeln für Zwischenbilder und HDR** [B] NVIDIA Streamline `ProgrammingGuideDLSS_G.md`: UI getrennt halten (HUDless + UI-Alpha in Backbuffer-Größe); DLSS-G vor Menü, Laden, Pause und jedem Größen- oder Moduswechsel abschalten; HDR nur als HDR10/RGB10; Bewegungsunschärfe halbieren; feste Bildraten über Reflex begrenzen. Fehler zuerst gegen TSR ohne Zwischenbilder halten [A].
+
+**Prüflauf** [A]:
+- Feste Route im echten Spiel, nicht nur im Editor, in Zielauflösung mit Vergleichsbildern.
+- Tageszeiten und Wetterlagen; innen, außen, am und unter Wasser, im Fahrzeug, Fernblick, Kartenrand.
+- Schnell bewegen und teleportieren (Aufploppen, Streaming).
+- Jede Grafikstufe, DLSS-Stufe, Zwischenbilder, HDR im laufenden Spiel hin und zurück.
+- Fenster, Vollbild, Alt+Tab, Minimieren, Pause, Ladebild.
+- Dauerlauf von einer Stunde, danach Protokoll nach `Warning|Error|missing usage flag|overflow|exceeded|Failed to compile|DEVICE_REMOVED|PSO PRECACHING MISS` durchsuchen.

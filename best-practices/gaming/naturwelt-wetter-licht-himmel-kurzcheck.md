@@ -10,6 +10,10 @@
 - **Wolkenzug:** Cumulus 1,5- bis 2-mal Bodenwind, Cirrus 20 bis 40 m/s, wirkt fast stehend.
 - **Übergänge versetzt:** erst Wind, dann Wolken, dann Nebel, zuletzt Regen; beim Aufklaren umgekehrt. 10 bis 20 Spielminuten je Wechsel.
 - **Eine Zustandstabelle und eine Parametersammlung** für alles Wetterabhängige, von Material bis Ton.
+- **Regen sichtbar machen (28.12.2026 20:47):** Tropfen sind etwa himmelshell (165°-Linse): vor Wald deutlich, vor Himmel fast unsichtbar. Farbe aus dem Himmelslicht, nie festes Weiß. Strich 10 bis 30 cm.
+- **Mengen:** 10 mm/h = 20 Tropfen über 2 mm je m³ (Kasten 12×12×8 m: 23.000), rund 1.300 Aufschläge über 1 mm je m² und s.
+- **Regenpartikel nach DLSS:** `Translucency Pass = After Motion Blur`; dort kein Tiefentest, Verdeckung im Material rechnen.
+- **Gewitterlicht:** dickste Wolken mittags unter 200 lx; Belichtungsausgleich −1 bis −1,5 EV, sonst wirkt es wie bedeckt.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-wind-und-bewegung.md`, `naturwelt-see-wasser-und-wellen.md`, `naturwelt-geraeusche.md`. Wettersystem mit Klimadaten, Fronten, Gewitterverläufen und Böen: `naturwelt-wettersystem.md`.
 Volltext: `naturwelt-wetter-licht-himmel.md`

@@ -748,3 +748,47 @@ Halo: Ring mit 22° Radius durch zufällig ausgerichtete sechseckige Eiskristall
 
 - Nicht belegt: Zuggeschwindigkeiten, Lebensdauer einzelner Cumuli, Knollengrößen, Extinktion für As/Ns/Ac/Ci je Gattung (OPAC-Tabelle war nicht abrufbar), Arcus-Höhe, Ambossbreite.
 - Für Schauer, Cirrus, Stratocumulus und Regenhimmel nach dem Regen lohnt vor der Abnahme ein direkter Fotovergleich.
+
+# Teil C: Schlechtwetter (Stand 28.12.2026 20:47, Unreal 5.9.0, nicht erprobt)
+
+Kennzeichnung: [B] gelesen, [S] Zweitquelle, [Q] Engine-Quelltext 5.9.0, [A] abgeleitet, (S) geschätzt. Regen und Licht: `naturwelt-wetter-licht-himmel.md`, Abschnitt 9.
+
+## C.1 Warum Wolken stillzustehen scheinen [A]
+
+Winkeltempo über Kopf `ω = v / h`; 10° über dem Horizont bleiben 3 bis 17 %.
+
+| Höhe, Tempo | °/s | px/s (4K, 90°) |
+|---|---|---|
+| 150 m, 12 m/s | 4,6 | 154 |
+| 300 m, 15 m/s | 2,9 | 96 |
+| 1000 m, 12 m/s | 0,7 | 23 |
+| 3000 m, 20 m/s | 0,4 | 13 |
+
+„Man sieht die Luft“ entsteht durch Parallaxe (tiefe Fetzen vor höherer Decke), Formwechsel in 30 bis 120 s (Wirbelzeit ≈ Größe / Turbulenz) und übers Gelände laufende Schwaden und Böenfelder.
+
+## C.2 Bauweg [A]
+
+- **Fetzenschicht** getrennt von der Volumenwolke (sonst verteilen sich die Proben auf den ganzen Weg bis 200 m): durchscheinende Halbkugel, Sehstrahl mit Ebenen bei etwa 200 und 450 m schneiden, 3 bis 4 Proben Dicke, Perlin-Worley 150 bis 500 m, Rand Worley 20 bis 60 m, bewegter Curl, 11 bis 15 m/s, 10 bis 20° verdreht, Weg aufsummieren.
+- **Geschlossene Decke:** Schicht auf 2 bis 3 km verkürzen; hohe Türme und Amboss nur bei fernem Gewitter, über 60 bis 120 s blenden.
+- **Unterseite:** Verdunklung je Säule aus Niederschlag plus Rauschen (0,5 bis 3 km), Kontrast 2:1 bis 4:1; Basishöhe ±100 bis 300 m verrauschen.
+- **Böenwalze:** Band 300 bis 800 m tief, Basis von 900 auf 300 bis 450 m, 2 bis 4 waagerechte Lippen, hinten zerfetzt, 10 bis 18 m/s.
+- **Heller Streifen:** Deckung nach außen enden lassen, nie den Himmel rundum schließen.
+
+## C.3 Verfahren aus Spielen
+
+- [B] HZD: Niederschlag (Wetterkarte G) zwingt Richtung Cumulonimbus, Regenwolken absorbieren mehr.
+- [S] Forbidden West, Superzelle ([Mitschrift](https://github.com/pmndrs/clouds/blob/main/docs/research/hzd-nubis-evolved.md), [GDC 2022](https://gdcvault.com/play/1027688/The-Real-Time-Volumetric-Superstorms)): Rauschen dreht in Ringen mit je eigenem Tempo, Amboss aus eigener 2D-Karte, Blitz = Ort wählen, Wolkenblitz, wahlweise Erdblitz, ortsfeste Maske; PS5 1080p 10 Licht- und 96 bis 180 Sichtproben, höchstens 2 bis 3 ms.
+- [B] Ghost of Tsushima: Wolken in 768²-Paraboloid über 60 Bilder ([Patry](https://advances.realtimerendering.com/s2021/jpatry_advances2021/index.html)); billig, für jagende Wolken ungeeignet.
+- [B] Far Cry 6 begrenzt die Deckung auch im Sturm, sonst wirkt der Himmel flach ([Ubisoft](https://www.ubisoft.com/en-us/company/how-we-make-games/technology/articles/simulating-tropical-weather-in-far-cry-6)).
+
+## C.4 Blitze [A, außer markiert]
+
+- Emissive im Wolkenmaterial aus Parametersammlung (Ort, Radius 0,3 bis 2 km, Stärke), `saturate(1 − d/R)^4` × Dichte × Maske. [B] Epics Material bringt `Storm_Clouds` und `Storm_Lightning*` mit ([Doku](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-material-in-unreal-engine)).
+- [Q] Echtzeit-Himmelsaufnahme setzt `RenderingReflectionCaptureMask = 1`: mit *Reflection Capture Pass Switch* das Blitzleuchten dort auf 0 (im Editor prüfen).
+- Belichtung während des Blitzes festhalten (Min = Max = aktueller EV), Histogramm `High Percent` 80 bis 90.
+- [Q] Lokale Lichter in Wolken: `r.VolumetricCloud.EnableLocalLightsSampling` (Vorgabe 0, experimentell, teuer). Nachleuchten: `r.VolumetricRenderTarget.ReprojectionBoxConstraint 1` testen (Vorgabe 0).
+
+## C.5 Zeitstabilität [Q]
+
+- `VolumetricRenderTarget.usf` rückprojiziert nur mit `View.ClipToPrevClip`; Wind fehlt, keine Bewegungsvektoren. Scharfes, schnelles Detail zieht Schlieren; weiche Formen bei höchstens rund 1 px je Bild sind unkritisch.
+- [B] 5.6: neue Zeitartefakte bei Verdeckung, Korrekturen CL 44160343 und 44161482 ([Forum](https://forums.unrealengine.com/t/volumetric-cloud-temporal-artifacts-from-volumetric-render-target-reconstruction/2649937)).

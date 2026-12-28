@@ -10,6 +10,11 @@
 - **Eingaben und Kameras in Code** anlegen, dann braucht die Steuerung keine Handarbeit an Assets.
 - **MetaHuman ist per Editor-Python baubar,** Auto-Rig und Texturen brauchen aber die Epic-Anmeldung durch einen Menschen.
 - **C++-Bau:** Toolset festlegen (`-CompilerVersion=14.44.…` oder 14.50), 14.51 ist gesperrt.
+- **Nachtrag 28.12.2026 20:53 (5.9):** GASP, Epics MetaHuman-Kleidung und die meisten Fab-Frisuren sind „NoAI“: vor Download klären, Modelltraining im KI-Werkzeug aus. UE-EULA erlaubt seit 30.10.2026 auf Wunsch Training mit UE/MetaHuman, Fab bleibt.
+- **UAF, Mover, MetaHuman Crowds, Mass Animation experimentell:** AnimBP, Pose Search, Character Movement nehmen.
+- **Ich-Ansicht:** `First Person` + `World Space Representation`; keine Grooms; Halsstumpf schließen, Kamera vor die Halsachse.
+- **Nebenfiguren:** Animation Budget Allocator + Animation Sharing; Gang-Vielfalt über Chooser, Tempo, Stride Warping.
+- **Freies Radzubehör:** Free Cycle Animation (nur Persönlich), Cycling Jersey (CC BY); Helm und Handschuhe selbst bauen.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-unterwasser-schwimmen-boot-fische.md`, `naturwelt-geraeusche.md` (Schritte), `unreal-boden-streu-und-wald.md` (Verschiebung), `fab-megascans-und-freie-inhalte.md` (Lizenzen).
 Volltext: `spielfigur-unreal.md`

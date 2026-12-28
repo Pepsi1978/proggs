@@ -8,3 +8,6 @@
 - Extinktion je Meter: Stratus 0,04 bis 0,06, Cumulus 0,05 bis 0,12, Cirrus unter 0,002.
 - Echt wirkt: viele kleine und wenige große Wolken (Potenzgesetz), flache graue Basis auf gemeinsamer Höhe, Ränder teils scharf, teils ausgefranst, Rauschstufen 1000/300/90/25 m, mindestens zwei Schichten.
 - Volltext: unreal-wolken.md
+- **Schlechtwetter „steht“ (28.12.2026 20:47):** sichtbar ist Winkeltempo v/h. Basis 1 km bei 12 m/s = 0,7°/s (träge), Fetzen 300 m bei 15 m/s = 2,9°/s. Tiefe, zerrissene Schicht darunter bauen, nicht die ferne Wolke schneller schieben.
+- **Gewitter von unten:** dunkle Basis mit Feldern 0,5 bis 3 km, Böenwalze, Fetzen, Fallstreifen, heller Horizontstreifen. Unter geschlossener Decke Schichthöhe auf 2 bis 3 km senken.
+- **Wind wird nicht rückprojiziert (5.9.0):** Wolken-Verlauf rechnet nur die Kamera. Höchstens rund 1 Pixel Drift je Bild.

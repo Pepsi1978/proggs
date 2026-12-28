@@ -549,6 +549,18 @@ Kennzeichen: [Q] Quelltext 5.9.0 gelesen, [W] Netzquelle gelesen, [WS] nur Sucha
 
 Aufbau und Maßstab: `best-practices/gaming/fahrgeraeusche.md`.
 
+## 38. Flackern und Flimmern: bekannte Engine-Fehler mit Ausweg (Recherche 28.12.2026 20:55, UE 5.5 bis 5.9)
+
+Nicht selbst nachgestellt. Alle Ursachen und Einstellungen: `best-practices/gaming/unreal-flackern-und-flimmern.md`. Blitz und Himmelsaufnahme stehen in Abschnitt 13, DLSS-G mit HDR und Instanz-Schlieren in Abschnitt 37.
+
+| Symptom | Ursache | Version | Ausweg | Quelle |
+|---|---|---|---|---|
+| Laubschatten für ein Bild weg; bewegte Schattenseiten jedes Bild neu | Empfängermaske der Sonne ab Werk an (laut Epic gewollt) | 5.7 bis 5.9 | `r.Shadow.Virtual.UseReceiverMaskDirectional 0`, Schattenkosten nachmessen | [Epic-Mitarbeiter] https://forums.unrealengine.com/t/constant-invalidation-of-vsm-dynamic-shadows-in-5-7-0/2686534 |
+| Schatten feiner Geometrie flimmern, auch im Stand | Clipmap-Tiefenbereich zu groß; der Hilfetext von `ZRangeScale` warnt selbst davor | 5.9.0 gelesen | `r.Shadow.Virtual.Clipmap.ZRangeScale 100` (ab Werk 1000) | [Quelltext] `VirtualShadowMapClipmap.cpp:85-90` |
+| Scheinwerfer oder Lampen über wehenden Bäumen: Schatten ruckeln, Seitenbedarf steigt | WPO-Netze verwerfen den ganzen Schattenspeicher eines Spot-/Punktlichts | 5.5 bis 5.8, keine Zielversion | Schattenwurf der Lampen aus oder nur in der Nähe | [Tracker, nur Suchauszug] https://issues.unrealengine.com/issue/UE-349990 |
+| Instanzen flackern, sobald eine Figur dahinter sichtbar ist (nicht auf AMD) | nicht erklärt | 5.6, 5.7 | Zielversion 5.8; dort gegenprüfen | [Tracker, nur Suchauszug] https://issues.unrealengine.com/issue/UE-360482 |
+| Fernes wehendes Nanite-Voxel-Laub schmiert, Lumen „schwimmt“ | Voxel schreiben mit WPO falsche Geschwindigkeit (unbestätigt) | 5.8 | WPO aus dem Material, Wind über Skelett | [Forum] https://forums.unrealengine.com/t/nanite-voxel-clusters-write-incorrect-velocity-for-world-position-offset-materials-causing-tsr-ghosting-and-lumen-swimming/2882090 |
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
@@ -581,3 +593,62 @@ Community (nicht von Epic bestätigt):
 - [CAT] https://tc-imba.github.io/ue-official-mcp/references/toolsets/ (Toolset-Katalog, 5.8.0)
 - [FB] https://forums.unrealengine.com/t/feedback-after-using-modelcontextprotocol-toolsets-agentically/2731505
 - [SK59] https://github.com/chongdashu/unreal-5.9-skill/blob/main/.claude/skills/unreal-5-9/SKILL.md (5.9.0, unter macOS erprobt)
+
+## 13. Schlechtwetter: Wolken, Regen, Blitze (28.12.2026 20:47, 5.9.0, aus dem Quelltext gelesen, nicht im Spiel erlebt)
+
+| Symptom | Ursache | Fix |
+|---|---|---|
+| Schnell ziehende Wolken schlieren oder schmieren | `VolumetricRenderTarget.usf` rückprojiziert nur die Kamera, nicht den Wind | Schnelle Bewegung in weiche Formen legen, Drift höchstens rund 1 px je Bild; `ReprojectionBoxConstraint 1` testen |
+| Regenpartikel ziehen Schweife mit DLSS/TSR | dünne durchscheinende Partikel ohne Bewegungsvektoren | Material `Translucency Pass = After Motion Blur` |
+| Danach Regen durch Wände und Dächer sichtbar | dieser Durchgang hat keinen Tiefentest (`TranslucentRendering.cpp`, `bDepthTest`) | im Material gegen `SceneDepth` ausblenden |
+| Blitz leuchtet im Umgebungslicht nach | Echtzeit-Himmelsaufnahme (9 Bilder) nimmt das Emissive mit | *Reflection Capture Pass Switch* im Wolkenmaterial (ungeprüft) |
+| Ganzes Bild pumpt bei Blitzen | Belichtungsautomatik reagiert auf den Blitz | EV für die Blitzdauer festhalten, `High Percent` 80 bis 90 |
+
+## 37. Grafik, DLSS/HDR, Einstellungen, Paketbau: Webrecherche zu 5.9/UE5 (28.12.2026 20:55)
+
+Nur recherchiert, nichts nachgestellt. [Epic]/[NV] amtlich, [F] Forenbericht (unbestätigt), [ABL] eigene Folgerung. Ein 5.9.1 wurde nicht gefunden; Einträge zu 5.9.0 sind damit offen. Zu 5.9 nennt Epic im Release-Thread nur UE-419831 (iOS-Web) und fehlende Launcher-Komponenten; eine Grafikfehlerliste wurde nicht gefunden.
+
+**Kurzcheck**
+
+| Symptom | Ursache | Versionen | Abhilfe | Quelle |
+|---|---|---|---|---|
+| Beliebige DLSS-Artefakte, Plugin unsicher | Für 5.9 nur DLSS 8.9.1 **Beta für 5.9 Preview 2**, nicht für Auslieferung | 5.9 | Gegenprobe mit TSR; auf Endfassung warten | [NV] https://developer.nvidia.com/rtx/dlss/get-started |
+| HUD verzerrt mit Zwischenbildern | HUDless-Puffer bzw. UI-Alpha fehlt oder passt nicht zur Backbuffer-Größe | alle | `r.Streamline.TagSceneColorWithoutHUD 1`, UI nur über Slate/UMG | [NV] https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md |
+| Schlieren im Menü, Hänger bei Auflösungs-/Moduswechsel | DLSS-G bleibt an | alle | vorher `r.Streamline.DLSSG.Enable 0` (Menü, Laden, Größenwechsel) | [NV] wie oben |
+| Zwischenbilder fallen mit HDR aus oder färben falsch | DLSS-G kann nur HDR10/RGB10, kein scRGB/FP16 | alle | `r.HDR.Display.OutputDevice` 3 oder 4 statt 5/6 [ABL] | [NV] wie oben, [Epic] HDR-Doku |
+| HDR-UI ausgewaschen oder zu hell | UI-Komposition | UE4/5 | `r.HDR.UI.CompositeMode 1`, `r.HDR.UI.Level` einstellbar (0,5 bis 2) | [Epic] https://dev.epicgames.com/documentation/unreal-engine/high-dynamic-range-display-output-in-unreal-engine |
+| DLSS-Geisterbilder, Flimmern im Dunkeln und in Volumennebel | ungeklärt, von NVIDIA teils nachgestellt | 5.8 mit 8.7.0 | keine amtliche; Vergleich DLAA/TSR, Preset K | [F] https://forums.developer.nvidia.com/t/dlss-for-5-8-has-lots-of-ghosting/375449 |
+| Bewegte ISM-Instanzen ziehen Schlieren | `PerInstancePrevTransform` leer, `AddInstances()` füllt es nicht | 5.5.4 belegt | `SetHasPerInstancePrevTransforms(true)` nach dem Setzen, `BatchUpdateInstancesTransforms` | [F] https://forums.unrealengine.com/t/fixed-per-instance-motion-vectors-on-uinstancedstaticmeshcomponent-taa-tsr-ghosting/2766884 |
+| Schatten auf Niedrig/Mittel anders als vorher | Sonne nutzt dort jetzt Stochastic PCSS | neu 5.9 | eigene `DefaultScalability.ini` | [Epic] https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes |
+| Schalter wirkt nach Umstieg nicht | umbenannt/entfernt: `r.MegaLights.MinSampleWeight` und `.LightAttenuationFalloff` → `r.LightCulling.*`, `r.LumenScene.GPUDrivenUpdate` weg, nur noch `r.Lumen.HardwareRayTracing` | 5.9 | INI/Code durchsuchen | [Epic] Versionshinweise 5.9 |
+| RT-Schatten/-Transluzenz plötzlich weg | alte RT-Funktionen hinter `r.RayTracing.….Supported` (ab Werk aus) | 5.9 | passenden `.Supported`-Schalter setzen | [Epic] Versionshinweise 5.9 |
+| Materialien mit Global Distance Field in Lumen anders | GDF bei Card-Aufnahme abgeschaltet | 5.9 | Stoffe mit `DistanceFieldApproxAO` u. ä. vergleichen | [Epic] Versionshinweise 5.9 |
+| Kontrast von Kamera/Volume weicht ab | neue Volumes und Kameras nutzen „Project Default“-Tonkurve, alte Filmic | 5.9 | Tone-Curve-Feld angleichen | [Epic] Versionshinweise 5.9 |
+| Spiegel-Aufnahme flach, ohne indirektes Licht | SceneCapture ohne Lumen/Verlauf | UE5 | GI/Reflexion auf Lumen, `bAlwaysPersistRenderingState` | [F] https://forums.unrealengine.com/t/lumen-and-scenecapture2d-ue5/2711389 |
+| Ferner Inhalt fehlt in Spiegelungen | SWRT 200 m; HWRT endet am Culling-Radius | UE5 | `r.LumenScene.FarField 1` + HLOD1, `r.RayTracing.Culling.Radius` = Max Trace Distance | [Epic] https://dev.epicgames.com/documentation/unreal-engine/lumen-technical-details-in-unreal-engine |
+| Löcher im Wassernetz | Tiefen-Vorpass für VSM | 5.6/5.7 | `r.Water.SingleLayer.DepthPrepass 0` | [F] https://forums.unrealengine.com/t/vulkan-and-dx12-parity-singlelayerwater-issues/2720975 |
+| Durchsichtiges unter Wasser unsichtbar | bekannte Grenze von Single Layer Water | UE5 | maskiert/opak bauen | [F] https://forums.unrealengine.com/t/single-layer-water-issue-translucent-objects-rendered-underwater-do-not-appear/2690239 |
+| Sonnenglanz auf Wasser im Schatten | Richtungslicht wird nicht verdeckt | bis 5.7 gemeldet | VSM statt RT-Sonnenschatten | [F] https://forums.unrealengine.com/t/directional-light-not-occluded-in-single-layer-water-material/2232436 |
+| Ferne Nanite-Netze ohne Schatten | keine Distanzfeld-Schatten für Nanite hinter VSM | 5.7, UE-365847, Ziel 6.0 | keine amtliche | https://issues.unrealengine.com/issue/UE-365847 |
+| Geisterbilder durch Glas hindurch (TSR) | Bewegung hinter Transluzenz | 5.1, UE-176256, Ziel 6.0 | „Output Depth and Velocity“ (stört Tiefenunschärfe) oder „After Motion Blur“ (Aliasing) | https://issues.unrealengine.com/issue/UE-176256 |
+| Erstes Auftreten ruckelt, Ding unsichtbar/Standardstoff | PSO-Precaching nicht fertig | UE 5.3+ | `r.PSOPrecache.Validation 2`, `stat PSOPrecache`, Ladebild bis `NumPrecompilesRemaining()==0` | [Epic] https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine |
+| Im Paket fehlt, was nur per Pfad geladen wird | Cook kennt den Verweis nicht | UE4/5 | „Primary Asset Types to Scan“ / zusätzliche Cook-Ordner | [F] https://forums.unrealengine.com/t/tsoftobjectptr-referenced-assets-not-packaged/445576 |
+| Gras/Netz mit WPO hat Löcher oder verschwindet teils | Cluster-Culling mit zu engen Grenzen | UE5 | „Max World Position Offset Displacement“ setzen | [Epic] https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine |
+| Dinge fehlen in riesigen Welten | feste Grenze 16 Mio. Instanzen (auch ohne Nanite) | UE5 | Instanzen zählen | [Epic] https://dev.epicgames.com/documentation/unreal-engine/nanite-virtualized-geometry-in-unreal-engine |
+| Belichtung pumpt, Editor ≠ Spiel | Adaptionstempo, Randobjekte, EV100-Vorgabe im Viewport | UE5 | Speed senken, Metering Mask, Low 70–80 / High 80–95 % | [Epic] https://dev.epicgames.com/documentation/unreal-engine/auto-exposure-in-unreal-engine |
+
+## 40. Figuren: MetaHuman, Ich-Ansicht, instanzierte Netze (Recherche 28.12.2026 20:53, 5.9.0, nicht selbst erlebt)
+
+1. **Symptom:** Kopf in der Ich-Ansicht ausgeblendet, Kopf- und Haarschatten sowie Spiegelbild fehlen; Haare bleiben nach dem Zurückschalten unsichtbar. **Ursache:** Sichtbarkeit statt Besitzer-Ausblendung geschaltet. **Fix:** zweites Netz als `World Space Representation` bzw. verdeckter Schattenzwilling; nur für den Besitzer ausblenden. **URL:** https://forums.unrealengine.com/t/first-person-inside-head-hide/1965165
+2. **Symptom:** Strähnenhaare verhalten sich im First-Person-Rendering falsch. **Ursache:** Grooms werden nicht unterstützt. **Fix:** Haare nur am Körper für Welt und Schatten. **URL:** https://dev.epicgames.com/documentation/unreal-engine/first-person-rendering
+3. **Symptom:** MetaHuman-Hals verzerrt bei „Set Leader Pose Component“. **Versionen:** nicht genannt. **Fix:** siehe Thread. **URL:** https://forums.unrealengine.com/t/fix-metahuman-neck-distortion-when-using-set-leader-pose-component/2333883
+4. **Symptom:** Absturz bei `InstancedSkinnedMeshComponent` mit Physics Asset. **Versionen:** 5.9. **Fix (laut Meldung):** Bounds Quality auf „Conservative“. **URL:** https://forums.unrealengine.com/t/5-9-instanced-skinned-mesh-astpd-crashes-with-mesh-physics-asset-unless-bounds-quality-is-conservative/2856855
+5. **Symptom:** MetaHuman nach Umstieg auf 5.9 um rund 2 cm versetzt oder in älterer Version nicht ladbar. **Ursache:** 5.9 entfernt den +2-cm-Versatz im Basisskelett. **Fix:** neu zusammenbauen, eigene Fuß- und Schuhmaße prüfen. **URL:** https://dev.epicgames.com/documentation/metahuman/metahuman-5-9-upgrade-scenarios-in-unreal-engine
+6. **Falle (Lizenz):** GASP und Epics MetaHuman-Kleidung tragen „NoAI“, obwohl sie kostenlos und von Epic sind. **Fix:** je Asset `isAiForbidden` in der Fab Agent API prüfen. **URL:** https://www.fab.com/llms.txt
+
+## 39. Straße: Detailkante fährt vor dem Auto her, Schotter milchig (28.12.2026 20:58, 5.9.0, aus Quelltext und Rechnung, nicht am Bild bestätigt)
+
+- **Symptom:** Ein Streifen mit mehr Einzelheiten baut sich knapp vor der Kamera auf; Kies wirkt als eintönige Fläche, auch auf höchster Stufe.
+- **Ursachen:** (a) eigenes Ausblenden nach `max(length(dx),length(dy))` (lange Achse): endet bei `√(s·h/pw)`, oft nach 4 bis 10 m. (b) `r.MaxAnisotropy` auf „Episch“ nur 8. (c) `SampleGrad` im Custom-Knoten ohne Mip-Versatz. (d) Displacement Fade: Schattenlinie an VSM-Clipmap-Grenzen (UE-363206). (e) Werte unter `[SystemSettingsEditor]` fehlen im Spiel.
+- **Fix:** Muster als Textur mit `SampleGrad`, sonst `max(kurz, lang/4…8)` mit breitem Band; `r.MaxAnisotropy 16`; Gradienten mit `View.MaterialTextureDerivativeMultiply`; Fade prüfen; Spielwerte unter `[SystemSettings]` oder im Spiel setzen.
+- **Quelle:** `best-practices/gaming/unreal-strassen-und-schotter.md` (Engine-Quelltext 5.9.0 und Forenlinks dort).

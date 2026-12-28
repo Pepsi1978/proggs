@@ -18,6 +18,10 @@
 - **Wolkenzug:** Cumulus 1,5- bis 2-mal Bodenwind, Cirrus 20 bis 40 m/s, wirkt fast stehend.
 - **Übergänge versetzt:** erst Wind, dann Wolken, dann Nebel, zuletzt Regen; beim Aufklaren umgekehrt. 10 bis 20 Spielminuten je Wechsel.
 - **Eine Zustandstabelle und eine Parametersammlung** für alles Wetterabhängige, von Material bis Ton.
+- **Regen sichtbar machen (28.12.2026 20:47):** Tropfen sind etwa himmelshell (165°-Linse): vor Wald deutlich, vor Himmel fast unsichtbar. Farbe aus dem Himmelslicht, nie festes Weiß. Strich 10 bis 30 cm.
+- **Mengen:** 10 mm/h = 20 Tropfen über 2 mm je m³ (Kasten 12×12×8 m: 23.000), rund 1.300 Aufschläge über 1 mm je m² und s.
+- **Regenpartikel nach DLSS:** `Translucency Pass = After Motion Blur`; dort kein Tiefentest, Verdeckung im Material rechnen.
+- **Gewitterlicht:** dickste Wolken mittags unter 200 lx; Belichtungsausgleich −1 bis −1,5 EV, sonst wirkt es wie bedeckt.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-wind-und-bewegung.md`, `naturwelt-see-wasser-und-wellen.md`, `naturwelt-geraeusche.md`. Wettersystem mit Klimadaten, Fronten, Gewitterverläufen und Böen: `naturwelt-wettersystem.md`.
 
@@ -1085,3 +1089,43 @@ for k, v in (('latitude', 59.0), ('longitude', 12.0), ('gmt_time_zone', 1.0), ('
 - https://dev.epicgames.com/documentation/unreal-engine/celestial-vault-plugin-for-unreal-engine
 - Atlas 1973 nach disdrodb: https://disdrodb.readthedocs.io/en/v1.0.0/_modules/disdrodb/fall_velocity/rain.html
 - WMO Cloud Atlas: https://cloudatlas.wmo.int/en/direction-and-speed-of-movement.html
+
+## 9. Nachtrag 28.12.2026 20:47: Regen sichtbar machen, Aufschläge, Gewitterlicht (Unreal 5.9.0, nicht erprobt)
+
+Kennzeichnung: [B] gelesen, [S] Zweitquelle, [Q] Engine-Quelltext 5.9.0, [A] gerechnet oder abgeleitet, (S) geschätzt. Wolkenseite: `unreal-wolken.md`, Teil C. Bei den Lux-Zielen für Gewitter (1.3) reicht die Spanne jetzt bis 500 lx.
+
+### 9.1 Dichte und Strichlänge [A, Marshall-Palmer und Atlas]
+
+| Regen | > 1 mm je m³ | > 2 mm je m³ | Aufschläge > 1 mm je m²·s | > 2 mm |
+|---|---|---|---|---|
+| 1 mm/h | 32 | 1 | – | – |
+| 10 mm/h | 253 | 20 | 1.280 | 144 |
+| 50 mm/h | 731 | 121 | 3.950 | 880 |
+
+Strich bei 1/60 s: 1 mm 7 cm, 2 mm 11 cm, 4 mm 15 cm; bei 1/30 s doppelt.
+
+### 9.2 Sichtbarkeit
+
+- [B] Ein Tropfen sieht rund 165° der Umgebung, seine Helligkeit hängt kaum vom Hintergrund ab und liegt meist darüber ([Garg und Nayar](https://www.cs.columbia.edu/CAVE/publications/pdfs/Garg_TR04.pdf)).
+- [A] Deckkraft in echt `d/(v·T)` ≈ 0,02 (2 mm, 1/60 s). Spiel: nah 0,12 bis 0,3, mittel 0,05 bis 0,12 (S). Breite mindestens 1,2 Renderpixel.
+- (S) Gegenlicht und Lampen: 3- bis 8-fach heller.
+
+### 9.3 Aufbau [A]
+
+- Nah 0,4 bis 6 m: GPU-Partikel in Weltkoordinaten mit Umlauf, an der Relativgeschwindigkeit ausgerichtet; nur Tropfen über 2 mm zeichnen.
+- Mittel 6 bis 40 m: 2 bis 4 Texturlagen; [B] 4 Lagen kosteten auf PS3 1,7 ms, unabhängig von der Stärke ([Lagarde](https://www.fxguide.com/?p=42356)).
+- Schwaden: ein Rauschfeld (15 bis 60 m, mit Wind verschoben) für Partikelzahl, Deckkraft, Nebel, Spritzer, Wellen; 0,4- bis 1,6-fach (S).
+- Fern: Höhennebel plus Vorhangnetze; Schächte 1 bis 5 km breit unter Niederschlagszellen.
+- Spritzer: 8 m Umkreis, Kranz 2 bis 5 cm, 0,08 bis 0,15 s (verlängert, S), dahinter Normalen-Flipbook, ab 25 m Spritzdunst.
+- Auto: Scheibentropfen mit Wischer und Fahrtwind, Gischtfahne ab etwa 40 km/h (S).
+
+### 9.4 Zeitstabilität
+
+- [Q] `After Motion Blur` wird nach dem Hochrechner zusammengesetzt (`PostProcessing.cpp`), ohne Jitter und ohne Tiefentest (`TranslucentRendering.cpp`, `bDepthTest`).
+- [A] Zwischenbilder kennen diese Partikel nicht: Strich mindestens so lang wie der Weg je Grundbild, geringe Deckkraft.
+
+### 9.5 Licht
+
+- [B] Typisch bedeckt mittags 1.000 bis 2.000 lx, dickste Gewitterwolken unter 200 lx ([Wikipedia](https://en.wikipedia.org/wiki/Daylight); andere Tabelle 10.000 bis 25.000 lx für bedeckt).
+- Bedeckter Himmel nach CIE: Zenit 3-mal heller als Horizont; unter Gewitter heller Horizontstreifen [A].
+- Ausgleich −0,5 EV Regen, −1 bis −1,5 EV Gewitterkern (S).

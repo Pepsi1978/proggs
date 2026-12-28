@@ -1,6 +1,6 @@
 # Spielfigur in Unreal: MetaHuman, Animation, Bewegung, Schwimmen, Kamera
 
-**Stand:** 25.12.2026 15:35 · **Gültig für:** Unreal Engine 5.9.0 (Windows). Tempo-, Kamera- und Tiefenwerte sind auf jede Third-Person-Figur übertragbar.
+**Stand:** 25.12.2026 15:35, ergänzt 28.12.2026 20:53 (Abschnitt 8) · **Gültig für:** Unreal Engine 5.9.0 (Windows). Tempo-, Kamera- und Tiefenwerte sind auf jede Third-Person-Figur übertragbar.
 **Herkunft:** lokale Engine, Fab-Einträge, Webseiten. Der C++-Code ist ein Entwurf, hier weder übersetzt noch ausgeführt.
 
 **Kennzeichen:** **Belegt** = in Engine, Projekt oder auf einer Webseite nachgesehen · **Abgeleitet** = Schlussfolgerung oder Schätzung · **Erfahrung** = Vorwissen, nicht nachgeprüft.
@@ -18,6 +18,10 @@
 - **Eingaben und Kameras in Code** anlegen, dann braucht die Steuerung keine Handarbeit an Assets.
 - **MetaHuman ist per Editor-Python baubar,** Auto-Rig und Texturen brauchen aber die Epic-Anmeldung durch einen Menschen.
 - **C++-Bau:** Toolset festlegen (`-CompilerVersion=14.44.…` oder 14.50), 14.51 ist gesperrt.
+- **NoAI (Stand 28.12.2026):** GASP, Epics MetaHuman-Kleidung und die meisten Fab-Frisuren tragen es. Vor dem Download klären, Modelltraining im KI-Werkzeug ausschalten (8.1).
+- **UAF, Mover, MetaHuman Crowds, Mass Animation sind experimentell:** mit AnimBP, Pose Search und Character Movement bauen (8.2).
+- **Ich-Ansicht:** `First Person` plus `World Space Representation`; Strähnenhaare werden dabei nicht unterstützt; Halsstumpf schließen und Kamera vor die Halsachse (8.4).
+- **Nebenfiguren:** Animation Budget Allocator und Animation Sharing vor Mass-Lösungen (8.5).
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-unterwasser-schwimmen-boot-fische.md`, `naturwelt-geraeusche.md` (Schritte), `unreal-boden-streu-und-wald.md` (Verschiebung), `fab-megascans-und-freie-inhalte.md` (Lizenzen).
 
@@ -27,7 +31,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-unterwass
 
 | Weg | Inhalt | Lizenz, auch Verkauf | Bezug |
 |---|---|---|---|
-| **MetaHuman Creator** (Plugin, Beta) | Gesicht, Körper, Haare, Bart im Editor. Mitgeliefert: 29 Vorlagen (Ada bis Zuri), Frisuren, nur Standardshirt und kurze Hose | Teil der UE-Lizenz, frei unter 1 Mio. USD Umsatz, darüber UE-Bedingungen. In jeder Engine nutzbar. Verboten: Figur oder Animationskurven zum Trainieren oder Testen von KI. Ablauf mit KI-Werkzeugen ist erlaubt | schon installiert (`Engine\Plugins\MetaHuman`, rund 10 GB) |
+| **MetaHuman Creator** (Plugin, Beta) | Gesicht, Körper, Haare, Bart im Editor. Mitgeliefert: 29 Vorlagen (Ada bis Zuri), Frisuren, nur Standardshirt und kurze Hose | Teil der UE-Lizenz, frei unter 1 Mio. USD Umsatz, darüber UE-Bedingungen. In jeder Engine nutzbar. Verboten: Figur oder Animationskurven zum Trainieren oder Testen von KI. Ablauf mit KI-Werkzeugen ist erlaubt (Trainingsverbot seit 30.10.2026 für Nutzer der neuen UE-EULA aufgehoben, siehe 8.1) | schon installiert (`Engine\Plugins\MetaHuman`, rund 10 GB) |
 | **Game Animation Sample** | 500+ Animationen, Motion Matching, Gehen, Laufen, Rennen, Springen, Fallen, einfaches Überwinden von Hindernissen. Vollständiges Beispielprojekt | Fab Standard License, Preis 0, "Allows usage with AI: No" | Fab bzw. Launcher, Versionen 5.4 bis 5.9, letzte Änderung 10.12.2026. Größe nicht angegeben |
 | **UE-Mannequin** (Vorlage) | Idle, Gehen, Joggen in 8 Richtungen, Sprung, Fallen, `CR_Mannequin_FootIK`. Kein Hocken, Schwimmen, Sitzen | UE-Lizenz (Engine-Inhalt, nur als Teil eines Produkts) | schon im Projekt (`Content\Characters`, 126 MB) |
 | **MoverExamples** (Engine) | Hocken (8 Animationen), VaultOver | UE-Lizenz | schon installiert |
@@ -869,6 +873,61 @@ e.assets_to_retarget = [a for a in reg.get_assets_by_path('/Game/Figur/Mixamo/Qu
 e.source_mesh, e.target_mesh, e.ik_retarget_asset, e.target_path = quelle, ziel, rt, '/Game/Figur/Anim'
 unreal.IKRetargetBatchOperation.run_batch_retarget(e)
 ```
+
+## 8. Nachtrag 28.12.2026 20:53: KI-Rechte, 5.9, Kleidung, Ich-Ansicht, Nebenfiguren, Spitzenspiele
+
+**Belegt** = offizielle Seite oder Fab Agent API · **Sekundär** = Forum, Presse oder nur Suchauszug · **Abgeleitet** = nicht gemessen.
+
+### 8.1 KI-Rechte und Lizenzen (berichtigt Abschnitt 1)
+
+- Sekundär: UE-EULA Änderung 22 (30.10.2026) streicht in 6(e) die Verbote, UE-Inhalte sowie MetaHuman-Figuren und Kurven zum KI-Training zu nutzen. Bestandsnutzer müssen selbst zustimmen. Änderung 23 (10.12.2026) ordnet den Vertrag sprachlich neu. https://www.unrealengine.com/en-US/eula-change-log/unreal
+- **Fab-NoAI bleibt.** Belegt (Fab-API, 28.12.2026): NoAI haben Game Animation Sample, alle geprüften Epic-MetaHuman-Kleidungsstücke, Survivor Outfit, die geprüften Fab-Frisuren und die Free Animation Library.
+- Sekundär (Antwort im Epic-Forum, 13.10.2026): Maßgeblich ist der EULA-Wortlaut „als Trainingseingabe“. Werkzeuge, die nur auf den Originalinhalten arbeiten oder Schlagworte erzeugen, fallen meist nicht darunter, sofern der Anbieter nicht damit trainiert. Ob ein Programmier-Assistent NoAI-Dateien lesen darf, ist **unbeantwortet**. https://forums.unrealengine.com/t/noai-content-inputs-or-training-inputs/2838630
+- Praxis (abgeleitet, keine Rechtsberatung): Modellverbesserung im KI-Konto ausschalten (Claude: https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings), Assets nur platzieren und einstellen, nie in Generatoren geben, den Menschen entscheiden lassen.
+- Belegt: „Survivor Outfit for MetaHuman“ zeigt in der API jetzt Persönlich und Professionell zu 0 € (der Strich aus Abschnitt 1 ist überholt).
+
+### 8.2 Stand 5.9 bei Bewegung und Verformung
+
+- Belegt: **UAF** experimentell (Motion Matching, Chooser, Montagen werden darauf neu gebaut); Motion Warping kann Sockel als Warp-Punkt nehmen; Mass Animation und Mass Characters experimentell. https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes
+- Belegt: GASP-Doku 5.9 nennt Motion Matching, Traversal, Chooser, Orientation Warping, Steering, Offset Root Bone (experimentell), Leg-IK, MetaHuman-Körperwechsel. Figur tauschen: IK Rig, Retargeter (Quelle `UEFN_Mannequin`), Eintrag in `ABP_GenericRetarget` → `IKRetargeter_Map`, Kind von `CBP_Sandbox_Character`.
+- Sekundär: GASP 5.8 brachte Physics Control Component und Asset samt Ragdoll-Level.
+- Belegt: MetaHuman-Körperkorrektive ab Werk nur auf LOD 0; Halskorrektive kosten viel bei wenig sichtbarem Gewinn. https://dev.epicgames.com/documentation/metahuman/the-metahuman-component-for-unreal-engine
+- Belegt: MetaHuman 5.9 entfernt den +2-cm-Versatz im Basisskelett; 5.9-Figuren laufen nur ab 5.9, nach dem Umstieg neu zusammenbauen. https://dev.epicgames.com/documentation/metahuman/metahuman-5-9-upgrade-scenarios-in-unreal-engine
+- Belegt: Haare nah als Strähnen, sonst Karten; `r.HairStrands.UseCardsInsteadOfStrands 1` oder „Minimum LOD“ erzwingt Karten.
+- Sekundär: Contextual Animation liegt im Experimental-Ordner; Control Rig Physics ebenso.
+- Abgeleitet: ML Deformer braucht Trainingsdaten aus einer Muskelsimulation; für Einzelentwickler selten lohnend.
+
+### 8.3 Kostenlose Ergänzungen (Fab-API, 28.12.2026)
+
+| Paket | Größe | Lizenz | NoAI |
+|---|---|---|---|
+| Free Cycle Animation (voxel vision): Start, Anfahren, Treten, Anhalten, Sturz. https://www.fab.com/listings/bedc6c58-5de5-4673-9d61-f9e933781d16 | 12 MB | nur Persönlich 0 € | nein |
+| Cycling Jersey (SEV), OBJ. https://www.fab.com/listings/d68fb36f-3337-4fc4-b489-6c85ab6d93fc | 13 MB | CC BY | nein |
+| Epic: Techwear 421 MB, Boots 471, Hoodie 302, Shorts 278, Cargo 262, Sweater 336, T-Shirts 1.702 | | Fab Standard, 0 € | ja |
+| Nomad Wave Undercut (Männerfrisur, 5.7 bis 5.9). https://www.fab.com/listings/0d3d4066-49b8-4c7c-a416-a0b5c12ba7d0 | 178 MB | Fab Standard, 0 € | ja |
+
+Kein freier Mountainbike-Helm und keine Radhandschuhe mit klarer Lizenz gefunden (selbst modellieren).
+
+### 8.4 Ich-Ansicht mit First Person Rendering
+
+Belegt (https://dev.epicgames.com/documentation/unreal-engine/first-person-rendering):
+- Eigenes Netz `First Person`, volle Figur `World Space Representation` (Owner No See wird selbst gesetzt); Kamera-Schalter für First-Person-Blickfeld und -Skalierung.
+- First-Person-Netze werfen keine Schatten und erscheinen nicht in Raytracing-Spiegelungen. Selbstschatten: `r.FirstPerson.SelfShadow 1` (Screen-Space).
+- Nötig: kein Forward/Mobil, „Allow Static Lighting“ aus, Virtual Shadow Maps oder Raytracing-Schatten. **Grooms werden nicht unterstützt.**
+
+Abgeleitet: Beim MetaHuman ist Kopf samt Hals das Gesichtsnetz. Ausblenden hinterlässt ein Loch im Körper, deshalb den Halsausschnitt der Ich-Fassung schließen; Kamera 10 bis 15 cm vor die Halsachse (beim Blick nach unten bis 8 cm mehr), an der Kapsel mit geglätteter Kopfhöhe statt starr am Kopfknochen.
+
+### 8.5 Viele Nebenfiguren
+
+- Belegt: Animation Budget Allocator (`a.Budget.BudgetMs`, Vorgabe 1,0 ms; `SkeletalMeshComponentBudgeted`). https://dev.epicgames.com/documentation/unreal-engine/animation-budget-allocator-in-unreal-engine
+- Belegt: MetaHuman Crowds (experimentell, Mass; Grooms werden Kartennetze, fern `InstancedSkinnedMeshComponent` ohne Post-Process-AnimBP). https://dev.epicgames.com/documentation/metahuman/metahuman-crowds-in-unreal-engine
+- Abgeleitet: unter rund 100 Menschen reichen eigene Stufen, Budget Allocator und Animation Sharing. Abwechslung über Chooser-Datenbanken je Gang-Stil, Tempo 0,92 bis 1,08, Stride Warping, Haltungs-Zusatzebene, versetzte Phase, Custom Primitive Data für Farben.
+
+### 8.6 Was Spitzenspiele nachweislich tun
+
+- Belegt: Motion Matching in For Honor (GDC 2016, https://www.gdcvault.com/play/1022985/Motion-Matching-and-The-Road) und The Last of Us Part II (GDC 2021, https://gdcvault.com/play/1027118/Motion-Matching-in-The-Last).
+- Belegt: Take-Two-Patent US 11,620,781 (erteilt 04.04.2023): datengetriebene Bewegungsbausteine, Archetypen mit Rückfall, „Blackboard“ (Wetter, Wasser) wählt den Stil. https://patents.google.com/patent/US11620781B1/en
+- Nicht belegt: dass GTA 6 (erschienen 19.11.2026, laut Presse 30 Bilder/s auf Konsolen) dieses Patent, Motion Matching oder Euphoria nutzt.
 
 ## Quellen
 

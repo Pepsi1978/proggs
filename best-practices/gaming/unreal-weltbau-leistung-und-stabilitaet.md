@@ -21,6 +21,8 @@
 - **Neustart-Regel:** über 40 GB privat immer, vor einem Nanite-Bau schon über 25 GB.
 - **Vor jedem Speichern** `Editor.AsyncAssetCompilationFinishAll`.
 
+- **Tempo beim Fahren (28.12.2026):** bewegte Sonne verwirft alle Schattenseiten, also in Schritten drehen; `ResolutionLodBiasDirectional` nicht unter 0 ohne Messung; WPO-Wind mit Disable Distance und Cache-Verhalten `Rigid`; Bodenrauschen aus Texturen statt Hashes. Einzelheiten unten in „Tempo in offenen Welten“.
+
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitte 8 und 9.
 
 ## 1. Phasen, Abnahme, teure Fehler
@@ -600,3 +602,25 @@ Zweitquellen und Foren:
 - **DLSS 8.9.1 (Zusatzprogramm von Nvidia) in 5.9.0:** Die fertigen Dateien passen nicht zur Verkaufsfassung der Engine, aus den mitgelieferten Quellen im Projektordner `Plugins` neu bauen (3,5 Minuten). Gleiche Rechengröße wie TSR: 0,3 ms schneller. Mit 50 statt 66,7 %: 2,5 bis 3,8 ms schneller, Halme sichtbar schärfer als mit TSR. Start mit `-ngxdisableota`, damit nichts nachgeladen wird. (S)
 - **`r.VolumetricRenderTarget.PreferAsyncCompute 1`:** Wolken nebenher während der Schatten, rund 1 ms, gleiches Bild. (S)
 - **Mit laufenden Hintergrundrechnungen messen verfälscht den Prozessoranteil**, der Grafikanteil bleibt brauchbar. Immer abwechselnd an/aus/an messen. (S)
+
+## Tempo in offenen Welten (28.12.2026 20:58, 5.9.0)
+
+[B] Doku/Messung · [Q] Quelltext · [S] Suchauszug · [A] abgeleitet
+
+| Hebel | Was es bringt | Beleg |
+|---|---|---|
+| Rechengröße senken (DLSS 50 statt 66,7 % in 4K) | 2,5 bis 3,8 ms | [B] eigene Messung 26.12. |
+| Sonne in Schritten statt jedes Bild: eine bewegte Richtungssonne verwirft **alle** zwischengespeicherten Schattenseiten | hoch. Fortnite musste die Sonnenschatten-Auflösung für 60 fps etwa halbieren (bewegte Sonne, verformte Bäume) | [B] VSM-Doku, Epic-Blog (Suchauszug) |
+| `r.Shadow.Virtual.ResolutionLodBiasDirectional` (und `…Moving`) bei 0 lassen; je -1 doppelte Auflösung je Achse | hoch | [B] VSM-Doku |
+| SMRT: Kosten hängen an Strahlen mal Proben; Epic 8×4, 16×8 ist das Vierfache. Erst den Quellwinkel senken | mittel | [B] VSM-Doku |
+| WPO, PDO, Skelett-Bewegung verwerfen Schattenseiten jedes Bild: WPO Disable Distance, Shadow Cache Invalidation `Rigid`/`Static`; `r.Shadow.Virtual.Visualize cache` | je nach Bewuchs | [B] |
+| Nicht-Nanite in VSM ist viel teurer; Nanite oder volle LOD-Kette | hoch | [B] |
+| Maskierte Materialien: weggeschnittene Punkte kosten fast wie gezeichnete; viele Materialien mit WPO/Maske erzeugen viele Raster-Körbe | mittel | [B] Epic Nanite-Doku |
+| 5.9: `r.Shadow.Virtual.AsyncProjection 1` (Vorgabe 0), `r.Shadow.Virtual.ProjectionResolutionScale` 0,1 bis 1, Stochastic PCSS (Vorgabe nur Schatten 0/1), schnellere Nanite-Auswahl ohne Zutun, VRS 5 bis 20 % auf den VRS-Ausgaben | ohne ms-Angaben | [B] Release Notes 5.9 |
+| Nanite-Verschiebung: `r.Nanite.DicingRate 4` als Kompromiss; Magnitude klein halten (begrenzt die Auswahl und VSM) | mittel | [B] Epic im Forum |
+| Rauschen im Material aus Texturen statt Hash-fbm | Pixelkosten, ungemessen | [A] |
+| PSO-Ruckler: Vorabübersetzung im Ladebildschirm abwarten (`NumPrecompilesRemaining`), `r.PSOPrecache.Validation`, `r.PSOPrecache.ProxyCreationDelayStrategy` | gegen Hänger, nicht gegen fps | [B]/[Q] |
+| Schnelles Fahren: Nachladeweite nach Geschwindigkeit; FastGeo (seit 5.6) verteilt das Laden statischer Instanzen, hat aber gemeldete Fehler; sehr volle Instanzkomponenten aufteilen | gegen Hänger | [B]/[S] |
+
+Zwischenbilder (Frame Generation) senken die Grundbildzeit nicht.
+Quellen: https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine · https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes · https://www.unrealengine.com/tech-blog/virtual-shadow-maps-in-fortnite-battle-royale-chapter-4 · https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine · https://forums.unrealengine.com/t/knowledge-base-fast-geometry-streaming-guide/2727894

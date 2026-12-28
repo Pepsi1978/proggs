@@ -16,6 +16,7 @@
 - `GrassDensity` ist je 100 m²; Grass und Kollision kennen Nanite-Displacement nicht.
 - Graues Schachbrett statt Material → Übersetzungsfehler, oft doppelte Eingangsnamen; mit `get_statistics` prüfen.
 - Boden streifig bei Displacement → Ableitungen analytisch rechnen, Bodentexturen `never_stream`.
+- Schlechtwetter (28.12.2026 20:47): Wolkenverlauf ignoriert Wind (Schlieren bei schnellem Detail). Translucency „After Motion Blur“ ohne Tiefentest. Blitzleuchten hängt im Himmelslicht oder pumpt die Belichtung → Abschnitt 13.
 Volltext: `unreal-engine.md`
 - Absturz „Window Creation Failed 1158“ → gestaute Mausdaten bei blockiertem Editor: `WindowsApplication.UseWorkerThreadForRawInput=1`, Editor in den Hintergrund (Volltext Abschnitt 9).
 - `ScopedSlowTask` nur als `with`, sonst nimmt der Editor keine Befehle mehr an. Speichern nie während des Nanite-Baus.
@@ -38,3 +39,6 @@ Volltext: `unreal-engine.md`
 - **Schwarzer Boden, Absturz beim Beenden (33):** Mulden aus Displacement schwarz bei Wolken: `r.Lumen.HardwareRayTracing.SkipBackFaceHitDistance=60`; `[SystemSettingsEditor]` gilt nicht im Spiel; doppelte Konsolenbefehle stürzen beim Entladen ab; Editor-Texturgrenze kleiner als im Spiel.
 - **Tiefenunschärfe (35):** sanfte Unschärfe weg auf Mittel/Hoch → `r.DOF.Recombine.Quality` mindestens 1; Glas und Tropfen springen → `r.Translucency.AutoBeforeDOF -1`; Tiefenweichheit braucht einen Fokusabstand; Scheibenstoff nie „Output Depth and Velocity“.
 - **Fahrgeräusche (36):** MetaSound-Überblendung ist linear (3 dB Loch) → Sinus/Kosinus; stumme Schleifen starten von vorn → „Play When Silent“ oder Zufallsstart; Steine nie im festen Takt.
+- **Figuren (40):** Kopf für die Ich-Ansicht nur beim Besitzer ausblenden (Schattenzwilling), keine Grooms im First-Person-Rendering; ISKM mit Physics Asset braucht in 5.9 Bounds Quality „Conservative“; MetaHuman 5.9 ohne +2-cm-Versatz neu zusammenbauen; GASP und Epic-Kleidung sind „NoAI“.
+- **Flackern (38):** Sonne ab 5.7 `r.Shadow.Virtual.UseReceiverMaskDirectional 0`, `...Clipmap.ZRangeScale 100`; Lampen über WPO-Bäumen ohne Schatten (UE-349990); Voxel-Laub mit WPO schmiert (5.8, unbestätigt).
+- **Straße (39):** Detailkante vor dem Auto / Kies milchig → Ausblenden nach langer Achse (`max(dx,dy)`), Anisotropie nur 8, Custom-`SampleGrad` ohne Mip-Versatz, Displacement-Fade-Schattenlinie; `[SystemSettingsEditor]` gilt im Spiel nicht.
