@@ -1,6 +1,6 @@
 # Glaubwürdige Ferne, Kameraeffekte und Grafikschalter (Unreal Engine 5.9)
 
-**Stand:** 25.12.2026 20:44 · **Anker:** Unreal Engine 5.9.0 · Webrecherche plus Engine-Quelltext, Werte ohne Quelle sind Ableitungen [A]. Beispiel: Seenlandschaft, Blick über 300 bis 4000 m Wasser auf bewaldete Hänge.
+**Stand:** 28.12.2026 (Abschnitt 8 Tiefenunschärfe neu, übriger Stand 25.12.2026 20:44) · **Anker:** Unreal Engine 5.9.0 · Webrecherche plus Engine-Quelltext, Werte ohne Quelle sind Ableitungen [A]. Beispiel: Seenlandschaft, Blick über 300 bis 4000 m Wasser auf bewaldete Hänge.
 
 Selbst am Bild bestätigt: Der größte Fehler war kein Grafikschalter, sondern fehlender Wald (unvollständig geladene Welt, siehe `bugs/gaming/unreal-engine.md`). Erst prüfen, ob alles da ist, dann an Dunst und Kanten drehen.
 
@@ -262,6 +262,53 @@ Vorrang beachten: Werte aus `[SystemSettings]`/`[ConsoleVariables]` der ini schl
 1. Wirkungslose Schalter im Spiel prüfen (Umgebungsschatten, Lichtstrahlen, Filmkorn, Farbsaum, Baum-/Grasdetail): anschließen oder entfernen.
 2. „Baum-/Grasdetail“ auf `grass.CullDistanceScale` und `r.Nanite.MaxPixelsPerEdge` legen.
 3. Ergänzen: Vignette, Reflex, HDR, Auflösung.
+
+---
+
+## 8. Tiefenunschärfe beim Spielen, Fahren und im Fotomodus (28.12.2026)
+
+Kennzeichen: **[Q]** Engine-Quelltext 5.9.0 gelesen · **[W]** Netzquelle gelesen · **[WS]** nur Suchauszug · **[A]** abgeleitet, nicht gemessen. Fehler dazu: `bugs/gaming/unreal-engine.md`, Abschnitt 35.
+
+### Was andere Spiele tun
+
+- Stark in Zwischenszenen, Menüs und Fotomodus, beim Spielen schwach oder gar nicht. [A aus den Einzelbelegen]
+- Weiche Cockpits gab es (Need for Speed Shift, „Helmet Depth of Field“ in Project CARS und Automobilista 2); umstritten und abschaltbar oder per Mod entfernt. [WS <https://gamespot.com/articles/need-for-speed-shift-hands-on/1100-6208604/>, <https://forum.reizastudios.com/posts/102774>]
+- GTA VI: kein Schalter, beim Fahren schwächer als zu Fuß. [W <https://tposegaming.com/?p=26787>] Eine Stärke in Bildpunkten fürs Fahren hat kein Spiel veröffentlicht (keine Fundstelle).
+- Schärfentiefe des Auges: 0,86 / 0,59 / 0,55 Dioptrien bei 2 / 4 / 6 mm Pupille. [W <https://doi.org/10.1097/00006324-199707000-00019>] Linsenreaktion nach rund 0,3 s. [WS <https://pmc.ncbi.nlm.nih.gov/articles/PMC2367152/>]
+- Xbox-Richtlinie 117 nennt Bewegungsunschärfe und Wackeln, Tiefenunschärfe nicht. [W <https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117>] Trotzdem ein eigener Schalter mit echtem „Aus“. [A]
+
+### Regeln für die Gestaltung [A]
+
+1. Ohne Blickerfassung rät das Spiel, wohin man schaut: Straße, Instrumente, Navigation und Spiegel bleiben scharf. Cockpitrand weich nur als Wahl.
+2. Vorgabe ohne spürbare Fern-Unschärfe oder sehr sanft; die Ferne gestaltet zuerst der Dunst. Wer sie weich mag, bekommt Schalter, Stärke und Anfang getrennt.
+3. Zu Fuß und Fahren getrennt einstellen, beim Ein- und Aussteigen weich überblenden.
+4. Stärke relativ zur Bildbreite festlegen, in Dioptrien rechnen und in mehreren Auflösungen prüfen.
+5. Fokuswechsel 0,2 bis 0,35 s, erst nach 0,15 bis 0,2 s stabilem Ziel; Halme, Zweige, Scheibe und Wischer übergehen.
+6. Fotomodus: Fokus per Klick, Blende in f-Zahlen, Brennweite, Lamellenzahl, „Unschärfe aus“, Zurücksetzen.
+7. Nach jedem Grafik-Update Vergleichsbilder der Unschärfe prüfen.
+
+### Rechnen in Dioptrien
+
+- Unschärfe: `P = B · |1/d − 1/s|` (P Durchmesser in Ausgabepixeln, d Fokus und s Gegenstand in m, B Pixel je Dioptrie). [A aus `DiaphragmDOFUtils.cpp:157-176`, Q]
+- Normale Kamera: Sensorbreite `W[mm] = B · N · 4 · tan²(FOV/2) · 1000 / Bildbreite`; dort ist die Sensorbreite nur ein Unschärferegler, der Bildwinkel kommt aus dem FOV. [Q `DiaphragmDOFUtils.cpp:104-139`; Umstellung A] Bei der CineCamera hängt der Bildwinkel daran.
+- Hyperfokale `H = B / c` (c = geduldeter Durchmesser): Fokus auf H hält H/2 bis unendlich scharf. Zieländerungen unter `c/B` Dioptrien nicht mitmachen, sonst „atmet“ das Bild.
+- Glätten in Dioptrien statt in Zentimetern: `D += (Ziel − D) · (1 − exp(−dt/τ))`. Die CineCamera glättet in cm [Q `CineCameraComponent.cpp:745-752`]; dort Glättung aus und selbst rechnen.
+- Fokusabstand ist die Tiefe entlang der Blickachse, nicht die Luftlinie. [Q `DOFCommon.ush:210-215`] Messen: Median aus fünf Strahlen in Dioptrien, eigenes Fahrzeug auslassen. [A]
+- „Bis X m alles scharf, dahinter weich“ mit einer Linse: Fokus auf X, `r.DOF.Kernel.MaxForegroundRadius 0`. [A]
+- Nahes und Fernes weich, Mitte scharf: Linse für nah auf die Hyperfokale, Ferne über `DepthOfFieldDepthBlurRadius/Amount`. Die Engine nimmt das größere von beiden, beide Seiten sind damit unabhängig. [Q `DOFCommon.ush:221-224`; Anwendung A]
+
+### Engine-Einstellungen
+
+- `r.DepthOfFieldQuality` kennt für Diaphragm DOF nur 0 = aus und größer 0 = an. [Q `DiaphragmDOF.cpp:1504`] Güte über `sg.PostProcessQuality` oder die `r.DOF.*`-Werte; eine Menüwahl 0/2/4 ist nur ein Schalter.
+- **Dezente Unschärfe braucht `r.DOF.Recombine.Quality` mindestens 1.** Die Stufen Mittel und Hoch setzen 0. [Q `BaseScalability.ini:651,688`] Bei 4K mit DLSS Performance fehlt dann alles unter rund 8 Pixel Durchmesser. [A aus `DiaphragmDOF.cpp:1571-1592,1705`]
+- Tiefenunschärfe läuft vor DLSS in Renderauflösung. [Q `PostProcessing.cpp:999,1193`]
+- Startwerte 4K/DLSS Performance [A]: Ringe 3 (sparsam) bis 4, Gather in halber Auflösung, `PostfilterMethod 1`, `Recombine.Quality 1` (hoch 2), Deckel vorn 0,006, hinten 0,012 bis 0,025; `TAA.CoCBilateralFilterStrength 1` nur bei Säumen. Fotomodus: Ringe 5, Divisor 1, Lamellenschalter an.
+- Kreis statt Lamellen (MinFstop ≥ Blende) ist am billigsten; gerade Lamellenzahl nimmt den schnelleren symmetrischen Shader. [Q `DiaphragmDOF.cpp:1691`]
+- Unsichtbare Tiefenunschärfe wirklich abschalten: Fokusabstand 0 **und** Depth-Blur-Radius 0, sonst gelten die Pässe als eingeschaltet. [Q `DiaphragmDOF.cpp:1512`]
+- Glas, Tropfen, HUD: Scheibe als eigene Komponente, „After DOF“, ohne „Output Depth and Velocity“; bei wechselndem Fokus `r.Translucency.AutoBeforeDOF -1`. [Q `SceneRendering.cpp:3037`, `BasePassRendering.cpp:2063-2092`; Anwendung A]
+- Cockpitteile nicht als First-Person-Netze verkleinern: Die Tiefenunschärfe sieht die verkleinerte Tiefe. [A]
+- Szenenaufnahmen (Rückspiegel): `DepthOfField` im Capture abschalten, sonst wirkt sie doppelt. [A]
+- Kosten in 4K mit DLSS: keine belastbare Messung gefunden; selbst messen mit `stat gpu` („DepthOfField“).
 
 ---
 
