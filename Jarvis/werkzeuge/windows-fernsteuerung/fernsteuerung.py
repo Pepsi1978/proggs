@@ -9,6 +9,9 @@
 #   PC -> Handy: 0x01 Info-JSON {w,h,ok}, 0x02 H.264-Bild (Annex B), 0x03 Zustand-JSON {tastatur,geheim,gesperrt},
 #                0x04 Meldung-JSON {meldung}, 0x07 Zeiger-JSON {zeiger, gefangen} (nur bei Anmeldung mit maus=2)
 #   Handy -> PC: 0x10 Anmeldung-JSON {token, art?, maus?}, 0x11 Eingabe-JSON {t:…}
+#   Mikrofon der Gegenseite (Info mikro=1, Anmeldung mikro=1): 0x08 {mikro: an/aus} -> 0x13 Ton (PCM 16 Bit, 16 kHz, mono);
+#                ein Programm hier holt ihn sich über 127.0.0.1:47802 (Klasse Fernmikro).
+#   „tastung“ {vk, an}: Taste wirklich halten (Info tasten=1), etwa W beim Fliegen in Unreal.
 #   Echte Maus (Info meldet maus=2): „knopf“ {b, an, x, y, m} für jede Taste, „relativ“ {dx, dy} bei gefangenem Zeiger.
 #   Computer Use (art=werkzeug, eigene Verbindung neben der Live-Sitzung): siehe befehle.py
 # Nur lokal; von außen (Tunnel, Port 47800) kommt man über weiterleitung.js (Firewall).
@@ -36,6 +39,7 @@ except Exception as _fehler:
     BEFEHLE_FEHLER = f"{type(_fehler).__name__}: {_fehler}"
 
 PORT = int(os.environ.get("FERNSTEUERUNG_PORT", "47801"))
+MIKRO_PORT = 47802
 STREAM_BREITE_MAX = 1600
 BITRATE = "4M"
 BILDER_PRO_SEKUNDE = 30
@@ -315,6 +319,7 @@ ERWEITERT = {0x25, 0x26, 0x27, 0x28, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x5B}
 # „cmd“ vom Mac-Gegenstück entspricht unter Windows Strg (Kopieren, Einfügen, Rückgängig …).
 MODS = [("cmd", 0x11), ("command", 0x11), ("ctrl", 0x11), ("control", 0x11), ("strg", 0x11), ("shift", 0x10), ("alt", 0x12), ("win", 0x5B), ("windows", 0x5B)]
 MOD_NAMEN = {m for m, _ in MODS}
+user32.MapVirtualKeyW.argtypes = [wt.UINT, wt.UINT]
 user32.VkKeyScanW.argtypes = [wt.WCHAR]
 user32.VkKeyScanW.restype = ctypes.c_short
 
@@ -338,6 +343,7 @@ class Eingabe:
         self.gedrueckt = False
         self.tasten = []  # gedrückte Maustasten der echten Maus („knopf“), in Reihenfolge
         self.gehalten = []  # dafür gehaltene Zusatztasten (Strg+Klick, Alt+Ziehen …)
+        self.vk_unten = []  # echt gehaltene Tasten („tastung“)
         self.gefangen = False
         self.nachholen = False  # ein Loslassen wurde abgelehnt; nach dem Entsperren wiederholen
         self.meldung = lambda text: None
@@ -362,6 +368,20 @@ class Eingabe:
     def _fest(self, j) -> bool:
         """Zeiger gefangen: feste Stellen der Live-Bedienung nicht anspringen. Computer Use (befehle.py) bewegt immer."""
         return self.gefangen and bool(j.get("live"))
+
+    def _tastung(self, j):
+        vk, an = int(j.get("vk", 0)), bool(j.get("an"))
+        if not 7 < vk < 255 or (not an and vk not in self.vk_unten):
+            return
+        # Mit Abtastcode: Spiele und Unreal lesen teils nur den.
+        f = (T_ERWEITERT if vk in ERWEITERT else 0) | (0 if an else T_HOCH)
+        if not senden_eingaben([taste_eingabe(vk, user32.MapVirtualKeyW(vk, 0), f)]):
+            self.nachholen = self.nachholen or not an
+            return
+        if not an:
+            self.vk_unten.remove(vk)
+        elif vk not in self.vk_unten:
+            self.vk_unten.append(vk)
 
     def _mods_angleichen(self, j):
         """Strg, Umschalt oder Alt mitten im Ziehen gedrückt oder losgelassen."""
@@ -403,7 +423,7 @@ class Eingabe:
 
     def ausfuehren(self, j):
         t = j.get("t")
-        if t not in ("bewegen", "ziehen", "relativ", "mods", "text", "entsperren", "scrollen"):
+        if t not in ("bewegen", "ziehen", "relativ", "mods", "tastung", "text", "entsperren", "scrollen"):
             log(f"Eingabe: {t} {j.get('k', '')}{j.get('b', '')}{'' if 'an' not in j else ' runter' if j['an'] else ' hoch'}")
         if t in ("bewegen", "ziehen"):
             if not self._fest(j):
@@ -412,6 +432,8 @@ class Eingabe:
             senden_eingaben([maus_eingabe(M_BEWEGEN, int(j.get("dx", 0)), int(j.get("dy", 0)))])
         elif t == "knopf":
             self._knopf(j)
+        elif t == "tastung":
+            self._tastung(j)
         elif t == "mods":
             self._mods_angleichen(j)
         elif t == "klick":
@@ -454,9 +476,11 @@ class Eingabe:
                 self.gedrueckt = False
             self.gefangen = False
             self.nachholen = not senden_eingaben([maus_eingabe(MAUSTASTEN[b][1], daten=MAUSTASTEN[b][2]) for b in self.tasten]
-                                                 + [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)])
+                                                 + [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)]
+                                                 + [taste_eingabe(v, user32.MapVirtualKeyW(v, 0), T_HOCH | (T_ERWEITERT if v in ERWEITERT else 0))
+                                                    for v in self.vk_unten])
             if not self.nachholen:
-                self.tasten, self.gehalten = [], []
+                self.tasten, self.gehalten, self.vk_unten = [], [], []
         elif t == "entsperren":
             self.meldung("Den Windows-Sperrbildschirm lässt Windows aus der Ferne nicht bedienen. Bitte den PC einmal am Gerät entsperren.")
 
@@ -651,6 +675,7 @@ class Sitzung:
         self.werkzeug = False
         self.echte_maus = False  # Gegenseite zeigt den Zeiger selbst (0x07), er fehlt dann im Bild
         self.zeiger = None
+        self.mikro = False  # Gegenseite kann ihr Mikrofon herüberschicken
         self.zuletzt = time.monotonic()
         self.offen = True
         self.schlange = queue.Queue(maxsize=8)
@@ -678,6 +703,10 @@ class Sitzung:
                 if n >= 1_000_000:
                     raise ValueError("Rahmen zu groß")
                 daten = self._genau(n) if n else b""
+                if typ == 0x13:
+                    if self.angemeldet and not self.werkzeug:
+                        self.dienst.fernmikro.ton(self, daten)
+                    continue
                 try:
                     j = json.loads(daten or b"{}")
                 except ValueError:
@@ -693,6 +722,7 @@ class Sitzung:
                             self.sock.settimeout(300)
                         else:
                             self.echte_maus = j.get("maus") == 2
+                            self.mikro = j.get("mikro") == 1
                             self.dienst.angemeldet(self)
                     else:
                         log("Anmeldung abgelehnt")
@@ -773,8 +803,78 @@ class Sitzung:
         self.dienst.beendet(self)
 
 
+class Fernmikro:
+    """Mikrofon der Fernbedienung für ein Programm auf diesem Rechner. Es verbindet sich mit 127.0.0.1:47802 und bekommt ein Byte: 1 = es folgt der
+    Ton (PCM 16 Bit, 16 kHz, mono), solange es verbunden bleibt; 0 = das eigene Mikrofon nehmen. 1 gibt es nur, wenn eben jemand aus der
+    Ferne eine Taste drückte: Wer selbst am Rechner sitzt, spricht weiter in dessen Mikrofon, und niemand hört ungefragt mit."""
+
+    def __init__(self, dienst):
+        self.dienst = dienst
+        self.sperre = threading.Lock()
+        self.kunde = None  # (Verbindung des Programms, Sitzung)
+        threading.Thread(target=self._lauschen, daemon=True, name="fernmikro").start()
+
+    def _lauschen(self):
+        try:
+            server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            server.bind(("127.0.0.1", MIKRO_PORT))
+            server.listen(2)
+        except OSError as e:
+            log(f"Fernmikro: Port {MIKRO_PORT} nicht nutzbar ({e})")
+            return
+        while True:
+            k, _ = server.accept()
+            threading.Thread(target=self._bedienen, args=(k,), daemon=True, name="fernmikro-kunde").start()
+
+    def _bedienen(self, k):
+        s = self.dienst.sitzung
+        try:
+            if s is None or not s.mikro or time.monotonic() - self.dienst.taste_fern > 10:
+                k.sendall(b"\x00")
+                return
+            k.sendall(b"\x01")
+            with self.sperre:
+                alt, self.kunde = self.kunde, (k, s)
+            if alt:
+                alt[0].close()
+            log("Mikrofon der Fernbedienung an")
+            s.senden_json(0x08, {"mikro": True})
+            while k.recv(64):  # kommt erst zurück, wenn das Programm auflegt
+                pass
+        except OSError:
+            pass
+        finally:
+            with self.sperre:
+                meiner = self.kunde is not None and self.kunde[0] is k
+                if meiner:
+                    self.kunde = None
+            k.close()
+            if meiner:
+                log("Mikrofon der Fernbedienung aus")
+                s.senden_json(0x08, {"mikro": False})
+
+    def ton(self, s, daten: bytes):
+        kunde = self.kunde
+        if kunde and kunde[1] is s and daten:
+            try:
+                kunde[0].sendall(daten)
+            except OSError:
+                pass
+
+    def sitzung_weg(self, s):
+        kunde = self.kunde
+        if kunde and kunde[1] is s:
+            try:
+                kunde[0].shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
 class Dienst:
     def __init__(self):
+        self.taste_fern = -1e9  # letzter Tastendruck oder Klick aus der Ferne
+        self.fernmikro = Fernmikro(self)
         self.sitzung = None
         self.aufnahme = None
         self.eingabe_ = Eingabe()
@@ -822,6 +922,8 @@ class Dienst:
                     ohne_taste = time.monotonic()
                     if stand[0] != "weg":
                         sichtbar = ohne_taste
+                if stand[1] != self.eingabe_.gefangen:
+                    log("Zeiger gefangen" if stand[1] else "Zeiger frei")
                 self.eingabe_.gefangen = stand[1]
                 # Bei vollem Rückstau geht nichts raus: dann beim nächsten Durchgang wieder.
                 if stand != s.zeiger and s.senden_json(0x07, {"zeiger": stand[0], "gefangen": stand[1]}):
@@ -910,7 +1012,7 @@ class Dienst:
                     if self.sitzung is not s or self.aufnahme is not neu:
                         return
                     if erstes[0]:
-                        s.senden_json(0x01, {"w": w, "h": h, "ok": False, "maus": 2})
+                        s.senden_json(0x01, {"w": w, "h": h, "ok": False, "maus": 2, "tasten": 1, "mikro": 1})
                     if self.zustand[2]:
                         return  # gesperrt: _beobachten startet die Aufnahme nach dem Entsperren neu
                     self.fehlstarts += 1
@@ -944,7 +1046,7 @@ class Dienst:
             wecker.start()
             # Info schon beim Start (Quick Sync braucht etwa 1 s bis zum ersten Bild): So steht der Dekoder am Handy,
             # wenn das erste Schlüsselbild kommt; sonst ginge es verloren und das Bild bliebe bis zum nächsten schwarz.
-            s.senden_json(0x01, {"w": w, "h": h, "ok": True, "maus": 2})
+            s.senden_json(0x01, {"w": w, "h": h, "ok": True, "maus": 2, "tasten": 1, "mikro": 1})
 
     def eingabe(self, s: Sitzung, j):
         if self.sitzung is not s:
@@ -955,9 +1057,12 @@ class Dienst:
             # Schlüsselbilder kommen ohnehin alle 2 s (siehe SCHLUESSEL_ABSTAND).
             return
         j["live"] = True
+        if t in ("tastung", "taste", "knopf") and j.get("an", True):
+            self.taste_fern = time.monotonic()
         self.eingaben.put(j)
 
     def beendet(self, s: Sitzung):
+        self.fernmikro.sitzung_weg(s)
         with self.sperre:
             if self.sitzung is not s:
                 return

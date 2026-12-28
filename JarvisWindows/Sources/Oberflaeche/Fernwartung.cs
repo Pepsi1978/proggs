@@ -192,11 +192,11 @@ public sealed class FernFenster : Window
         nachzug.Tick += (_, _) => { if (gefangen) RelativSenden(); else BewegungSenden(); };
         // Geht der Fang verloren (Alt+Tab, Windows-Taste, UAC mitten im Ziehen), bleibt die Taste drüben sonst gedrückt.
         bild.LostMouseCapture += (_, _) => { TasteLoslassen(); FangSetzen(false); };
-        Deactivated += (_, _) => { TasteLoslassen(); FangSetzen(false); };
+        Deactivated += (_, _) => { TasteLoslassen(); TastenLoslassen(); FangSetzen(false); };
         // Beim Zurückkommen fängt erst ein Klick ins Bild den Zeiger wieder: So bleiben Titelleiste und „Schließen“ erreichbar.
         LocationChanged += (_, _) => { if (gefangen) Zentrieren(); };
         bild.SizeChanged += (_, _) => { if (gefangen) Zentrieren(); };
-        PreviewKeyUp += (_, _) => ModsAngleichen();
+        PreviewKeyUp += TasteHoch;
         bild.MouseWheel += (_, e) =>
         {
             // 120 = eine Rastung, etwa 50 Bildpunkte; positiv = nach oben wie am Handy.
@@ -476,6 +476,122 @@ public sealed class FernFenster : Window
         return j;
     }
 
+    // --- Echte Tasten: gehalten wie hier, statt nur kurz getippt ---
+
+    private volatile bool echteTasten;
+    private readonly HashSet<int> tastenUnten = new();
+
+    /// <summary>Solange eine Maustaste gedrückt oder der Zeiger gefangen ist, wird jede Taste drüben wirklich gehalten (rechte Maustaste + WASD fliegt in
+    /// Unreal). F9 immer: Das Sprachfenster nimmt auf, solange die Taste unten ist. Sonst bleibt es beim Text, damit Umlaute und Akzente stimmen.</summary>
+    private bool TasteHalten(Key key)
+    {
+        if (!echteTasten || key is Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.None or Key.DeadCharProcessed or Key.ImeProcessed) return false;
+        var vk = KeyInterop.VirtualKeyFromKey(key);
+        if (vk is < 8 or > 254) return false;
+        if (tastenUnten.Contains(vk)) return true; // Wiederholung beim Halten
+        var zusatz = key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl;
+        // Zusatztasten beim Ziehen gleicht ModsAngleichen ab.
+        var halten = zusatz ? gefangen && gedrueckt.Count == 0 : gefangen || gedrueckt.Count > 0 || (key == Key.F9 && Keyboard.Modifiers == ModifierKeys.None);
+        if (!halten) return false;
+        tastenUnten.Add(vk);
+        if (key == Key.F9 && fernMikro) MikroStarten();
+        Senden(Eingabe("tastung", ("vk", vk), ("an", true)));
+        return true;
+    }
+
+    private void TasteHoch(object sender, KeyEventArgs e)
+    {
+        ModsAngleichen();
+        var vk = KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
+        if (!tastenUnten.Remove(vk)) return;
+        Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+        e.Handled = true;
+    }
+
+    private void TastenLoslassen()
+    {
+        foreach (var vk in tastenUnten) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+        tastenUnten.Clear();
+    }
+
+    // --- Mikrofon dieses Rechners für ein Programm drüben (Sprachfenster mit F9) ---
+
+    private volatile bool fernMikro;
+    private readonly object mikroSperre = new();
+    private Mikrofon? mikro;
+    private bool mikroGewollt;
+    /// <summary>Gesprochenes, bis das Programm drüben zuhört: So fehlt die erste Silbe nicht.</summary>
+    private readonly Queue<byte[]> mikroPuffer = new();
+    private int mikroLauf;
+
+    /// <summary>F9 gedrückt oder drüben angefordert: aufnehmen. Fordert binnen 10 s niemand den Ton an, geht das Mikrofon wieder aus und nichts wurde gesendet.</summary>
+    private void MikroStarten()
+    {
+        Mikrofon m;
+        int lauf;
+        lock (mikroSperre)
+        {
+            if (mikro != null || beendet) return;
+            m = mikro = new Mikrofon();
+            mikroGewollt = false;
+            mikroPuffer.Clear();
+            lauf = ++mikroLauf;
+        }
+        var wandler = new Umwandler(16000);
+        m.BeiPuffer = p =>
+        {
+            if (wandler.Wandle(p) is not { Length: > 0 } w) return;
+            var d = new byte[w.Length * 2];
+            for (var i = 0; i < w.Length; i++) BinaryPrimitives.WriteInt16LittleEndian(d.AsSpan(i * 2), (short)(Math.Clamp(w[i], -1f, 1f) * 32767));
+            lock (mikroSperre)
+            {
+                if (!ReferenceEquals(mikro, m)) return;
+                mikroPuffer.Enqueue(d);
+                if (mikroGewollt) while (mikroPuffer.TryDequeue(out var t)) RahmenSenden(0x13, t);
+            }
+        };
+        Task.Run(async () =>
+        {
+            try { m.Starten(); }
+            catch (Exception ex)
+            {
+                Log("fernwartung", "Mikrofon für die Fernwartung nicht nutzbar", wo: "Fernwartung", fehler: ex.Message);
+                Meldung($"Das Mikrofon an diesem Rechner geht nicht: {ex.Message}");
+                MikroStoppen(lauf);
+                return;
+            }
+            // Wurde inzwischen gestoppt, bliebe das eben gestartete Mikrofon sonst offen.
+            lock (mikroSperre) if (!ReferenceEquals(mikro, m)) { _ = m.StoppenImHintergrund(); return; }
+            await Task.Delay(10_000);
+            bool gewollt;
+            lock (mikroSperre) gewollt = mikroGewollt;
+            if (gewollt) await Task.Delay(100_000); // das Sprachfenster nimmt höchstens 90 s auf
+            MikroStoppen(lauf);
+        });
+    }
+
+    private void MikroAngefordert(bool an)
+    {
+        if (!an) { MikroStoppen(); return; }
+        MikroStarten();
+        lock (mikroSperre) mikroGewollt = true;
+    }
+
+    /// <summary>[lauf]: nur diese Aufnahme beenden, nicht eine inzwischen neu begonnene.</summary>
+    private void MikroStoppen(int? lauf = null)
+    {
+        Mikrofon? m;
+        lock (mikroSperre)
+        {
+            if (lauf != null && lauf != mikroLauf) return;
+            m = mikro;
+            mikro = null;
+            mikroGewollt = false;
+            mikroPuffer.Clear();
+        }
+        if (m != null) _ = m.StoppenImHintergrund();
+    }
+
     private static readonly Dictionary<Key, string> Sondertasten = new()
     {
         [Key.Enter] = "enter", [Key.Tab] = "tab", [Key.Back] = "zurueck", [Key.Escape] = "esc", [Key.Delete] = "entf",
@@ -492,6 +608,7 @@ public sealed class FernFenster : Window
         ModsAngleichen();
         if (key == Key.F11) { VollbildUmschalten(); e.Handled = true; return; }
         if (key == Key.V && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { ZwischenablageTippen(); e.Handled = true; return; }
+        if (TasteHalten(key)) { e.Handled = true; return; }
         // AltGr (Strg+Alt) liefert Zeichen wie @ oder €: die kommen als Text.
         var altGr = mods.HasFlag(ModifierKeys.Control) && mods.HasFlag(ModifierKeys.Alt);
         var m = new List<string>();
@@ -606,7 +723,7 @@ public sealed class FernFenster : Window
                 var s = c.GetStream();
                 strom = s;
                 _ = Task.Run(() => Schreiben(s));
-                Senden(new Dictionary<string, object?> { ["token"] = token, ["maus"] = 2 }, 0x10);
+                Senden(new Dictionary<string, object?> { ["token"] = token, ["maus"] = 2, ["mikro"] = 1 }, 0x10);
                 Senden(Eingabe("schluesselbild"));
                 Haupt.Post(() => { if (!beendet) puls.Start(); });
                 Log("fernwartung", $"Fernwartung zu {ziel.Label} verbunden", wo: "Fernwartung");
@@ -626,7 +743,8 @@ public sealed class FernFenster : Window
             {
                 // Sonst hielte drüben eine tote Sitzung den Rechner wach und sperrte das Handy aus.
                 ausgang.Writer.TryComplete();
-                Haupt.Post(() => { puls.Stop(); ZeigerSetzen("pfeil", false); });
+                MikroStoppen();
+                Haupt.Post(() => { puls.Stop(); tastenUnten.Clear(); ZeigerSetzen("pfeil", false); });
                 try { c.Close(); } catch { }
                 lock (dekoderSperre) { dekoder?.Dispose(); dekoder = null; }
             }
@@ -685,6 +803,8 @@ public sealed class FernFenster : Window
                     infoErhalten = true;
                     using var d = JsonDocument.Parse(daten);
                     echteMaus = Zahl(d.RootElement, "maus") >= 2;
+                    echteTasten = Zahl(d.RootElement, "tasten") >= 1;
+                    fernMikro = Zahl(d.RootElement, "mikro") >= 1;
                     var w = Zahl(d.RootElement, "w");
                     var h = Zahl(d.RootElement, "h");
                     var ok = !d.RootElement.TryGetProperty("ok", out var oe) || oe.ValueKind != JsonValueKind.False;
@@ -713,6 +833,12 @@ public sealed class FernFenster : Window
                     using var d = JsonDocument.Parse(daten);
                     var gesperrt = d.RootElement.TryGetProperty("gesperrt", out var g) && g.ValueKind == JsonValueKind.True;
                     Haupt.Post(() => Title = $"Fernwartung – {ziel.Label}{(gesperrt ? " (gesperrt)" : "")}");
+                    break;
+                }
+            case 0x08:
+                {
+                    using var d = JsonDocument.Parse(daten);
+                    MikroAngefordert(d.RootElement.TryGetProperty("mikro", out var an) && an.ValueKind == JsonValueKind.True);
                     break;
                 }
             case 0x07:
@@ -768,7 +894,12 @@ public sealed class FernFenster : Window
         if (strom == null || beendet) return false;
         // Rückstau (Tunnel stockt): Mausbewegungen verwerfen, Klicks und Tasten behalten.
         if (verwerfbar && Volatile.Read(ref wartend) > 20) return false;
-        var nutz = JsonSerializer.SerializeToUtf8Bytes(j);
+        return RahmenSenden(typ, JsonSerializer.SerializeToUtf8Bytes(j), verwerfbar);
+    }
+
+    private bool RahmenSenden(byte typ, byte[] nutz, bool verwerfbar = false)
+    {
+        if (strom == null || beendet) return false;
         var rahmen = new byte[5 + nutz.Length];
         rahmen[0] = typ;
         BinaryPrimitives.WriteInt32BigEndian(rahmen.AsSpan(1), nutz.Length);
@@ -781,6 +912,7 @@ public sealed class FernFenster : Window
     private void Beenden()
     {
         beendet = true;
+        MikroStoppen();
         puls.Stop();
         ausgang.Writer.TryComplete();
         // Das Schließen beendet das Lesen; dessen finally räumt den Dekoder im Hintergrund weg (nie auf dem Oberflächenfaden auf die Sperre warten).
