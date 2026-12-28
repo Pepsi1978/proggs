@@ -135,11 +135,15 @@ KERNE=RE['kerne_je_lauf']; k.CreateJobObjectW.restype=w.HANDLE; k.SetInformation
 k.CreateIoCompletionPort.restype=w.HANDLE; k.CreateIoCompletionPort.argtypes=[w.HANDLE,w.HANDLE,ctypes.c_void_p,w.DWORD]; k.GetQueuedCompletionStatus.argtypes=[w.HANDLE,ctypes.POINTER(w.DWORD),ctypes.POINTER(ctypes.c_void_p),ctypes.POINTER(ctypes.c_void_p),w.DWORD]
 k.TerminateJobObject.argtypes=[w.HANDLE,w.UINT]; k.OpenProcess.restype=w.HANDLE; k.OpenProcess.argtypes=[w.DWORD,w.BOOL,w.DWORD]; k.GetExitCodeProcess.argtypes=[w.HANDLE,ctypes.POINTER(w.DWORD)]; k.CloseHandle.argtypes=[w.HANDLE]; nt=ctypes.WinDLL('ntdll'); nt.NtResumeProcess.argtypes=[w.HANDLE]
 n_=os.cpu_count() or 8; eng=vorrang()<2 and KERNE+4<n_<=64      # höchstens 12 Kerne je Lauf; nur der Einbau („!name“) darf alle
-e=dict(os.environ,**{q+'_NUM_THREADS':str(RE['faeden_je_lauf']) for q in ('OMP','OPENBLAS','MKL','NUMEXPR')})
+e=dict(os.environ,**{q+'_NUM_THREADS':str(RE['faeden_je_lauf']) for q in ('OMP','OPENBLAS','MKL','NUMEXPR')},OMP_WAIT_POLICY=os.environ.get('OMP_WAIT_POLICY','PASSIVE'))      # wartende Rechenfäden schlafen: numba startet so viele Fäden, wie der Rechner Kerne hat, auch wenn der Lauf nur wenige bekommt; aktives Warten machte kleine Aufrufe hundertmal langsamer. Ergebnis bitgleich
 # KARTE : Blender-Bilder zeichnet die Grafikkarte, solange niemand spielt und genug Grafikspeicher frei ist. Ein Lauf zugleich; sonst wie bisher Prozessor. Abschalten: Datei KARTE_AUS oder --ohne-karte
 kf=None
 def karte_frei():
     if '--ohne-karte' in arg or os.path.exists(Z+'/KARTE_AUS') or os.path.exists(Z+'/PAUSE'): return False
+    try:      # in rund 10 ms, siehe unreal_lage.py; der alte Weg darunter bleibt als Ersatz
+        import unreal_lage as ul; ul.NAME=EIN['unreal']['editor_prozess']; ul.GRENZE_GB=float(KA.get('editor_gb',25)); f=ul.frei_mb()
+        if f is not None: return f>=KA['frei_mb'] and not ul.besetzt()
+    except Exception: pass
     try:
         if float(subprocess.run(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=8,creationflags=0x08000000).stdout.split()[0])<KA['frei_mb']: return False
         return 'JA' not in subprocess.run(['powershell.exe','-NoProfile','-Command',"if(Get-CimInstance Win32_Process -Filter \"Name='"+EIN['unreal']['editor_prozess']+"'\" | ? CommandLine -match ' -game'){'JA'}"],capture_output=True,text=True,timeout=20,creationflags=0x08000000).stdout

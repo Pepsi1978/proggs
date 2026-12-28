@@ -10,7 +10,13 @@ if __name__=='__main__' and 'einrichten' in sys.argv:      # python karte_leihen
 import bpy,time,subprocess,msvcrt
 Z=os.environ.get('KARTE_ZWISCHEN',''); S=os.environ.get('KARTE_SPERRE',Z+'sperre/karte_bild.txt'); ST={'f':None,'dev':None,'t':0.,'spiel':(0.,'')}; N=max(1,int(os.environ.get('KARTE_ZUGLEICH','2')))
 def _ruf(b,t): return subprocess.run(b,capture_output=True,text=True,timeout=t,creationflags=0x08000000).stdout
-def _spiel():      # läuft das Spiel? 15 s gemerkt, der Aufruf kostet sonst je Bild rund eine Sekunde
+try:      # Lage in rund 10 ms statt 450 ms (PowerShell, nvidia-smi), deshalb vor JEDEM Bild frisch. unreal_lage.py liegt zwei Ordner höher bei den Werkzeugen
+    import importlib.util as _iu; _s=_iu.spec_from_file_location('unreal_lage',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','unreal_lage.py')); LAGE=_iu.module_from_spec(_s); _s.loader.exec_module(LAGE)
+except Exception as _e: LAGE=None; print('KARTE: unreal_lage.py fehlt, langsamer Weg,',_e,flush=True)
+def _spiel():      # läuft das Spiel, oder hält der Editor eine große Karte (KARTE_EDITOR_GB, Vorgabe 25)? Dann wird der Grafikspeicher zu knapp: eckige Schatten, fehlende Pflanzen
+    if LAGE:
+        try: return LAGE.besetzt()
+        except Exception as e: return f'Unreal-Prüfung: {e}'
     if time.time()-ST['spiel'][0]>15:
         try: g='Spiel läuft' if 'JA' in _ruf(['powershell.exe','-NoProfile','-Command',"if(Get-CimInstance Win32_Process -Filter \"Name='"+os.environ.get('KARTE_EDITOR','UnrealEditor.exe')+"'\" | ? CommandLine -match ' -game'){'JA'}"],25) else ''
         except Exception as e: g=f'Spielprüfung: {e}'
@@ -18,7 +24,7 @@ def _spiel():      # läuft das Spiel? 15 s gemerkt, der Aufruf kostet sonst je 
     return ST['spiel'][1]
 def _darf(andere):      # andere: so viele Bilder zeichnet die Karte schon; für jedes bleibt noch einmal dieselbe Menge frei, weil es seinen Speicher vielleicht noch nicht belegt hat
     if os.path.exists(Z+'KARTE_AUS') or os.path.exists(Z+'PAUSE'): return 'gesperrt'
-    try: frei=float(_ruf(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],8).split()[0])
+    try: frei=LAGE and LAGE.frei_mb() or float(_ruf(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],8).split()[0])
     except Exception as e: return f'nvidia-smi: {e}'
     m=float(os.environ.get('KARTE_FREI_MB','7500'))
     if frei<m: return f'nur {frei:.0f} MB frei'
