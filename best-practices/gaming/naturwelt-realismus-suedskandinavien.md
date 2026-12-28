@@ -48,3 +48,12 @@ Mangel jeweils an drei bis fünf Orten gesehen und an Fotos aus dem Kern belegt.
 
 ## 5. Hauptquellen
 Länsstyrelsen Västra Götaland (Tresticklan, Rapport 2012:151 zu Wegrändern am Ånimmen, Naturbeschreibungen Dalsland und Bohuslän) · Länsstyrelsen Värmland 2012 (Holzzaun) · Fredrikstad kommune 2019, artenreiche Straßenränder · Riksskogstaxeringen (Totholz, Bodenvegetation) · Skogsstyrelsen (Schonung, alte Bäume) · Trafikverket und Statens vegvesen (Straße, Bahn) · SGU (Bodenarten Dals-Ed) · GBIF.
+
+## 6. Straßenrand und Wiese Anfang August (Ergänzung 28.12.2026)
+
+- **Mahd Schweden (Trafikverket SBV, Tab. 84.151):** 0 bis 1,6 m ab Fahrbahnkante vom 26.06. bis 31.07. (Klasse A und B), Rest bei Klasse B erst 15.08. bis 15.09.; nach dem Schnitt höchstens 15 cm. Also innen kurz, außen (Graben, Böschung) hoch.
+- **Privatwege (Trafikverket 2012:141):** Mahd im Spätsommer, mindestens 2 m; Graben mindestens 0,4 m tief, Innenböschung 1:3, außen 1:1,5.
+- **Norwegen (R610, Ausgabe 2014):** 4 bis 8 m, zweite Mahd 01.08. bis 15.09., höchstens 15 cm.
+- **Strohfarbe nicht aus Dürrejahr-Fotos ableiten:** Sommer 2018 lässt Ränder und Wiesen fast ganz strohig wirken; andere Jahre zeigen oft grüne Ränder. Vor jedem Farbvergleich das Aufnahmejahr prüfen.
+- **Stroh im Normaljahr (Schätzung an Fotos):** frische Brache 30 bis 50 %, trocken 50 bis 70 %, feucht 10 bis 25 %, Futterwiese 5 bis 15 %; im Wald am Weg fast keines.
+- Quellen: https://bransch.trafikverket.se/contentassets/df7c513d065a405fbf2e0e412b36d3a7/standardbeskrivning-basunderhall-vag-sbv_250930.pdf · https://www.vegvesen.no/globalassets/fag/handboker/hb-r610.pdf · http://www.lisselbo.se/wp-content/uploads/2019/05/2012_141_Drift_och_underhall_av_enskilda_vagar_3.pdf
