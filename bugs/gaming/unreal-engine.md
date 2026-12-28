@@ -516,6 +516,11 @@ Best Practice: `best-practices/gaming/unreal-agentenmanagement-und-leistung.md`.
 - **Buffer-Ansichten im Spiel (`-game`) stürzen ab:** `ShowFlag.VisualizeBuffer 1` findet dort seine Materialien nicht. Einzelne Bildebenen nur im Editor ansehen.
 - **Editor über dem Grafikspeicher-Budget, Spiel nicht:** Mit großem `r.Streaming.PoolSize` (20000 bei 32 GB) erscheinen im Editor eckige Schatten und glatte Oberflächen. Fix: nur im Editor eine kleinere Grenze (12000) setzen; Kontrollbilder zusätzlich im echten Spiel aufnehmen.
 
+## 34. Geländebau mit Nanite belegt fast den ganzen Arbeitsspeicher, Prüfungen auf feste Texturnamen veralten (selbst erlebt, 5.9.0, 28.12.2026, 07:21)
+- **Symptom:** Beim Nanite-Bau eines großen Geländes stieg der Editor auf 95 bis 107 GB (von 128 GB), frei blieben 7 GB. Claude Code beendete dabei von selbst seine Hintergrundläufe, auch den Einbau; Unreal rechnete unbeirrt weiter. **Abhilfe:** vorher alle Nebenläufe bremsen, den Geländeschritt mit frischem Editor und leerer Karte fahren, danach sichern und neu starten. Bricht nur der Begleitlauf ab: nicht neu beginnen, sondern den Unreal-Schritt zu Ende laufen lassen, seine Ausgabe prüfen, sichern, an derselben Stelle fortsetzen.
+- **Symptom:** Ein Einbauschritt hält an, obwohl alles richtig aussieht. **Ursache:** Die Nachprüfung verlangte einen festen Texturnamen, ein späterer Schritt hatte längst eine bessere Textur eingesetzt. **Abhilfe:** auf die Eigenschaft prüfen (gescannte Textur gesetzt, richtiger Kanal), nicht auf einen Namen.
+- **Symptom:** Der Lauf mit der Option „Editor ist offen“ wartet minutenlang. **Ursache:** Es lief gar kein Editor. **Abhilfe:** vor jedem solchen Lauf Prozess und Anschluss prüfen und sofort ablehnen.
+
 ## Quellenschlüssel zu Abschnitt 2
 
 Epic, direkt gelesen:
