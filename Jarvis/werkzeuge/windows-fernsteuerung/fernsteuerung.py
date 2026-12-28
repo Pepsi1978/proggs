@@ -129,13 +129,24 @@ M_RAD, M_RAD_QUER, M_VIRTUELL, M_ABSOLUT = 0x0800, 0x1000, 0x4000, 0x8000
 T_ERWEITERT, T_HOCH, T_UNICODE = 0x0001, 0x0002, 0x0004
 
 
-def senden_eingaben(liste) -> None:
+_abgelehnt_gemeldet = 0.0
+
+
+def senden_eingaben(liste) -> bool:
+    """False, wenn Windows nicht alles annahm (Sperrbildschirm, sichere UAC-Abfrage)."""
+    global _abgelehnt_gemeldet
     if not liste:
-        return
+        return True
     feld = (INPUT * len(liste))(*liste)
     n = user32.SendInput(len(liste), feld, ctypes.sizeof(INPUT))
-    if n != len(liste):
-        log(f"Windows nahm nur {n} von {len(liste)} Eingaben an (Fehler {ctypes.get_last_error()})")
+    if n == len(liste):
+        return True
+    fehler = ctypes.get_last_error()
+    # Mausbewegungen kommen bis zu 100-mal je Sekunde: höchstens alle 10 s eine Zeile.
+    if time.monotonic() - _abgelehnt_gemeldet > 10:
+        _abgelehnt_gemeldet = time.monotonic()
+        log(f"Windows nahm nur {n} von {len(liste)} Eingaben an (Fehler {fehler})")
+    return False
 
 
 def maus_eingabe(flags, x=0, y=0, daten=0) -> INPUT:
@@ -240,27 +251,41 @@ class CURSORINFO(ctypes.Structure):
 user32.GetCursorInfo.argtypes = [ctypes.POINTER(CURSORINFO)]
 user32.LoadCursorW.argtypes = [wt.HINSTANCE, ctypes.c_void_p]
 user32.LoadCursorW.restype = ctypes.c_void_p
+user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
 user32.GetClipCursor.argtypes = [ctypes.POINTER(wt.RECT)]
 ZEIGER = {user32.LoadCursorW(None, nr): name for nr, name in (
     (32512, "pfeil"), (32513, "text"), (32514, "warten"), (32515, "kreuz"), (32642, "nwse"), (32643, "nesw"),
     (32644, "we"), (32645, "ns"), (32646, "alle"), (32648, "nein"), (32649, "hand"), (32650, "start"))}
 
 
-def zeiger_stand(taste_gedrueckt: bool):
+def _eingesperrt() -> bool:
+    """Zeiger auf einen Teil des Bildschirms begrenzt, oder das vordere Fenster füllt den ganzen Hauptbildschirm (Vollbildspiel)."""
+    r = wt.RECT()
+    user32.GetClipCursor(ctypes.byref(r))
+    if r.right - r.left < user32.GetSystemMetrics(78) or r.bottom - r.top < user32.GetSystemMetrics(79) - 100:
+        return True
+    vorne = user32.GetForegroundWindow()
+    if not vorne or not user32.GetWindowRect(vorne, ctypes.byref(r)):
+        return False
+    klasse = ctypes.create_unicode_buffer(32)
+    user32.GetClassNameW(vorne, klasse, 32)
+    w, h = bildschirm_groesse()
+    return klasse.value not in ("Progman", "WorkerW") and (r.left, r.top, r.right, r.bottom) == (0, 0, w, h)
+
+
+def zeiger_stand(taste_gedrueckt: bool, vorher_sichtbar: bool = True):
     """(Zeigerform, gefangen). Gefangen: Das Programm hat den Zeiger versteckt und liest nur noch die Bewegung selbst (Unreal beim
-    Ziehen in der Ansicht, Spiele mit Mausblick). Ohne gedrückte Taste zählt das nur, wenn es ihn auch eingesperrt hat; beim Tippen
-    versteckt Windows den Zeiger nämlich ebenfalls."""
+    Ziehen in der Ansicht, Spiele mit Mausblick). Mit gedrückter Taste zählt das nur, wenn er vor dem Druck zu sehen war (sonst zeichnet das
+    Programm ihn selbst), ohne Taste nur, wenn er eingesperrt ist; beim Tippen versteckt Windows ihn nämlich ebenfalls."""
     i = CURSORINFO(cbSize=ctypes.sizeof(CURSORINFO))
     if not user32.GetCursorInfo(ctypes.byref(i)):
         return "pfeil", False
+    # 2 = von Windows nach Finger- oder Stiftbedienung ausgeblendet; ohne angeschlossene Maus zeigt Windows ebenfalls keinen.
+    if i.flags & 2 or (not i.flags & 1 and not user32.GetSystemMetrics(19)):
+        return "pfeil", False
     if i.flags & 1 and i.hCursor:
         return ZEIGER.get(i.hCursor, "pfeil"), False
-    if taste_gedrueckt:
-        return "weg", True
-    r = wt.RECT()
-    user32.GetClipCursor(ctypes.byref(r))
-    eng = r.right - r.left < user32.GetSystemMetrics(78) or r.bottom - r.top < user32.GetSystemMetrics(79) - 100
-    return "weg", bool(eng)
+    return "weg", (taste_gedrueckt and vorher_sichtbar) or _eingesperrt()
 
 
 class Wachhalter:
@@ -314,6 +339,7 @@ class Eingabe:
         self.tasten = []  # gedrückte Maustasten der echten Maus („knopf“), in Reihenfolge
         self.gehalten = []  # dafür gehaltene Zusatztasten (Strg+Klick, Alt+Ziehen …)
         self.gefangen = False
+        self.nachholen = False  # ein Loslassen wurde abgelehnt; nach dem Entsperren wiederholen
         self.meldung = lambda text: None
 
     def _punkt(self, j):
@@ -333,6 +359,19 @@ class Eingabe:
         namen = [str(x).lower() for x in j.get("m", [])]
         return list(dict.fromkeys(c for m, c in MODS if m in namen))
 
+    def _fest(self, j) -> bool:
+        """Zeiger gefangen: feste Stellen der Live-Bedienung nicht anspringen. Computer Use (befehle.py) bewegt immer."""
+        return self.gefangen and bool(j.get("live"))
+
+    def _mods_angleichen(self, j):
+        """Strg, Umschalt oder Alt mitten im Ziehen gedrückt oder losgelassen."""
+        if not self.tasten:
+            return
+        soll = self._mods(j)
+        weg, neu = [c for c in self.gehalten if c not in soll], [c for c in soll if c not in self.gehalten]
+        if senden_eingaben([taste_eingabe(c, 0, T_HOCH) for c in reversed(weg)] + [taste_eingabe(c) for c in neu]):
+            self.gehalten = soll
+
     def _knopf(self, j):
         """Maustaste wirklich drücken oder loslassen, so lange wie am anderen Rechner. Zusatztasten bleiben bis zum Loslassen unten."""
         b = str(j.get("b", "links"))
@@ -340,7 +379,7 @@ class Eingabe:
             return
         runter, hoch, wert = MAUSTASTEN[b]
         # Gefangener Zeiger: Ein Sprung an eine feste Stelle würde die Ansicht verreißen.
-        liste = [] if self.gefangen else [self._bewegen(j)]
+        liste = [] if self._fest(j) else [self._bewegen(j)]
         if j.get("an"):
             for c in self._mods(j):
                 if c not in self.gehalten:
@@ -349,30 +388,37 @@ class Eingabe:
             if b not in self.tasten:
                 self.tasten.append(b)
             liste.append(maus_eingabe(runter, daten=wert))
+            senden_eingaben(liste)
         elif b in self.tasten:
-            self.tasten.remove(b)
             liste.append(maus_eingabe(hoch, daten=wert))
-            if not self.tasten:
+            letzte = self.tasten == [b]
+            if letzte:
                 liste += [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)]
+            if not senden_eingaben(liste):
+                self.nachholen = True
+                return
+            self.tasten.remove(b)
+            if letzte:
                 self.gehalten = []
-        senden_eingaben(liste)
 
     def ausfuehren(self, j):
         t = j.get("t")
-        if t not in ("bewegen", "ziehen", "relativ", "text", "entsperren", "scrollen"):
+        if t not in ("bewegen", "ziehen", "relativ", "mods", "text", "entsperren", "scrollen"):
             log(f"Eingabe: {t} {j.get('k', '')}{j.get('b', '')}{'' if 'an' not in j else ' runter' if j['an'] else ' hoch'}")
         if t in ("bewegen", "ziehen"):
-            if not self.gefangen:
+            if not self._fest(j):
                 senden_eingaben([self._bewegen(j)])
         elif t == "relativ":
             senden_eingaben([maus_eingabe(M_BEWEGEN, int(j.get("dx", 0)), int(j.get("dy", 0)))])
         elif t == "knopf":
             self._knopf(j)
+        elif t == "mods":
+            self._mods_angleichen(j)
         elif t == "klick":
             n = min(max(int(j.get("n", 1)), 1), 3)
             if j.get("doppel"):
                 n = 1  # zweiter Klick eines Doppelklicks: der erste kam schon beim ersten Tippen
-            mods = list(dict.fromkeys(c for m, c in MODS if m in [str(x).lower() for x in j.get("m", [])]))
+            mods = [c for c in self._mods(j) if c not in self.gehalten]
             liste = [self._bewegen(j)] + [taste_eingabe(c) for c in mods]
             for _ in range(n):
                 liste += [maus_eingabe(M_LINKS_RUNTER), maus_eingabe(M_LINKS_HOCH)]
@@ -388,7 +434,7 @@ class Eingabe:
         elif t == "scrollen":
             # Finger nach unten schiebt den Inhalt nach unten (wie am Mac); 120 = eine Rastung, etwa 50 Pixel.
             dx, dy = float(j.get("dx", 0)), float(j.get("dy", 0))
-            liste = [self._bewegen(j)] if "x" in j and not self.gefangen else []
+            liste = [self._bewegen(j)] if "x" in j and not self._fest(j) else []
             mods = [c for c in self._mods(j) if c not in self.gehalten]  # Strg+Rad zoomt
             liste += [taste_eingabe(c) for c in mods]
             if dy:
@@ -406,9 +452,11 @@ class Eingabe:
             if self.gedrueckt:
                 senden_eingaben([maus_eingabe(M_LINKS_HOCH)])
                 self.gedrueckt = False
-            senden_eingaben([maus_eingabe(MAUSTASTEN[b][1], daten=MAUSTASTEN[b][2]) for b in self.tasten]
-                            + [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)])
-            self.tasten, self.gehalten, self.gefangen = [], [], False
+            self.gefangen = False
+            self.nachholen = not senden_eingaben([maus_eingabe(MAUSTASTEN[b][1], daten=MAUSTASTEN[b][2]) for b in self.tasten]
+                                                 + [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)])
+            if not self.nachholen:
+                self.tasten, self.gehalten = [], []
         elif t == "entsperren":
             self.meldung("Den Windows-Sperrbildschirm lässt Windows aus der Ferne nicht bedienen. Bitte den PC einmal am Gerät entsperren.")
 
@@ -447,11 +495,13 @@ class Eingabe:
         # Mit Zusatztaste zählt die Taste, nicht das Zeichen: Strg+C bleibt auch bei großem „C“ Kopieren, nicht Strg+Umschalt+C.
         if not (gewaehlt and name.isalpha() and len(name) == 1):
             gewaehlt += [c for c in noetig if c not in gewaehlt]
-        liste = [taste_eingabe(c, 0, T_ERWEITERT if c in ERWEITERT else 0) for c in gewaehlt]
+        # Was die Maus beim Ziehen gerade hält, bleibt unten.
+        eigene = [c for c in gewaehlt if c not in self.gehalten]
+        liste = [taste_eingabe(c, 0, T_ERWEITERT if c in ERWEITERT else 0) for c in eigene]
         f = T_ERWEITERT if vk in ERWEITERT else 0
         if vk not in gewaehlt:
             liste += [taste_eingabe(vk, 0, f), taste_eingabe(vk, 0, f | T_HOCH)]
-        liste += [taste_eingabe(c, 0, (T_ERWEITERT if c in ERWEITERT else 0) | T_HOCH) for c in reversed(gewaehlt)]
+        liste += [taste_eingabe(c, 0, (T_ERWEITERT if c in ERWEITERT else 0) | T_HOCH) for c in reversed(eigene)]
         senden_eingaben(liste)
 
 
@@ -677,17 +727,18 @@ class Sitzung:
         finally:
             self.stop()
 
-    def senden(self, typ, nutz: bytes):
+    def senden(self, typ, nutz: bytes) -> bool:
         if not self.offen:
-            return
+            return False
         d = bytes([typ]) + struct.pack(">I", len(nutz)) + nutz
         try:
             self.schlange.put_nowait(d)
+            return True
         except queue.Full:
-            pass
+            return False
 
-    def senden_json(self, typ, obj):
-        self.senden(typ, json.dumps(obj).encode("utf-8"))
+    def senden_json(self, typ, obj) -> bool:
+        return self.senden(typ, json.dumps(obj).encode("utf-8"))
 
     def bild(self, au: bytes):
         """Bild nur senden, wenn die Leitung mitkommt; bei Rückstau bis zum nächsten Schlüsselbild verwerfen
@@ -756,17 +807,25 @@ class Dienst:
 
     def _zeiger(self):
         """Zeigerform laufend melden: Die Gegenseite zeigt sie am eigenen, verzögerungsfreien Mauszeiger."""
+        ohne_taste = sichtbar = time.monotonic()
         while True:
             s = self.sitzung
             if s is None or not s.echte_maus:
+                self.eingabe_.gefangen = False
                 time.sleep(0.3)
                 continue
             try:
-                stand = zeiger_stand(bool(self.eingabe_.tasten))
+                gedrueckt = bool(self.eingabe_.tasten)
+                # Kurz unsichtbar zwischen zwei Zügen zählt noch als sichtbar.
+                stand = zeiger_stand(gedrueckt, ohne_taste - sichtbar < 0.5)
+                if not gedrueckt:
+                    ohne_taste = time.monotonic()
+                    if stand[0] != "weg":
+                        sichtbar = ohne_taste
                 self.eingabe_.gefangen = stand[1]
-                if stand != s.zeiger:
+                # Bei vollem Rückstau geht nichts raus: dann beim nächsten Durchgang wieder.
+                if stand != s.zeiger and s.senden_json(0x07, {"zeiger": stand[0], "gefangen": stand[1]}):
                     s.zeiger = stand
-                    s.senden_json(0x07, {"zeiger": stand[0], "gefangen": stand[1]})
             except Exception as e:
                 log(f"Zeiger: {e}")
                 time.sleep(1)
@@ -780,6 +839,9 @@ class Dienst:
             self.eingabe_.meldung = lambda text, s=s: s.senden_json(0x04, {"meldung": text})
             self.wach.aktiv = True
             self.fehlstarts = 0
+            if alt is not None and alt is not s:
+                # beendet(alt) greift nicht mehr, die neue Sitzung steht schon: gedrückte Tasten der alten hier loslassen.
+                self.eingaben.put({"t": "loslassen"})
         if alt is not None and alt is not s:
             alt.stop()
         t, g, gs = self.zustand
@@ -892,6 +954,7 @@ class Dienst:
         if t == "puls" or t == "schluesselbild":
             # Schlüsselbilder kommen ohnehin alle 2 s (siehe SCHLUESSEL_ABSTAND).
             return
+        j["live"] = True
         self.eingaben.put(j)
 
     def beendet(self, s: Sitzung):
@@ -928,6 +991,9 @@ class Dienst:
             if war_gesperrt and not gs and s:
                 log("entsperrt, Aufnahme neu")
                 self.aufnahme_starten()
+            if not gs and self.eingabe_.nachholen:
+                self.eingabe_.nachholen = False
+                self.eingaben.put({"t": "loslassen"})
             war_gesperrt = gs
             if s is None and self.virtuell.aktiv and self.befehle is not None and self.befehle.werkzeug_bis and not self.befehle.haelt():
                 threading.Thread(target=self.befehle.virtuell_freigeben, daemon=True, name="virtuell-aus").start()

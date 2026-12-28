@@ -189,17 +189,20 @@ public sealed class FernFenster : Window
         bild.MouseUp += MausHoch;
         bild.MouseMove += MausBewegt;
         nachzug = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(10) };
-        nachzug.Tick += (_, _) => BewegungSenden();
+        nachzug.Tick += (_, _) => { if (gefangen) RelativSenden(); else BewegungSenden(); };
         // Geht der Fang verloren (Alt+Tab, Windows-Taste, UAC mitten im Ziehen), bleibt die Taste drüben sonst gedrückt.
-        bild.LostMouseCapture += (_, _) => TasteLoslassen();
+        bild.LostMouseCapture += (_, _) => { TasteLoslassen(); FangSetzen(false); };
         Deactivated += (_, _) => { TasteLoslassen(); FangSetzen(false); };
-        Activated += (_, _) => FangSetzen(fangGewuenscht);
+        // Beim Zurückkommen fängt erst ein Klick ins Bild den Zeiger wieder: So bleiben Titelleiste und „Schließen“ erreichbar.
+        LocationChanged += (_, _) => { if (gefangen) Zentrieren(); };
+        bild.SizeChanged += (_, _) => { if (gefangen) Zentrieren(); };
+        PreviewKeyUp += (_, _) => ModsAngleichen();
         bild.MouseWheel += (_, e) =>
         {
             // 120 = eine Rastung, etwa 50 Bildpunkte; positiv = nach oben wie am Handy.
             var weg = (int)Math.Round(e.Delta / 120.0 * 50);
             var quer = Keyboard.Modifiers == ModifierKeys.Shift;
-            Rollen(Punkt(e), quer ? weg : 0, quer ? 0 : weg);
+            Rollen(gefangen ? letzterPunkt : Punkt(e), quer ? weg : 0, quer ? 0 : weg);
             e.Handled = true;
         };
         // Seitlich kippendes Rad: WPF kennt dafür kein Ereignis.
@@ -240,6 +243,10 @@ public sealed class FernFenster : Window
     private Point druckOrt;
     private (double X, double Y) druckPunkt;
     private MouseButton druckTaste;
+    private DateTime druckZeit;
+    private string gesendeteMods = "";
+    private bool fangHinweis;
+    private string zeigerForm = "pfeil";
     private readonly DispatcherTimer nachzug;
     /// <summary>Ein Programm drüben hat den Zeiger versteckt und liest nur die Bewegung (Unreal-Ansicht, Spiele): Der Zeiger hier steht dann fest.</summary>
     private bool gefangen, fangGewuenscht;
@@ -267,18 +274,44 @@ public sealed class FernFenster : Window
     private void KnopfSenden(MouseButton b, bool an, (double X, double Y) p)
     {
         nachzug.Stop();
-        if (echteMaus) Senden(Eingabe("knopf", ("b", Tastenname(b)), ("an", an), ("x", p.X), ("y", p.Y), ("m", an ? Zusatztasten() : Array.Empty<string>())));
+        if (gefangen) RelativSenden(sofort: true);
+        if (echteMaus)
+        {
+            var m = an ? Zusatztasten() : Array.Empty<string>();
+            if (an) gesendeteMods = string.Join("+", m);
+            Senden(Eingabe("knopf", ("b", Tastenname(b)), ("an", an), ("x", p.X), ("y", p.Y), ("m", m)));
+        }
         else if (b == MouseButton.Left) Senden(Eingabe(an ? "runter" : "hoch", ("x", p.X), ("y", p.Y)));
         else if (b == MouseButton.Right && !an) Senden(Eingabe("rechtsklick", ("x", p.X), ("y", p.Y)));
+    }
+
+    /// <summary>Strg, Umschalt oder Alt mitten im Ziehen gedrückt oder losgelassen: drüben nachziehen (Kopieren statt Verschieben).</summary>
+    private void ModsAngleichen()
+    {
+        if (!echteMaus || gedrueckt.Count == 0) return;
+        var m = Zusatztasten();
+        var t = string.Join("+", m);
+        if (t == gesendeteMods) return;
+        gesendeteMods = t;
+        Senden(Eingabe("mods", ("m", m)));
     }
 
     private void MausRunter(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
         if (Content is UIElement flaeche) Keyboard.Focus(flaeche);
+        if (fangGewuenscht && !gefangen) { letzterPunkt = Punkt(e); FangSetzen(true); }
+        if (gefangen)
+        {
+            // Der Zeiger hier steht fest in der Bildmitte; es gilt die Stelle von vor dem Fang.
+            if (!gedrueckt.Contains(e.ChangedButton)) gedrueckt.Add(e.ChangedButton);
+            imTotbereich = false;
+            KnopfSenden(e.ChangedButton, true, letzterPunkt);
+            return;
+        }
         // Der zweite Klick trifft genau dieselbe Stelle wie der erste, sonst erkennt Windows drüben keinen Doppelklick.
         var p = e.ClickCount >= 2 && e.ChangedButton == druckTaste ? druckPunkt : Punkt(e);
-        druckPunkt = p; druckTaste = e.ChangedButton; druckOrt = e.GetPosition(bild);
+        druckPunkt = p; druckTaste = e.ChangedButton; druckOrt = e.GetPosition(bild); druckZeit = DateTime.UtcNow;
         letzterPunkt = p;
         if (!echteMaus && e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
         {
@@ -299,25 +332,21 @@ public sealed class FernFenster : Window
         KnopfSenden(e.ChangedButton, false, letzterPunkt);
         if (gedrueckt.Count > 0) return;
         imTotbereich = false;
-        bild.ReleaseMouseCapture();
+        if (!gefangen) bild.ReleaseMouseCapture();
     }
 
     private void MausBewegt(object sender, MouseEventArgs e)
     {
         if (gefangen)
         {
-            if ((DateTime.UtcNow - letzteBewegung).TotalMilliseconds < 8 || !GetCursorPos(out var jetzt)) return;
-            int dx = jetzt.X - mitte.X, dy = jetzt.Y - mitte.Y;
-            if (dx == 0 && dy == 0) return;
-            letzteBewegung = DateTime.UtcNow;
-            Senden(Eingabe("relativ", ("dx", dx), ("dy", dy)), verwerfbar: true);
-            SetCursorPos(mitte.X, mitte.Y);
+            RelativSenden();
             return;
         }
         if (imTotbereich && gedrueckt.Count > 0)
         {
             var weg = e.GetPosition(bild) - druckOrt;
-            if (Math.Abs(weg.X) < Totbereich && Math.Abs(weg.Y) < Totbereich) return;
+            // Wer länger hält, will ziehen: Dann zählt auch die kleinste Bewegung (ein Zeichen markieren, Regler fein stellen).
+            if (Math.Abs(weg.X) < Totbereich && Math.Abs(weg.Y) < Totbereich && (DateTime.UtcNow - druckZeit).TotalMilliseconds < 500) return;
             imTotbereich = false;
         }
         letzterPunkt = Punkt(e);
@@ -329,9 +358,31 @@ public sealed class FernFenster : Window
     private void BewegungSenden()
     {
         nachzug.Stop();
-        if (gefangen) return;
         letzteBewegung = DateTime.UtcNow;
-        Senden(Eingabe(gedrueckt.Contains(MouseButton.Left) ? "ziehen" : "bewegen", ("x", letzterPunkt.X), ("y", letzterPunkt.Y)), verwerfbar: true);
+        var ok = Senden(Eingabe(gedrueckt.Contains(MouseButton.Left) ? "ziehen" : "bewegen", ("x", letzterPunkt.X), ("y", letzterPunkt.Y)), verwerfbar: true);
+        if (!ok && strom != null && !beendet) nachzug.Start(); // Rückstau: die Endlage später nachreichen
+    }
+
+    /// <summary>Weg seit der Bildmitte senden und den Zeiger dorthin zurücksetzen; bei Rückstau bleibt er stehen, der Weg geht also nicht verloren.</summary>
+    private void RelativSenden(bool sofort = false)
+    {
+        nachzug.Stop();
+        if (!GetCursorPos(out var jetzt)) return;
+        int dx = jetzt.X - mitte.X, dy = jetzt.Y - mitte.Y;
+        if (dx == 0 && dy == 0) return;
+        if (sofort || (DateTime.UtcNow - letzteBewegung).TotalMilliseconds >= 8)
+        {
+            letzteBewegung = DateTime.UtcNow;
+            if (Senden(Eingabe("relativ", ("dx", dx), ("dy", dy)), verwerfbar: true)) { SetCursorPos(mitte.X, mitte.Y); return; }
+        }
+        if (strom != null && !beendet) nachzug.Start();
+    }
+
+    private void Zentrieren()
+    {
+        var m = bild.PointToScreen(new Point(bild.ActualWidth / 2, bild.ActualHeight / 2));
+        mitte = new PunktPx { X = (int)m.X, Y = (int)m.Y };
+        SetCursorPos(mitte.X, mitte.Y);
     }
 
     private void Rollen((double X, double Y) p, int dx, int dy)
@@ -348,38 +399,60 @@ public sealed class FernFenster : Window
         imTotbereich = false;
         foreach (var b in tasten)
             if (echteMaus || b == MouseButton.Left) KnopfSenden(b, false, letzterPunkt);
-        if (bild.IsMouseCaptured) bild.ReleaseMouseCapture();
+        if (!gefangen && bild.IsMouseCaptured) bild.ReleaseMouseCapture();
     }
 
     private void FangSetzen(bool an)
     {
-        an = an && IsActive && bild.IsVisible && !beendet;
+        an = an && IsActive && bild.IsVisible && !beendet && (gedrueckt.Count > 0 || bild.IsMouseOver);
         if (an == gefangen) return;
         if (an)
         {
-            GetCursorPos(out rueckkehr);
-            var m = bild.PointToScreen(new Point(bild.ActualWidth / 2, bild.ActualHeight / 2));
-            mitte = new PunktPx { X = (int)m.X, Y = (int)m.Y };
+            nachzug.Stop();
+            // Beim Ziehen setzt das Programm drüben den Zeiger an die Druckstelle zurück, also auch hier.
+            if (gedrueckt.Count > 0)
+            {
+                var d = bild.PointToScreen(druckOrt);
+                rueckkehr = new PunktPx { X = (int)d.X, Y = (int)d.Y };
+                letzterPunkt = druckPunkt;
+            }
+            else
+            {
+                GetCursorPos(out rueckkehr);
+                if (!fangHinweis) { fangHinweis = true; Meldung("Das Programm drüben steuert jetzt mit der Maus. Alt+Tab gibt sie frei."); }
+            }
             gefangen = true;
-            SetCursorPos(mitte.X, mitte.Y);
+            Zentrieren();
+            // Sonst verließe eine schnelle Bewegung das Bild, und nichts holte den Zeiger zurück.
+            bild.CaptureMouse();
         }
         else
         {
             gefangen = false;
             SetCursorPos(rueckkehr.X, rueckkehr.Y);
+            if (gedrueckt.Count == 0 && bild.IsMouseCaptured) bild.ReleaseMouseCapture();
         }
+        ZeigerZeigen();
     }
 
     private void ZeigerSetzen(string form, bool fang)
     {
-        bild.Cursor = form switch
+        zeigerForm = form;
+        // Nur ein neuer Fang greift von selbst; nach Alt+Tab erst wieder ein Klick ins Bild.
+        var neu = fang != fangGewuenscht;
+        fangGewuenscht = fang;
+        if (neu) FangSetzen(fang);
+        ZeigerZeigen();
+    }
+
+    private void ZeigerZeigen()
+    {
+        bild.Cursor = zeigerForm switch
         {
             "text" => Cursors.IBeam, "warten" => Cursors.Wait, "kreuz" => Cursors.Cross, "nwse" => Cursors.SizeNWSE, "nesw" => Cursors.SizeNESW,
             "we" => Cursors.SizeWE, "ns" => Cursors.SizeNS, "alle" => Cursors.SizeAll, "nein" => Cursors.No, "hand" => Cursors.Hand,
-            "start" => Cursors.AppStarting, "weg" => Cursors.None, _ => Cursors.Arrow,
+            "start" => Cursors.AppStarting, "weg" => fangGewuenscht && !gefangen ? Cursors.Arrow : Cursors.None, _ => Cursors.Arrow,
         };
-        fangGewuenscht = fang;
-        FangSetzen(fang);
     }
 
     private static Border Knopf(UIElement inhalt, Action aktion)
@@ -416,6 +489,7 @@ public sealed class FernFenster : Window
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
+        ModsAngleichen();
         if (key == Key.F11) { VollbildUmschalten(); e.Handled = true; return; }
         if (key == Key.V && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { ZwischenablageTippen(); e.Handled = true; return; }
         // AltGr (Strg+Alt) liefert Zeichen wie @ oder €: die kommen als Text.
@@ -688,17 +762,20 @@ public sealed class FernFenster : Window
         return true;
     }
 
-    private void Senden(Dictionary<string, object?> j, byte typ = 0x11, bool verwerfbar = false)
+    /// <summary>false = nicht angenommen (keine Verbindung oder verwerfbar bei Rückstau).</summary>
+    private bool Senden(Dictionary<string, object?> j, byte typ = 0x11, bool verwerfbar = false)
     {
-        if (strom == null || beendet) return;
+        if (strom == null || beendet) return false;
         // Rückstau (Tunnel stockt): Mausbewegungen verwerfen, Klicks und Tasten behalten.
-        if (verwerfbar && Volatile.Read(ref wartend) > 20) return;
+        if (verwerfbar && Volatile.Read(ref wartend) > 20) return false;
         var nutz = JsonSerializer.SerializeToUtf8Bytes(j);
         var rahmen = new byte[5 + nutz.Length];
         rahmen[0] = typ;
         BinaryPrimitives.WriteInt32BigEndian(rahmen.AsSpan(1), nutz.Length);
         nutz.CopyTo(rahmen, 5);
-        if (ausgang.Writer.TryWrite((rahmen, verwerfbar))) Interlocked.Increment(ref wartend);
+        if (!ausgang.Writer.TryWrite((rahmen, verwerfbar))) return false;
+        Interlocked.Increment(ref wartend);
+        return true;
     }
 
     private void Beenden()
