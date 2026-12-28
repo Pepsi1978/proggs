@@ -46,6 +46,7 @@ Starthaken und Autostart ändern Einstellungen von Claude Code und Windows. Beid
 | STEHT STILL | keine Rechenzeit, keine Ein- oder Ausgabe | Eingabe, Fenster oder Netz prüfen |
 | SCHLANGE STEHT | Läufe warten, keiner rechnet | freien Speicher und `--gb` prüfen |
 | STUMM | ein arbeitender Helfer meldet sich nicht mehr | nachfragen, sonst neu vergeben |
+| LANGSAM | ein Lauf rechnet, schreibt aber seit 25 Minuten nichts | Skript ansehen, eine Aufgabe einzeln messen (typisch: np.convolve mit langem Kern statt fftconvolve, Suchbaum in der Schleife gebaut); erst nach Vergleich ersetzen |
 | WACHT GESTÖRT | der Agentenmanager scheitert selbst | `helferwacht.log` lesen |
 | ENGPASS, SPEICHER KNAPP, PLATTE VOLL, KARTE LEER, KARTE HEISS, NEUSTART STEHT AN | Zustand des Rechners | `RECHNERSTAND.md` lesen |
 

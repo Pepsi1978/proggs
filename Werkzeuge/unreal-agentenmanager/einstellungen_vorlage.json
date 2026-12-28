@@ -24,7 +24,7 @@
  },
  "rechnen": {"sperre": "{zwischenspeicher}/sperre", "plaetze": 6, "hoechst_gb": 24, "reserve_gb": 10, "reserve_zusage_gb": 30, "kerne_je_lauf": 12, "faeden_je_lauf": 4},
  "karte": {"bilder_zugleich": 2, "frei_mb": 7500, "warten_s": 180, "editor_gb": 25},
- "fristen": {"verlauf_h": 8, "stumm_min": 12, "stillstand_s": 150, "stillstand_unreal_min": 30, "schlange_min": 12, "alarm_wiederholen_min": 30, "takt_s": 35},
+ "fristen": {"verlauf_h": 8, "stumm_min": 12, "langsam_min": 25, "stillstand_s": 150, "stillstand_unreal_min": 30, "schlange_min": 12, "alarm_wiederholen_min": 30, "takt_s": 35},
  "ueberwachung": {
   "kein_paketordner": ["log", "aus", "bilder", "tmp", "probe", "test"],
   "ordner_meiden": [],

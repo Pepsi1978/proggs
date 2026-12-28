@@ -6,6 +6,7 @@
 #   WARTET AUF TOTES  eine Warteschleife wartet auf eine Datei, an der kein Prozess, kein Lauf und kein Helfer mehr arbeitet
 #   STEHT STILL    ein Lauf verbraucht weder Rechenzeit noch liest oder schreibt er (Eingabe, Fenster, Netz)
 #   SCHLANGE STEHT Läufe warten an der Rechenbremse, aber keiner rechnet
+#   LANGSAM        ein Lauf rechnet zwar, schreibt aber seit langsam_min (Vorgabe 25) weder Ausgabe noch Dateien im Paketordner: meist eine ungünstige Zeile
 #   STUMM          ein arbeitender Helfer gibt kein Lebenszeichen mehr oder brach mit einem Fehler ab
 #   WACHT GESTÖRT  der Agentenmanager selbst scheitert mehrmals nacheinander
 # Fortschritt eines Rechenlaufs meldet rechnen.py selbst (Rechenzeit, Ein- und Ausgabe des ganzen Laufs samt Kindern, sperre/bedarf_*.json).
@@ -19,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from einstellungen import E, FRIST, MEINE, P, PROTOKOLLE, Z, gehoert
 ALARM = Z + 'helferwacht_alarm.jsonl'; LEBT = Z + 'helferwacht_lebt.txt'; AUS = PROTOKOLLE + 'AGENTENSTAND.md'; ERLEDIGT = Z + 'helferwacht_erledigt.txt'; MERK = Z + 'helferwacht_merk.json'
 PROJ = E['claude']['verlaeufe']; TMP = E['claude']['ausgaben']; SPERRNAME = 'Agentenmanager_' + E['projekt']; EDITOR = E['unreal']['editor_prozess'].lower()
-FRISCH = FRIST['verlauf_h'] * 3600; STUMM = FRIST['stumm_min'] * 60; STILL = FRIST['stillstand_s']; STILL_UE = FRIST['stillstand_unreal_min'] * 60; TOT = 120; SCHLANGE = FRIST['schlange_min'] * 60; WIEDER = FRIST['alarm_wiederholen_min'] * 60; TAKT = FRIST['takt_s']      # STILL plus zwei Durchgänge ergibt höchstens fünf Minuten bis zum Alarm
+FRISCH = FRIST['verlauf_h'] * 3600; STUMM = FRIST['stumm_min'] * 60; STILL = FRIST['stillstand_s']; STILL_UE = FRIST['stillstand_unreal_min'] * 60; TOT = 120; SCHLANGE = FRIST['schlange_min'] * 60; WIEDER = FRIST['alarm_wiederholen_min'] * 60; LANGSAM = FRIST.get('langsam_min', 25) * 60; TAKT = FRIST['takt_s']      # STILL plus zwei Durchgänge ergibt höchstens fünf Minuten bis zum Alarm
 KEIN_PAKET = {'sperre'} | {q.lower() for q in E['ueberwachung']['kein_paketordner']}; MEIDEN = {'__pycache__'} | set(E['ueberwachung']['ordner_meiden']); UE_RUF = E['unreal']['aufruf_muster']
 DAUER = re.compile(E['ueberwachung']['dauerlaeufe'])                 # sollen dauernd laufen, nie Alarm
 SITZUNG = tuple(q.lower() for q in E['claude']['prozesse'])
@@ -197,7 +198,7 @@ class Wacht:
     sitzung = SITZUNG
 
     def __init__(s):
-        s.v = {}; s.marke = {}; s.seit = {}; s.gemeldet = {}; s.leer = None; s.nz = {}
+        s.v = {}; s.marke = {}; s.seit = {}; s.gemeldet = {}; s.leer = None; s.nz = {}; s.schrieb = {}
         try:
             s.merk = json.load(open(MERK, encoding='utf-8'))
         except (OSError, ValueError):
@@ -330,6 +331,12 @@ class Wacht:
         bfl = {k: b[1] for _, k, b in auf}; alle = [(s.v[f], k, b) for f in dat for k, b in s.v[f].offen().items() if k in T or not s.v[f].haupt]
         for v, k, b in alle:
             s.stand[k] = zustand(k, v, b[1])
+            if s.stand[k][0] == 'RECHNET' and k in T and jetzt - T[k][0] > LANGSAM and not re.search(UE_RUF, b[1]) and T[k][0] > s.erledigt('langsam' + k, v.kennung):      # rechnet, kommt aber nichts heraus? (höchstens alle zwei Minuten nachsehen)
+                g = s.schrieb.get(k, (0, 0))
+                if jetzt - g[0] > 120:
+                    o = paketordner(b[1]); g = s.schrieb[k] = (jetzt, max(T[k][2], frisch([Z + q for q in o]) if o else 0, T[k][0]))
+                if jetzt - g[1] > LANGSAM:
+                    B.append(('LANGSAM', v.kennung, v.name, f'{v.start[k][0] or k}: rechnet, schreibt aber seit {(jetzt - g[1]) / 60:.0f} min nichts. Ungünstige Zeile? Skript ansehen, eine Aufgabe einzeln messen', 'langsam' + k))
         for v, k, b in alle:
             if s.stand[k][0] == 'SCHLEIFE':
                 s.stand[k] = schleifenlage(k, v, b[1], s.stand[k][1])
