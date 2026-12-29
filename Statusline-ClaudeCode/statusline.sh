@@ -301,8 +301,9 @@ if [ "$product_name" != "antigravity" ]; then
                 | curl -sf -m 10 -K - -H "anthropic-beta: oauth-2025-04-20" \
                     https://api.anthropic.com/api/oauth/usage \
                 | jq -r --argjson now "$now_ts" '
+                    # utilization ist auf ganze Prozent aufgerundet, utilization_precise der genaue Wert
                     def z(n; b): if (b.utilization? // null) == null then empty else
-                        "\(n)|\(b.utilization)|\((b.resets_at // "" | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601)? // 0)" end;
+                        "\(n)|\(b.utilization_precise // (b.utilization | round))|\((b.resets_at // "" | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601)? // 0)" end;
                     select(.seven_day != null) | $now, z("7d"; .seven_day), z("5h"; .five_hour)' > "$_cu_cache.$$" \
                 && [ -s "$_cu_cache.$$" ]; then
                 mv -f "$_cu_cache.$$" "$_cu_cache"
@@ -707,6 +708,21 @@ round_pct() {
             ;;
     esac
 }
+# 7d-Anzeige mit 2 Nachkommastellen ("83,30"), ebenfalls ohne Float-Parser. Liefert die Quelle nur
+# ganze Prozent, bleibt es bei der Ganzzahl, statt ",00" vorzutaeuschen. Balken, Farbe und
+# Pacing rechnen weiter mit dem gerundeten week_used.
+fmt_pct2() {
+    local int="${1%%.*}" frac="${1#*.}" n
+    case "$1" in *.*) ;; *) return ;; esac
+    case "$int" in ''|*[!0-9]*) return ;; esac
+    case "$frac" in ''|*[!0-9]*) return ;; esac
+    frac="${frac}000"
+    n=$((10#$int * 100 + 10#${frac:0:2}))
+    case "${frac:2:1}" in [5-9]) n=$((n + 1)) ;; esac
+    [ "$n" -gt 10000 ] && n=10000
+    printf '%d,%02d' "$((n / 100))" "$((n % 100))"
+}
+week_disp=$(fmt_pct2 "$week_used")
 [ -n "$five_h_used" ] && five_h_used=$(round_pct "$five_h_used")
 [ -n "$week_used" ]   && week_used=$(round_pct "$week_used")
 [ -n "$ctx_remaining" ] && ctx_remaining=$(round_pct "$ctx_remaining")
@@ -725,6 +741,7 @@ clamp_pct() {
 }
 five_h_used=$(clamp_pct "$five_h_used")
 week_used=$(clamp_pct "$week_used")
+[ -n "$week_disp" ] || week_disp="$week_used"
 
 # Context-VERBRAUCH (= 100 - remaining)
 # Frank-Bug-Report 2026-05-10 abend: Nach /clear oder Session-Start zeigt Claude
@@ -1016,9 +1033,9 @@ if [ -n "$week_used" ]; then
     col=$(pct_color "$week_used")
     bar=$(make_bar "$week_used" "$col")
     if [ -n "$week_countdown" ]; then
-        printf "${SEP}${col}${ICON_7D} 7d${R} ${bar} ${col}${week_used}%%${R} ${DIM}(${week_countdown})${R}"
+        printf "${SEP}${col}${ICON_7D} 7d${R} ${bar} ${col}${week_disp}%%${R} ${DIM}(${week_countdown})${R}"
     else
-        printf "${SEP}${col}${ICON_7D} 7d${R} ${bar} ${col}${week_used}%%${R}"
+        printf "${SEP}${col}${ICON_7D} 7d${R} ${bar} ${col}${week_disp}%%${R}"
     fi
 else
     printf "${SEP}${DIM}${ICON_7D} 7d${R} ${EMPTY_BAR} ${DIM}--${R}"

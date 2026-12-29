@@ -1,12 +1,12 @@
 # Status Line Claude Code
 
-Version 0.1.2 – 26.12.2026 13:56 Uhr.
+Version 0.1.3 – 29.12.2026 09:39 Uhr.
 
 Gesicherte Statuszeile aus dem aktuell verwendeten OpenLauncher-Claude-Code-Profil, damit sie auf jedem anderen Windows-Rechner genauso aussieht. Gegenstück zu [Statusline-Codex](../Statusline-Codex/README.md).
 
 | Datei | Zweck |
 | --- | --- |
-| [statusline.sh](statusline.sh) | Das Statuszeilen-Skript (Stand von `claude-code-setup/hooks/statusline.sh` am 26.12.2026) |
+| [statusline.sh](statusline.sh) | Das Statuszeilen-Skript (Stand von `claude-code-setup/hooks/statusline.sh` am 29.12.2026) |
 | [statusline-settings.json](statusline-settings.json) | Der `statusLine`-Block für `settings.json` |
 | [install-statusline.ps1](install-statusline.ps1) | Richtet alles auf einem Windows-Rechner ein |
 | `.gitattributes` | Hält das Bash-Skript bei Unix-Zeilenenden, sonst bricht es unter Windows ab |
@@ -22,7 +22,7 @@ Gesicherte Statuszeile aus dem aktuell verwendeten OpenLauncher-Claude-Code-Prof
 | ⚡ Effort | Aktueller Effort (LOW, MEDIUM, HIGH, XHIGH), farbig je Stufe |
 | ⏱ 5h | 5-Stunden-Limit als Balken, Prozent und Restzeit bis zum Reset. Erscheint nur, wenn das Abo eines hat (Claude Max 20x hat keines) |
 | slow ─●┃── fast | 5h-Tempo: Liegt der Punkt links vom Strich, ist Reserve da. Liegt er rechts, läuft das Limit vor Fensterende voll. |
-| 📅 7d | Wochenlimit als Balken, Prozent und Restzeit (Tage und Stunden) |
+| 📅 7d | Wochenlimit als Balken, Prozent mit 2 Nachkommastellen (ganze Prozent, wenn die Quelle nichts Genaueres liefert) und Restzeit (Tage und Stunden) |
 | slow ─●┃── fast | 7d-Tempo, gleiche Logik |
 | 🕐 | Uhrzeit |
 
