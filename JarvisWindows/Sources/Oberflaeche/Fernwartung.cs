@@ -42,7 +42,7 @@ public sealed record Fernziel(string Kennung, string Label, string Adresse, int 
     }
 }
 
-/// <summary>Fernwartung wie am Handy: Knopf über „Neue Session“, Auswahl der Rechner, Live-Bild mit Maus und Tastatur, Vollbild mit F11.</summary>
+/// <summary>Fernwartung wie am Handy: Knopf über „Neue Session“, Auswahl der Rechner, Live-Bild mit Maus und Tastatur, Vollbild mit F11 (dort gehen zu Windows-Rechnern alle Tasten nach drüben, zurück mit Strg+Alt+F11).</summary>
 public sealed class Fernwartung : Beobachtbar
 {
     public static readonly Fernwartung Shared = new();
@@ -198,7 +198,9 @@ public sealed class FernFenster : Window
         nachzug.Tick += (_, _) => { if (gefangen) RelativSenden(); else BewegungSenden(); };
         // Geht der Fang verloren (Alt+Tab, Windows-Taste, UAC mitten im Ziehen), bleibt die Taste drüben sonst gedrückt.
         bild.LostMouseCapture += (_, _) => { TasteLoslassen(); FangSetzen(false); };
-        Deactivated += (_, _) => { TasteLoslassen(); TastenLoslassen(); FangSetzen(false); };
+        Deactivated += (_, _) => { HakenPruefen(); TasteLoslassen(); TastenLoslassen(); FangSetzen(false); };
+        Activated += (_, _) => HakenPruefen();
+        hakenWache.Tick += (_, _) => HakenPruefen();
         // Beim Zurückkommen fängt erst ein Klick ins Bild den Zeiger wieder: So bleiben Titelleiste und „Schließen“ erreichbar.
         LocationChanged += (_, _) => { if (gefangen) Zentrieren(); };
         bild.SizeChanged += (_, _) => { if (gefangen) Zentrieren(); };
@@ -429,7 +431,7 @@ public sealed class FernFenster : Window
             else
             {
                 GetCursorPos(out rueckkehr);
-                if (!fangHinweis) { fangHinweis = true; Meldung("Das Programm drüben steuert jetzt mit der Maus. Alt+Tab gibt sie frei."); }
+                if (!fangHinweis) { fangHinweis = true; Meldung($"Das Programm drüben steuert jetzt mit der Maus. {(haken?.Aktiv == true ? "Strg+Alt+F11" : "Alt+Tab")} gibt sie frei."); }
             }
             gefangen = true;
             ModsAngleichen();
@@ -548,9 +550,65 @@ public sealed class FernFenster : Window
 
     private void TastenLoslassen()
     {
+        foreach (var vk in hakenUnten) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+        hakenUnten.Clear();
         foreach (var vk in tastenUnten) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
         tastenUnten.Clear();
     }
+
+    // --- Vollbild zu einem Windows-Rechner: jede Taste wirkt nur drüben, gedrückt und losgelassen wie hier ---
+
+    private TastenHaken? haken;
+    private readonly HashSet<int> hakenUnten = new();
+    private bool hakenHinweis;
+    private readonly DispatcherTimer hakenWache = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    /// <summary>Setzt oder löst den Haken; im Vollbild alle 250 ms, denn Sperrbildschirm und UAC melden sich hier nicht.</summary>
+    private void HakenPruefen()
+    {
+        if (vollbild && !beendet) hakenWache.Start(); else hakenWache.Stop();
+        var soll = vollbild && !beendet && IsActive && echteTasten && ziel != Fernziel.Mac && TastenHaken.SchreibtischDa();
+        if (soll == (haken != null)) return;
+        if (soll)
+        {
+            // Bisher einzeln gehaltene Tasten zuerst lösen, ab jetzt zählt nur der Haken.
+            TastenLoslassen();
+            haken = new TastenHaken(new WindowInteropHelper(this).Handle,
+                (h, vk, an, wdh) => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => HakenTaste(h, vk, an, wdh)),
+                h => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (ReferenceEquals(h, haken) && vollbild) VollbildUmschalten(); }));
+            if (!haken.Aktiv) Log("fernwartung", "Tasten lassen sich im Vollbild nicht abfangen", wo: "Fernwartung");
+            else if (!hakenHinweis && bildDa)
+            {
+                hakenHinweis = true;
+                Meldung($"Alle Tasten gehen jetzt an: {ziel.Label}. Zurück mit Strg+Alt+F11 oder der Maus am oberen Rand.");
+            }
+        }
+        else
+        {
+            haken!.Dispose();
+            haken = null;
+            TastenLoslassen();
+        }
+        VollbildText();
+    }
+
+    private void HakenTaste(TastenHaken h, int vk, bool an, bool wiederholt)
+    {
+        if (!ReferenceEquals(h, haken)) return;
+        if (!an)
+        {
+            if (hakenUnten.Remove(vk)) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+            return;
+        }
+        // Umschalt, Strg, Alt, Win und F9 (Sprachfenster) brauchen keine Wiederholung.
+        if (wiederholt && vk is (>= 0xA0 and <= 0xA5) or 0x5B or 0x5C or 0x78) return;
+        if (vk == 0x78 && fernMikro && !hakenUnten.Any(v => v is (>= 0xA0 and <= 0xA5) or 0x5B or 0x5C)) { f9Zeit = DateTime.UtcNow; MikroStarten(); }
+        hakenUnten.Add(vk);
+        Senden(Eingabe("tastung", ("vk", vk), ("an", true)), verwerfbar: wiederholt);
+    }
+
+    private void VollbildText() =>
+        vollbildText.Text = !vollbild ? "Vollbild (F11)" : haken?.Aktiv == true ? "Vollbild beenden (Strg+Alt+F11)" : "Vollbild beenden (F11)";
 
     // --- Mikrofon dieses Rechners für ein Programm drüben (Sprachfenster mit F9) ---
 
@@ -665,7 +723,8 @@ public sealed class FernFenster : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
         ModsAngleichen();
-        if (key == Key.F11) { VollbildUmschalten(); e.Handled = true; return; }
+        if (key == Key.F11) { if (!e.IsRepeat) VollbildUmschalten(); e.Handled = true; return; }
+        if (key == Key.NumLock && haken?.Aktiv == true) { e.Handled = true; return; } // hat der Haken schon gemeldet
         if (key == Key.V && mods == (ModifierKeys.Control | ModifierKeys.Shift)) { ZwischenablageTippen(); e.Handled = true; return; }
         if (TasteHalten(key)) { e.Handled = true; return; }
         // AltGr (Strg+Alt) liefert Zeichen wie @ oder €: die kommen als Text.
@@ -732,7 +791,6 @@ public sealed class FernFenster : Window
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
             leiste.Visibility = Visibility.Collapsed;
-            vollbildText.Text = "Vollbild beenden (F11)";
         }
         else
         {
@@ -740,8 +798,10 @@ public sealed class FernFenster : Window
             ResizeMode = ResizeMode.CanResize;
             WindowState = vorherZustand == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
             leiste.Visibility = Visibility.Visible;
-            vollbildText.Text = "Vollbild (F11)";
+            FangSetzen(false); // sonst bliebe der Zeiger gefangen und die Leiste unerreichbar
         }
+        VollbildText();
+        HakenPruefen();
     }
 
     private void Zeige(string? text) => Haupt.Post(() =>
@@ -807,7 +867,7 @@ public sealed class FernFenster : Window
                 ausgang.Writer.TryComplete();
                 echteTasten = false; fernMikro = false; // sonst öffnete F9 nach dem Ende weiter das Mikrofon
                 MikroStoppen();
-                Haupt.Post(() => { puls.Stop(); tastenUnten.Clear(); ZeigerSetzen("pfeil", false); });
+                Haupt.Post(() => { puls.Stop(); tastenUnten.Clear(); hakenUnten.Clear(); HakenPruefen(); ZeigerSetzen("pfeil", false); });
                 try { c.Close(); } catch { }
                 lock (dekoderSperre) { dekoder?.Dispose(); dekoder = null; }
             }
@@ -868,6 +928,7 @@ public sealed class FernFenster : Window
                     echteMaus = Zahl(d.RootElement, "maus") >= 2;
                     echteTasten = Zahl(d.RootElement, "tasten") >= 1;
                     fernMikro = Zahl(d.RootElement, "mikro") >= 1;
+                    Haupt.Post(HakenPruefen);
                     var w = Zahl(d.RootElement, "w");
                     var h = Zahl(d.RootElement, "h");
                     var ok = !d.RootElement.TryGetProperty("ok", out var oe) || oe.ValueKind != JsonValueKind.False;
@@ -974,7 +1035,9 @@ public sealed class FernFenster : Window
 
     private void Beenden()
     {
+        TastenLoslassen();
         beendet = true;
+        HakenPruefen();
         MikroStoppen();
         puls.Stop();
         ausgang.Writer.TryComplete();

@@ -464,7 +464,7 @@ public static partial class WinWerkzeuge
                 var z = Fernziel.Aus(a.Text("ziel"));
                 if (z == null) return Task.FromResult(new WerkzeugErgebnis("Unbekanntes Ziel. Möglich: " + string.Join(", ", Fernziel.Alle.Select(x => $"{x.Kennung} ({x.Label})")), Fehler: true));
                 var fehler = Fernwartung.Shared.Oeffnen(z);
-                return Task.FromResult(fehler != null ? new WerkzeugErgebnis(fehler, Fehler: true) : new WerkzeugErgebnis($"Fernwartung zu {z.Dativ} ist geöffnet (F11 für Vollbild)."));
+                return Task.FromResult(fehler != null ? new WerkzeugErgebnis(fehler, Fehler: true) : new WerkzeugErgebnis($"Fernwartung zu {z.Dativ} ist geöffnet (F11 für Vollbild, zurück mit F11 oder Strg+Alt+F11)."));
             }),
         Werkzeug("windows_oeffnen",
             "PC: öffnet ein Programm (Name wie 'Edge', 'ChatGPT', 'UpdateZentrale'), eine Webadresse, eine Datei oder einen Ordner. Mit 'mit' das Programm, das eine Datei/Adresse öffnen soll.",
