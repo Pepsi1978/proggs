@@ -10,6 +10,7 @@
 import base64
 import ctypes
 import ctypes.wintypes as wt
+import json
 import os
 import subprocess
 import sys
@@ -192,6 +193,7 @@ def _store_app(name: str) -> str:
 advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 user32.GetShellWindow.restype = wt.HWND
 advapi32.OpenProcessToken.argtypes = [wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE)]
+advapi32.GetTokenInformation.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD)]
 advapi32.DuplicateTokenEx.argtypes = [wt.HANDLE, wt.DWORD, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(wt.HANDLE)]
 advapi32.CreateProcessWithTokenW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPCWSTR, wt.LPWSTR, wt.DWORD, ctypes.c_void_p, wt.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p]
 kernel32.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
@@ -218,36 +220,55 @@ def _ausfuehren(ziel: str, argumente: str | None = None) -> bool:
 
 
 def _ohne_adminrechte(ziel: str, argumente: str | None) -> bool:
-    """Öffnet das Ziel in einem kurzen Hilfsprozess mit den normalen Rechten der Windows-Oberfläche (Explorer). Geht das nicht,
-    wird nichts geöffnet, statt still mit Adminrechten."""
-    pid = wt.DWORD()
+    """Öffnet das Ziel in einem kurzen Hilfsprozess mit den normalen Rechten der Windows-Oberfläche (Explorer). False: dieses Ziel gibt es so
+    nicht. Geht der Weg selbst nicht, wirft es einen Fehler und öffnet nichts, statt still mit Adminrechten."""
+    pid, griffe, auftrag = wt.DWORD(), [], ""
     user32.GetWindowThreadProcessId(user32.GetShellWindow(), ctypes.byref(pid))
-    griffe = []
+
+    def scheitern(was: str):
+        raise OSError(f"Öffnen ohne Adminrechte geht gerade nicht ({was}, Fehler {ctypes.get_last_error()}).")
+
     try:
         prozess = kernel32.OpenProcess(0x1000, False, pid.value) if pid.value else None  # PROCESS_QUERY_LIMITED_INFORMATION
         if not prozess:
-            return False
+            scheitern("die Windows-Oberfläche läuft nicht")
         griffe.append(prozess)
         quelle, kennung = wt.HANDLE(), wt.HANDLE()
         if not advapi32.OpenProcessToken(prozess, 0x0002 | 0x0008, ctypes.byref(quelle)):  # TOKEN_DUPLICATE | TOKEN_QUERY
-            return False
+            scheitern("Rechte der Oberfläche nicht lesbar")
         griffe.append(quelle)
+        erhoeht, n = wt.DWORD(1), wt.DWORD()
+        if not advapi32.GetTokenInformation(quelle, 20, ctypes.byref(erhoeht), 4, ctypes.byref(n)) or erhoeht.value:  # TokenElevation
+            scheitern("die Windows-Oberfläche läuft selbst mit Adminrechten")
         # Zuweisen, Verdoppeln, Abfragen, Vorgaben und Sitzung anpassen; 2 = SecurityImpersonation, 1 = TokenPrimary
         if not advapi32.DuplicateTokenEx(quelle, 0x018B, None, 2, 1, ctypes.byref(kennung)):
-            return False
+            scheitern("Rechte nicht übernehmbar")
         griffe.append(kennung)
-        zeile = ctypes.create_unicode_buffer(subprocess.list2cmdline([sys.executable, os.path.abspath(__file__), "--oeffnen", ziel] + ([argumente] if argumente else [])))
+        # Über eine Datei: CreateProcessWithTokenW nimmt höchstens 1024 Zeichen, Adressen sind oft länger. Der Hilfsprozess löscht sie.
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix="jarvis-oeffnen-", suffix=".json", delete=False) as f:
+            auftrag = f.name
+            json.dump([ziel, argumente], f)
+        zeile = ctypes.create_unicode_buffer(subprocess.list2cmdline([sys.executable, os.path.abspath(__file__), "--oeffnen", auftrag]))
         start, info = STARTUPINFOW(cb=ctypes.sizeof(STARTUPINFOW)), PROCESS_INFORMATION()
-        if not advapi32.CreateProcessWithTokenW(kennung, 0, None, zeile, OHNE_FENSTER, None, os.path.expanduser("~"), ctypes.byref(start), ctypes.byref(info)):
-            return False
+        # Arbeitsordner System32 wie beim Dienst: Im Benutzerordner träfe „Music“ den gleichnamigen Ordner.
+        if not advapi32.CreateProcessWithTokenW(kennung, 0, None, zeile, OHNE_FENSTER, None, os.path.join(os.environ["SystemRoot"], "System32"),
+                                                ctypes.byref(start), ctypes.byref(info)):
+            scheitern("Hilfsprozess startet nicht")
         griffe += [info.hProcess, info.hThread]
-        ende = wt.DWORD(1)
         if kernel32.WaitForSingleObject(info.hProcess, 20_000) != 0:
-            return False
+            # Windows wartet noch (Sicherheitsfrage, langsamer Start): Es ist unterwegs, ein zweiter Weg öffnete es doppelt.
+            auftrag = ""
+            return True
+        ende = wt.DWORD(1)
         return bool(kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(ende))) and ende.value == 0
     finally:
         for g in griffe:
             kernel32.CloseHandle(g)
+        if auftrag:
+            try:
+                os.unlink(auftrag)
+            except OSError:
+                pass
 
 
 def _shell_oeffnen(ziel: str, argumente: str | None = None) -> bool:
@@ -546,4 +567,10 @@ class Befehle:
 
 
 if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "--oeffnen":
-    sys.exit(0 if _shell_oeffnen(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None) else 1)
+    with open(sys.argv[2], encoding="utf-8") as _f:
+        _auftrag = json.load(_f)
+    try:
+        os.unlink(sys.argv[2])
+    except OSError:
+        pass
+    sys.exit(0 if _shell_oeffnen(*_auftrag) else 1)

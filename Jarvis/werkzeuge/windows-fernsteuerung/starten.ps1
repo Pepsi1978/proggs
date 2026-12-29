@@ -19,8 +19,21 @@ function Sichern([string[]]$namen) {
 
 # Gibt es die erhöhte Aufgabe, startet nur sie den Dienst: Ohne Adminrechte verwirft Windows still jede Eingabe, sobald ein
 # Programm mit Adminrechten vorn liegt (HWiNFO am Power-PC, 29.12.2026).
-$erhoeht = Get-ScheduledTask -TaskName 'JarvisFernsteuerungErhoeht' | Where-Object State -ne 'Disabled'
-if (($NurDienst -or -not $erhoeht) -and -not (Lauscht 47801)) {
+if ($NurDienst) {
+    # Läuft er doch einmal ohne Adminrechte (dienst-rechte.txt: „<pid> ohne“), hier ablösen, sonst hielte er den Port bis zur Abmeldung.
+    $besitzer = (Get-NetTCPConnection -State Listen -LocalPort 47801 | Select-Object -First 1).OwningProcess
+    if ($besitzer -and (Get-Content (Join-Path $logdir 'dienst-rechte.txt') -Raw).Trim() -eq "$besitzer ohne") {
+        Stop-Process -Id $besitzer -Force
+        Start-Sleep -Milliseconds 500
+    }
+}
+$starten = -not (Lauscht 47801)
+if ($starten -and -not $NurDienst) {
+    # Nur „gibt es nicht“ zählt als fehlend; scheitert die Abfrage anders, entscheidet der nächste Aufruf in einer Minute.
+    try { $starten = (Get-ScheduledTask -TaskName 'JarvisFernsteuerungErhoeht' -ErrorAction Stop).State -eq 'Disabled' }
+    catch { $starten = $_.CategoryInfo.Category -eq 'ObjectNotFound' }
+}
+if ($starten) {
     Sichern 'dienst', 'dienst.out'
     $py = (Get-Command pythonw.exe).Source
     Start-Process -FilePath $py -ArgumentList "`"$ordner\fernsteuerung.py`"" -WindowStyle Hidden `

@@ -1123,10 +1123,38 @@ class Dienst:
             if not self._computer_use_haelt():
                 self.virtuell.aus()
 
+    def _neue_fassung(self) -> None:
+        """Nur mit Adminrechten: Eine normale Sitzung kann diesen Prozess nach einer Codeänderung nicht beenden. Darum hört er in Ruhe selbst
+        auf, und die Aufgabe startet ihn binnen einer Minute neu. Fehlerhafter Code zählt nicht, sonst wäre die Fernwartung weg."""
+        stand = {d: os.path.getmtime(d) for d in self.quellen}
+        if stand == self.quellen or time.time() - max(stand.values()) < 20:
+            return
+        if self.sitzung or self.virtuell.aktiv or self._computer_use_haelt():
+            return
+        try:
+            for d in stand:
+                with open(d, encoding="utf-8") as f:
+                    compile(f.read(), d, "exec")
+        except (SyntaxError, ValueError) as e:
+            log(f"neue Fassung fehlerhaft, die alte läuft weiter: {e}")
+            self.quellen = stand
+            return
+        log("neue Fassung, Neustart durch die Aufgabe")
+        os._exit(0)
+
     def _beobachten(self):
         war_gesperrt = self.zustand[2]
+        ordner = os.path.dirname(os.path.abspath(__file__))
+        self.quellen = {d: os.path.getmtime(d) for d in (os.path.join(ordner, n) for n in ("fernsteuerung.py", "befehle.py", "virtueller_bildschirm.py"))}
+        admin, geprueft = bool(ctypes.windll.shell32.IsUserAnAdmin()), time.monotonic()
         while True:
             time.sleep(0.35)
+            if admin and time.monotonic() - geprueft > 15:
+                geprueft = time.monotonic()
+                try:
+                    self._neue_fassung()
+                except OSError:
+                    pass  # git tauscht die Datei gerade aus
             try:
                 gs = gesperrt()
                 t, g = (False, False) if gs else fokus()
@@ -1166,6 +1194,12 @@ class Dienst:
             sys.exit(0)
         server.listen(4)
         rechte = "mit" if ctypes.windll.shell32.IsUserAnAdmin() else "ohne"
+        try:
+            # Für starten.ps1 -NurDienst, das einen Dienst ohne Adminrechte ablöst.
+            with open(os.path.join(os.environ["LOCALAPPDATA"], "JarvisFernsteuerung", "dienst-rechte.txt"), "w", encoding="ascii") as f:
+                f.write(f"{os.getpid()} {rechte}")
+        except (OSError, KeyError) as e:
+            log(f"Rechte nicht vermerkt: {e}")
         log(f"Jarvis-Fernsteuerung lauscht auf Port {PORT}, Bildschirm {bildschirm_groesse()}, Stream {stream_groesse()}, {rechte} Adminrechte")
         while True:
             sock, adresse = server.accept()

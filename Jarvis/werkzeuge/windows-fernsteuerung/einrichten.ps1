@@ -5,9 +5,16 @@
 #   adb -s <IP>:5555 shell "run-as de.frank.jarvis cat files/fernsteuerung-token.txt" > ~/SK/Jarvis/fernsteuerung-token.txt)
 # -Erhoeht (Power-PC): Der Dienst läuft zusätzlich über die Aufgabe „JarvisFernsteuerungErhoeht“ mit Adminrechten (eine UAC-Abfrage).
 #   Nur so kommen Maus und Tastatur auch an, wenn ein Programm mit Adminrechten vorn liegt (HWiNFO, Task-Manager, Installer).
-#   Weiterleitung und Dialogwächter bleiben ohne Adminrechte. Zurück: Unregister-ScheduledTask JarvisFernsteuerungErhoeht (als Admin).
+#   Weiterleitung und Dialogwächter bleiben ohne Adminrechte. Zurück (als Admin): Unregister-ScheduledTask JarvisFernsteuerungErhoeht
+#   und den Prozess auf Port 47801 beenden; die normale Aufgabe übernimmt binnen einer Minute.
+#   Nur für Rechner, deren UAC ohnehin still erhöht (ConsentPromptBehaviorAdmin=0): Der Code liegt im Repo-Ordner, den jedes
+#   Programm des Benutzers ändern kann; bei fragender UAC wäre die Aufgabe ein Weg daran vorbei.
 param([switch]$Erhoeht)
 $ErrorActionPreference = 'Stop'
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($Erhoeht -and (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').ConsentPromptBehaviorAdmin -ne 0) {
+    throw 'Dieser Rechner fragt bei Adminrechten nach; -Erhoeht würde das umgehen und wird hier nicht eingerichtet.'
+}
 $token = Join-Path $HOME 'SK\Jarvis\fernsteuerung-token.txt'
 if (-not (Test-Path $token)) { throw "Token fehlt: $token" }
 # Virtueller Bildschirm für den zugeklappten Laptop (virtueller_bildschirm.py): Parsec-Treiber, einmalig mit Adminrechten.
@@ -29,9 +36,11 @@ $waechter = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -Repetit
 $einstellungen = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $haupt = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName 'JarvisFernsteuerung' -Action $aktion -Trigger @($anmeldung, $waechter) -Settings $einstellungen -Principal $haupt -Force | Out-Null
+# Nicht im erhöhten Zweitlauf: Eine als Administrator angelegte Aufgabe dürfte der normale Benutzer später nicht mehr ändern.
+if (-not ($Erhoeht -and $admin -and (Get-ScheduledTask -TaskName 'JarvisFernsteuerung' -ErrorAction SilentlyContinue))) {
+    Register-ScheduledTask -TaskName 'JarvisFernsteuerung' -Action $aktion -Trigger @($anmeldung, $waechter) -Settings $einstellungen -Principal $haupt -Force | Out-Null
+}
 if ($Erhoeht) {
-    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) {
         $p = Start-Process $pwsh -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Erhoeht"
         if ($p.ExitCode -ne 0) { throw "Erhöhte Aufgabe nicht eingerichtet (Code $($p.ExitCode))" }
