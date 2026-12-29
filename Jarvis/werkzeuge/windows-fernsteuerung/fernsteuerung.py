@@ -11,7 +11,7 @@
 #   Handy -> PC: 0x10 Anmeldung-JSON {token, art?, maus?}, 0x11 Eingabe-JSON {t:…}
 #   Mikrofon der Gegenseite (Info mikro=1, Anmeldung mikro=1): 0x08 {mikro: an/aus} -> 0x13 Ton (PCM 16 Bit, 16 kHz, mono);
 #                ein Programm hier holt ihn sich über 127.0.0.1:47802 (Klasse Fernmikro).
-#   „tastung“ {vk, an}: Taste wirklich halten (Info tasten=1), etwa W beim Fliegen in Unreal.
+#   „tastung“ {vk, an, lage?}: Taste wirklich halten (Info tasten=1), etwa W beim Fliegen in Unreal.
 #   Echte Maus (Info meldet maus=2): „knopf“ {b, an, x, y, m} für jede Taste, „relativ“ {dx, dy} bei gefangenem Zeiger.
 #   Computer Use (art=werkzeug, eigene Verbindung neben der Live-Sitzung): siehe befehle.py
 # Nur lokal; von außen (Tunnel, Port 47800) kommt man über weiterleitung.js (Firewall).
@@ -346,7 +346,7 @@ class Eingabe:
         self.gedrueckt = False
         self.tasten = []  # gedrückte Maustasten der echten Maus („knopf“), in Reihenfolge
         self.gehalten = []  # dafür gehaltene Zusatztasten (Strg+Klick, Alt+Ziehen …)
-        self.vk_unten = []  # echt gehaltene Tasten („tastung“)
+        self.vk_unten = {}  # echt gehaltene Tasten („tastung“): Tastencode -> (Abtastcode, Erweitert-Flag)
         self.gefangen = False
         self.nachholen = False  # ein Loslassen wurde abgelehnt; nach dem Entsperren wiederholen
         self.meldung = lambda text: None
@@ -374,17 +374,24 @@ class Eingabe:
 
     def _tastung(self, j):
         vk, an = int(j.get("vk", 0)), bool(j.get("an"))
-        if not 7 < vk < 255 or (not an and vk not in self.vk_unten):
+        # 3 = Strg+Pause (Abbruch)
+        if not (vk == 3 or 7 < vk < 255) or (not an and vk not in self.vk_unten):
             return
-        # Mit Abtastcode: Spiele und Unreal lesen teils nur den.
-        f = (T_ERWEITERT if vk in ERWEITERT else 0) | (0 if an else T_HOCH)
-        if not senden_eingaben([taste_eingabe(vk, user32.MapVirtualKeyW(vk, 0), f)]):
+        # Mit Abtastcode: Spiele und Unreal lesen teils nur den. „lage“ nennt die Taste genau (Ziffernblock-Eingabe, Pfeile des Ziffernblocks).
+        lage = int(j.get("lage", 0))
+        if not an:
+            scan, f = self.vk_unten[vk]
+        elif 0 < lage < 512:
+            scan, f = lage & 0xFF, T_ERWEITERT if lage & 0x100 else 0
+        else:
+            scan, f = user32.MapVirtualKeyW(vk, 0), T_ERWEITERT if vk in ERWEITERT else 0
+        if not senden_eingaben([taste_eingabe(vk, scan, f | (0 if an else T_HOCH))]):
             self.nachholen = self.nachholen or not an
             return
         if not an:
-            self.vk_unten.remove(vk)
-        elif vk not in self.vk_unten:
-            self.vk_unten.append(vk)
+            del self.vk_unten[vk]
+        else:
+            self.vk_unten[vk] = (scan, f)
 
     def _mods_angleichen(self, j):
         """Strg, Umschalt oder Alt beim Ziehen oder bei gefangenem Zeiger gedrückt oder losgelassen. Loslassen geht immer."""
@@ -481,10 +488,9 @@ class Eingabe:
             self.gefangen = False
             self.nachholen = not senden_eingaben([maus_eingabe(MAUSTASTEN[b][1], daten=MAUSTASTEN[b][2]) for b in self.tasten]
                                                  + [taste_eingabe(c, 0, T_HOCH) for c in reversed(self.gehalten)]
-                                                 + [taste_eingabe(v, user32.MapVirtualKeyW(v, 0), T_HOCH | (T_ERWEITERT if v in ERWEITERT else 0))
-                                                    for v in self.vk_unten])
+                                                 + [taste_eingabe(v, scan, f | T_HOCH) for v, (scan, f) in self.vk_unten.items()])
             if not self.nachholen:
-                self.tasten, self.gehalten, self.vk_unten = [], [], []
+                self.tasten, self.gehalten, self.vk_unten = [], [], {}
         elif t == "entsperren":
             self.meldung("Den Windows-Sperrbildschirm lässt Windows aus der Ferne nicht bedienen. Bitte den PC einmal am Gerät entsperren.")
 

@@ -550,7 +550,7 @@ public sealed class FernFenster : Window
 
     private void TastenLoslassen()
     {
-        foreach (var vk in hakenUnten) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+        foreach (var (vk, lage) in hakenUnten) Senden(Eingabe("tastung", ("vk", vk), ("an", false), ("lage", lage)));
         hakenUnten.Clear();
         foreach (var vk in tastenUnten) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
         tastenUnten.Clear();
@@ -559,13 +559,14 @@ public sealed class FernFenster : Window
     // --- Vollbild zu einem Windows-Rechner: jede Taste wirkt nur drüben, gedrückt und losgelassen wie hier ---
 
     private TastenHaken? haken;
-    private readonly HashSet<int> hakenUnten = new();
-    private bool hakenHinweis;
+    private readonly Dictionary<int, int> hakenUnten = new();
+    private bool hakenHinweis, hakenBaut;
     private readonly DispatcherTimer hakenWache = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
     /// <summary>Setzt oder löst den Haken; im Vollbild alle 250 ms, denn Sperrbildschirm und UAC melden sich hier nicht.</summary>
     private void HakenPruefen()
     {
+        if (hakenBaut) return; // sonst entstünde ein zweiter Haken, den niemand mehr löst
         if (vollbild && !beendet) hakenWache.Start(); else hakenWache.Stop();
         var soll = vollbild && !beendet && IsActive && echteTasten && ziel != Fernziel.Mac && TastenHaken.SchreibtischDa();
         if (soll == (haken != null)) return;
@@ -573,9 +574,14 @@ public sealed class FernFenster : Window
         {
             // Bisher einzeln gehaltene Tasten zuerst lösen, ab jetzt zählt nur der Haken.
             TastenLoslassen();
-            haken = new TastenHaken(new WindowInteropHelper(this).Handle,
-                (h, vk, an, wdh) => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => HakenTaste(h, vk, an, wdh)),
-                h => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (ReferenceEquals(h, haken) && vollbild) VollbildUmschalten(); }));
+            hakenBaut = true;
+            try
+            {
+                haken = new TastenHaken(new WindowInteropHelper(this).Handle,
+                    (h, vk, lage, an, wdh) => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => HakenTaste(h, vk, lage, an, wdh)),
+                    h => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { if (ReferenceEquals(h, haken) && vollbild) VollbildUmschalten(); }));
+            }
+            finally { hakenBaut = false; }
             if (!haken.Aktiv) Log("fernwartung", "Tasten lassen sich im Vollbild nicht abfangen", wo: "Fernwartung");
             else if (!hakenHinweis && bildDa)
             {
@@ -592,19 +598,19 @@ public sealed class FernFenster : Window
         VollbildText();
     }
 
-    private void HakenTaste(TastenHaken h, int vk, bool an, bool wiederholt)
+    private void HakenTaste(TastenHaken h, int vk, int lage, bool an, bool wiederholt)
     {
         if (!ReferenceEquals(h, haken)) return;
         if (!an)
         {
-            if (hakenUnten.Remove(vk)) Senden(Eingabe("tastung", ("vk", vk), ("an", false)));
+            if (hakenUnten.Remove(vk)) Senden(Eingabe("tastung", ("vk", vk), ("an", false), ("lage", lage)));
             return;
         }
         // Umschalt, Strg, Alt, Win und F9 (Sprachfenster) brauchen keine Wiederholung.
         if (wiederholt && vk is (>= 0xA0 and <= 0xA5) or 0x5B or 0x5C or 0x78) return;
-        if (vk == 0x78 && fernMikro && !hakenUnten.Any(v => v is (>= 0xA0 and <= 0xA5) or 0x5B or 0x5C)) { f9Zeit = DateTime.UtcNow; MikroStarten(); }
-        hakenUnten.Add(vk);
-        Senden(Eingabe("tastung", ("vk", vk), ("an", true)), verwerfbar: wiederholt);
+        if (vk == 0x78 && fernMikro && !hakenUnten.Keys.Any(v => v is (>= 0xA0 and <= 0xA5) or 0x5B or 0x5C)) { f9Zeit = DateTime.UtcNow; MikroStarten(); }
+        hakenUnten[vk] = lage;
+        Senden(Eingabe("tastung", ("vk", vk), ("an", true), ("lage", lage)), verwerfbar: wiederholt);
     }
 
     private void VollbildText() =>
