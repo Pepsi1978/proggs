@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import de.frank.jarvis.MainActivity
 import de.frank.jarvis.R
 import de.frank.jarvis.auth.CodexAuthManager
+import de.frank.jarvis.auth.codexFenster
 import de.frank.jarvis.data.settings.SecureSettings
 import de.frank.jarvis.fernsteuerung.Fernziel
 import de.frank.jarvis.fernsteuerung.MacSteuerung
@@ -20,6 +21,8 @@ import de.frank.jarvis.meldung.Meldungsarten
 import de.frank.jarvis.observability.Logbuch
 import de.frank.jarvis.speech.GespraechsFokus
 import java.io.File
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -57,7 +60,7 @@ import org.json.JSONObject
  * - Claude: `claude.ai/api/organizations/<org>/usage`, aus der Seite heraus (eigene Anmeldung, die Bot-Abwehr lässt nur einen Browser durch).
  * - Codex: `chatgpt.com/backend-api/wham/usage` mit der ChatGPT-Anmeldung von Jarvis.
  * - Kimi: Text der Seite `kimi.ai/settings/subscription` in einem unsichtbaren WebView.
- * - Gemini: Limits der Antigravity-CLI. `agy -p /usage` läuft nur am Rechner, deshalb über die Server-Konsole im WireGuard-Tunnel.
+ * - Gemini: Limits der Antigravity-CLI. `agy usage --json` (Ersatz: `agy -p /usage`) läuft nur am Rechner, deshalb über die Server-Konsole im WireGuard-Tunnel.
  * Automatisch um 6 und 18 Uhr, sonst nur auf Knopfdruck.
  * Ändert ein Anbieter etwas, steht bei ihm ein Hinweis und der letzte Stand bleibt; die anderen Karten bleiben unberührt.
  */
@@ -74,10 +77,12 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
             name = "kontingente_lesen",
             titel = "Kontingente lesen",
             beschreibung = "Jarvis: Franks aktuelle Nutzungslimits bei Claude, ChatGPT/Codex, Kimi und Gemini, je nach Abo über 5 Stunden, eine Woche oder einen Monat: " +
-                "genutzt, übrig, wann zurückgesetzt wird (deutsche Zeit) und ob das Limit beim jetzigen Tempo vorher aufgebraucht wäre. Holt automatisch um 6 und 18 Uhr frisch.",
+                "genutzt, übrig, wann zurückgesetzt wird (deutsche Zeit) und ob das Limit beim jetzigen Tempo vorher aufgebraucht wäre. Holt automatisch um 6 und 18 Uhr frisch. " +
+                "Zum Beispiel „Wie viel Claude habe ich noch?“ oder „Lies mir die Kontingente vor“ (vorlesen). Schätzungen immer als geschätzt bezeichnen.",
             schema = schema(
                 "frisch" to schalter("true = jetzt neu bei den Anbietern abfragen statt des letzten Stands."),
                 "json" to schalter("true = Ausgabe als JSON für die Mac-Oberfläche."),
+                "vorlesen" to schalter("true = gut sprechbarer Text mit höchstens einer Nachkommastelle. Im Sprachgespräch automatisch."),
                 "anbieter" to text("Nur mit frisch: fragt allein diesen Anbieter neu ab, die anderen bleiben beim letzten Stand.", listOf("claude", "codex", "kimi", "gemini")),
             ),
             nurLesen = true,
@@ -94,16 +99,26 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         val s = neu ?: gespeichert(context.applicationContext) ?: Stand(emptyList(), 0L)
         // Der letzte Stand nach Fristende sieht aus wie ein Erfolg: Der gezielte Abruf sagt deshalb ausdrücklich, ob er fertig wurde.
         val text = if (a.optBoolean("json")) s.alsJson().also { if (ziel != null) it.put("ziel", ziel).put("aktualisiert", neu != null) }.toString()
-        else (if (frisch && neu == null) "Der frische Abruf wurde nicht rechtzeitig fertig, das ist der letzte Stand.\n" else "") + s.text()
+        else (if (frisch && neu == null) "Der frische Abruf wurde nicht rechtzeitig fertig, das ist der letzte Stand.\n" else "") +
+            s.text(a.optBoolean("vorlesen") || GespraechsFokus.sprachmodus)
         return Ergebnis(text, fehler = s.anbieter.all { it.limits.isEmpty() })
     }
 
     /** Ein Limit. [genutzt] in Prozent, wie zuletzt gelesen; [reset] in Sekunden seit 1970 (0 = beginnt erst mit der nächsten Nutzung). */
-    class Limit(val name: String, val genutzt: Double, val fensterSek: Long, val reset: Long, val gelesen: Long = sekunden()) {
+    class Limit(
+        val name: String, val genutzt: Double, val fensterSek: Long, val reset: Long, val gelesen: Long = sekunden(),
+        val geschaetzt: Boolean = false, val genau: Boolean = !geschaetzt && genutzt % 1.0 != 0.0,
+    ) {
+        init { require(genutzt in 0.0..100.0) }
+
         fun abgelaufen(jetzt: Long) = reset in 1..jetzt
         /** Ist das Fenster seit der letzten Abfrage abgelaufen, gilt das Limit wieder als frei. */
         fun genutztJetzt(jetzt: Long): Double = if (abgelaufen(jetzt)) 0.0 else genutzt
-        fun uebrigJetzt(jetzt: Long): Double = (100.0 - genutztJetzt(jetzt)).coerceAtLeast(0.0)
+        fun uebrigJetzt(jetzt: Long): Double = BigDecimal.valueOf(100L).subtract(BigDecimal.valueOf(genutztJetzt(jetzt))).toDouble()
+
+        fun anteil(jetzt: Long, rest: Boolean = false, vorlesen: Boolean = false): String {
+            return prozent(genutztJetzt(jetzt), genau, geschaetzt && !abgelaufen(jetzt), vorlesen, rest)
+        }
         /** Bis zum Lesezeitpunkt: [genutzt] steht bis zum nächsten Abruf still, die Uhr darf das Tempo nicht künstlich senken. */
         private fun vergangen(jetzt: Long) = fensterSek - (reset - (if (gelesen > 0) gelesen else jetzt))
         private fun rechenbar(jetzt: Long) = reset > jetzt && fensterSek > 0 && genutzt > 0 && vergangen(jetzt) >= fensterSek / 10
@@ -118,21 +133,24 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
 
         /** Ganzer Satzteil: „Zurückgesetzt: heute, 22:01 Uhr“. */
         fun resetSatz(jetzt: Long): String = when {
+            reset <= 0 && genutzt > 0.0 -> "Zeitpunkt des Zurücksetzens unbekannt"
             reset <= 0 -> "Das Zeitfenster beginnt mit der nächsten Nutzung"
             abgelaufen(jetzt) -> "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf"
             else -> "Zurückgesetzt: " + zeitText(reset)
         }
 
-        fun tempoText(jetzt: Long): String {
+        fun tempoText(jetzt: Long, vorlesen: Boolean = false): String {
             if (reset <= 0 || abgelaufen(jetzt)) return ""
             if (genutzt >= 100) return "Aufgebraucht bis zum Zurücksetzen."
             val leer = leerAm(jetzt)
             if (leer != null) return "Bei diesem Tempo wäre es ${zeitText(leer)} leer, ${dauerText(reset - leer)} vor dem Zurücksetzen."
             val h = hochrechnung(jetzt) ?: return "Für eine Hochrechnung ist es noch zu früh."
-            return "Tempo passt: hochgerechnet etwa ${h.toInt()} % bis zum Zurücksetzen."
+            // Eine Hochrechnung ist nie auf zwei Nachkommastellen genau, auch wenn der Messwert es ist.
+            return "Tempo passt: hochgerechnet etwa ${h.toInt()} ${if (vorlesen) "Prozent" else "%"} bis zum Zurücksetzen."
         }
 
         fun json() = JSONObject().put("name", name).put("genutzt", genutzt).put("fenster", fensterSek).put("reset", reset).put("gelesen", gelesen)
+            .put("genau", genau).put("geschaetzt", geschaetzt)
     }
 
     /** Ein Anbieter. [anmeldenNoetig] = nur eine neue Anmeldung hilft; [hinweis] = warum der Stand fehlt, unvollständig oder alt ist. */
@@ -146,7 +164,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         fun von(id: String) = anbieter.firstOrNull { it.id == id }
 
         /** Für Jarvis' Gedächtnis und die Modelle. */
-        fun text(): String = buildString {
+        fun text(vorlesen: Boolean = false): String = buildString {
             val jetzt = sekunden()
             if (anbieter.isEmpty()) { append("Noch kein Stand: Der erste Abruf läuft erst nach dem Gespräch."); return@buildString }
             append("Zeiten in deutscher Zeit.")
@@ -155,9 +173,10 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                 if (a.limits.isEmpty()) { append(a.hinweis ?: "Noch nicht abgefragt."); return@forEach }
                 append(a.standText()).append('.')
                 a.limits.forEach { l ->
-                    append("\n- ").append(l.name).append(": ").append(prozent(l.genutztJetzt(jetzt))).append(" % genutzt, ").append(prozent(l.uebrigJetzt(jetzt)))
-                        .append(" % übrig. ").append(l.resetSatz(jetzt)).append('.')
-                    l.tempoText(jetzt).takeIf { it.isNotEmpty() }?.let { append(if (l.zuSchnell(jetzt)) " ZU SCHNELL: " else " ").append(it) }
+                    append(if (vorlesen) "\n" else "\n- ").append(l.name).append(": ").append(l.anteil(jetzt, vorlesen = vorlesen))
+                        .append(" genutzt, ").append(l.anteil(jetzt, rest = true, vorlesen = vorlesen))
+                        .append(" übrig. ").append(l.resetSatz(jetzt)).append('.')
+                    l.tempoText(jetzt, vorlesen).takeIf { it.isNotEmpty() }?.let { append(if (l.zuSchnell(jetzt)) " ZU SCHNELL: " else " ").append(it) }
                 }
                 a.hinweis?.let { append("\n  Hinweis: ").append(it) }
             }
@@ -169,6 +188,8 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                 JSONObject().put("id", a.id).put("titel", a.titel).put("konto", a.konto).put("hinweis", a.hinweis ?: "").put("anmelden", a.anmeldenNoetig).put("stand", a.standText())
                     .put("limits", JSONArray(a.limits.map { l ->
                         JSONObject().put("name", l.name).put("genutzt", l.genutztJetzt(jetzt)).put("uebrig", l.uebrigJetzt(jetzt)).put("resetSatz", l.resetSatz(jetzt))
+                            .put("genau", l.genau).put("geschaetzt", l.geschaetzt && !l.abgelaufen(jetzt))
+                            .put("genutztText", l.anteil(jetzt)).put("uebrigText", l.anteil(jetzt, rest = true))
                             .put("resetAm", if (l.reset > 0) TAG.format(Instant.ofEpochSecond(l.reset).atZone(BERLIN)) else "").put("resetSek", l.reset)
                             .put("tempo", l.tempoText(jetzt)).put("zuSchnell", l.zuSchnell(jetzt))
                     }))
@@ -214,7 +235,20 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
 
         private fun sekunden() = System.currentTimeMillis() / 1000
         private fun datei(context: Context) = File(context.filesDir, "kontingente.json")
-        fun prozent(w: Double): String = if (w % 1.0 == 0.0) w.toInt().toString() else String.format(Locale.GERMAN, "%.1f", w)
+        /** Erst bei der Ausgabe runden. Der Sprachweg spricht „geschätzt“ und die Einheit aus. */
+        private fun prozent(w: Double, genau: Boolean, geschaetzt: Boolean, vorlesen: Boolean, rest: Boolean = false): String {
+            val stellen = when {
+                !genau && !geschaetzt -> 0
+                vorlesen -> 1
+                else -> 2
+            }
+            // Im Text ergänzen sich beide Angaben auch bei genau einem halben Rundungsschritt auf 100 %.
+            val gerundet = BigDecimal.valueOf(w).setScale(stellen, RoundingMode.HALF_UP)
+            val wert = if (rest) BigDecimal.valueOf(100L).subtract(gerundet) else gerundet
+            val zahl = wert.toPlainString().replace('.', ',')
+            if (vorlesen) return (if (geschaetzt) "geschätzt " else "") + zahl.removeSuffix(",0") + " Prozent"
+            return if (geschaetzt) "≈$zahl % (geschätzt)" else "$zahl %"
+        }
 
         /** „heute, 22:01 Uhr“, „morgen, 02:10 Uhr“ oder „Mittwoch, 04.11., 12:00 Uhr“; immer deutsche Zeit. */
         fun zeitText(s: Long): String {
@@ -296,7 +330,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                 val a = liste.getJSONObject(i)
                 val l = a.getJSONArray("limits")
                 Anbieter(a.getString("id"), a.getString("titel"), a.optString("konto"),
-                    (0 until l.length()).map { k -> l.getJSONObject(k).let { Limit(it.getString("name"), it.getDouble("genutzt"), it.getLong("fenster"), it.getLong("reset"), it.optLong("gelesen")) } },
+                    (0 until l.length()).mapNotNull { k -> limitAusJson(l.optJSONObject(k), ausSpeicher = true) },
                     a.optString("hinweis").takeIf { it.isNotEmpty() }, a.optBoolean("anmelden"), a.optLong("geholt"))
             }, j.optLong("geholt"))
         }.getOrNull()
@@ -433,13 +467,15 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                     // Die Anbieter nennen das Ende nicht auf die Sekunde gleich: Innerhalb eines Zehntels des Fensters ist es dasselbe.
                     if (Math.abs(gewarnt.optLong(schluessel) - l.reset) > l.fensterSek / 10) {
                         val titel = "${a.titel}: ${l.name} schrumpft zu schnell"
-                        val text = "${prozent(l.genutzt)} % genutzt. " + l.tempoText(jetzt) + " " + l.resetSatz(jetzt) + "."
+                        fun meldung(vorlesen: Boolean) = "${l.anteil(jetzt, vorlesen = vorlesen)} genutzt. " +
+                            l.tempoText(jetzt, vorlesen) + " " + l.resetSatz(jetzt) + "."
+                        val text = meldung(false)
                         val gezeigt = runCatching {
                             Meldungen.zeige(app, Meldungsarten.KONTINGENT, schluessel.hashCode(),
                                 NotificationCompat.Builder(app, "jarvis_ergebnisse").setSmallIcon(R.drawable.ic_stat_jarvis).setContentTitle(titel).setContentText(text)
                                     .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
                                     .setContentIntent(PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)),
-                                titel, sprechtext = "${a.titel}: ${l.name}. $text")
+                                titel, sprechtext = "${a.titel}: ${l.name}. ${meldung(true)}")
                         }.getOrDefault(false)
                         if (gezeigt) { gewarnt.put(schluessel, l.reset); Logbuch.system(titel, text) }
                     }
@@ -482,29 +518,37 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
             val text = antwort?.optString("b").orEmpty()
             if (code == 401 || (code == 403 && text.trimStart().startsWith("{"))) throw NichtAngemeldet("claude.ai lehnt die Anmeldung ab ($code). Bitte neu anmelden.")
             if (code != 200) throw IllegalStateException(if (code == 0) "claude.ai antwortet gerade nicht." else "claude.ai antwortet gerade nicht (Fehler $code).")
-            val j = JSONObject(text)
-            val limits = listOf("five_hour" to ("5-Stunden-Limit" to STUNDEN5), "seven_day" to ("Wochenlimit" to WOCHE),
-                "seven_day_opus" to ("Wochenlimit Opus" to WOCHE), "seven_day_sonnet" to ("Wochenlimit Sonnet" to WOCHE)).mapNotNull { (feld, art) ->
-                val o = j.optJSONObject(feld) ?: return@mapNotNull null
-                val reset = o.optString("resets_at").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { OffsetDateTime.parse(it).toEpochSecond() }.getOrNull() } ?: 0L
-                Limit(art.first, o.optDouble("utilization", 0.0), art.second, reset)
-            }
+            val limits = claudeLimits(JSONObject(text))
             if (limits.isEmpty()) throw IllegalStateException("claude.ai nennt keine Limits (Schnittstelle geändert?).")
             return "" to limits
         }
+
+        /** Fehlend oder negativ = null. Über 100 (Überziehung) heißt aufgebraucht: Das Limit darf dann nicht verschwinden. */
+        private fun prozentwert(o: JSONObject, feld: String): Double? =
+            o.optDouble(feld, Double.NaN).takeIf { it >= 0.0 && it.isFinite() }?.coerceAtMost(100.0)
+
+        /** utilization kann aufgerundet sein. Auch 0,00 ist ein gültiger genauer Stand. */
+        internal fun claudeLimits(j: JSONObject): List<Limit> =
+            listOf("five_hour" to ("5-Stunden-Limit" to STUNDEN5), "seven_day" to ("Wochenlimit" to WOCHE),
+                "seven_day_opus" to ("Wochenlimit Opus" to WOCHE), "seven_day_sonnet" to ("Wochenlimit Sonnet" to WOCHE)).mapNotNull { (feld, art) ->
+                val o = j.optJSONObject(feld) ?: return@mapNotNull null
+                val genau = prozentwert(o, "utilization_precise")
+                val wert = genau ?: prozentwert(o, "utilization") ?: return@mapNotNull null
+                val reset = o.optString("resets_at").takeIf { it.isNotBlank() && it != "null" }?.let { runCatching { OffsetDateTime.parse(it).toEpochSecond() }.getOrNull() } ?: 0L
+                Limit(art.first, wert, art.second, reset, genau = genau != null || wert % 1.0 != 0.0)
+            }
 
         private suspend fun codex(app: Context): Pair<String, List<Limit>> {
             val auth = CodexAuthManager(app)
             if (!auth.isConnected) throw NichtAngemeldet("Noch nicht bei OpenAI angemeldet (Einstellungen → Jarvis).")
             val j = auth.nutzungLesen()
-            val rl = j.optJSONObject("rate_limit") ?: throw IllegalStateException("OpenAI nennt keine Limits (Schnittstelle geändert?).")
             val limits = ArrayList<Limit>()
-            listOf("primary_window", "secondary_window").mapNotNull { rl.optJSONObject(it) }.forEach { w ->
-                val fenster = w.optLong("limit_window_seconds", WOCHE)
+            codexFenster(j).forEach { w ->
+                val fenster = w.sekunden
                 val grund = when { fenster == WOCHE -> "Wochenlimit"; fenster == STUNDEN5 -> "5-Stunden-Limit"; else -> "Limit über ${fenster / 3600} Stunden" }
                 // Der Name ist zugleich die Kennung: Zwei gleich lange Fenster dürfen ihn nicht teilen.
                 val name = if (limits.any { it.name == grund }) "$grund (2)" else grund
-                limits += Limit(name, w.optDouble("used_percent", 0.0), fenster, w.optLong("reset_at"))
+                limits += Limit(name, w.genutzt, fenster, w.reset)
             }
             if (limits.isEmpty()) throw IllegalStateException("OpenAI nennt keine Limits (Schnittstelle geändert?).")
             return listOf(j.optString("email"), j.optString("plan_type")).filter { it.isNotBlank() }.joinToString(" · ") to limits
@@ -549,15 +593,39 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
             val ende = d.atZone(ZoneId.systemDefault())
             // Der Monat ist unterschiedlich lang: Sein Fenster beginnt einen Kalendermonat vor dem Zurücksetzen.
             val f = if (fenster > 0) fenster else ende.toEpochSecond() - ende.minusMonths(1).toEpochSecond()
-            return Limit(name, p, f, ende.toEpochSecond())
+            return Limit(name, p.coerceIn(0.0, 100.0), f, ende.toEpochSecond())
         }
 
-        /** `agy -p /usage` auf dem Server, über dessen Konsole im Tunnel. Anmeldung wie die Konsole selbst, mit dem Zugang der Fernsteuerung. */
+        /** Gemeinsames Format für den Speicher und Gemini. Unterstützt genaue Prozent in „genutzt“ sowie „remaining_fraction“ (0..1). */
+        internal fun limitAusJson(o: JSONObject?, ausSpeicher: Boolean = false): Limit? {
+            if (o == null) return null
+            val name = o.optString("name", "").takeIf { it.isNotBlank() } ?: return null
+            val restBruch = o.optDouble("remaining_fraction", Double.NaN).takeIf { it in 0.0..1.0 }
+            val genutztAusBruch = restBruch?.let {
+                BigDecimal.ONE.subtract(BigDecimal.valueOf(it)).multiply(BigDecimal.valueOf(100L)).toDouble()
+            }
+            // Ein älterer eigener Speicherstand kann noch über 100 stehen.
+            val wert = genutztAusBruch ?: (if (ausSpeicher) prozentwert(o, "genutzt") else o.optDouble("genutzt", Double.NaN).takeIf { it in 0.0..100.0 }) ?: return null
+            val fenster = o.optLong("fenster", 0L).takeIf { it > 0 } ?: return null
+            val reset = o.optLong("reset", -1L).takeIf { it >= 0 } ?: return null
+            val geschaetzt = o.optBoolean("geschaetzt")
+            val genau = !geschaetzt && (restBruch != null || wert % 1.0 != 0.0 || o.optBoolean("genau"))
+            return Limit(name, wert, fenster, reset, if (ausSpeicher) o.optLong("gelesen") else sekunden(),
+                geschaetzt = geschaetzt, genau = genau)
+        }
+
+        /** Antwort von `/api/antigravity-limits` (OpenLauncherServer) ohne Vorab-Rundung einlesen. */
+        internal fun geminiLimits(j: JSONObject): List<Limit> {
+            val l = j.optJSONArray("limits") ?: return emptyList()
+            return (0 until l.length()).mapNotNull { i -> limitAusJson(l.optJSONObject(i)) }
+        }
+
+        /** `agy usage --json` (Ersatz: `agy -p /usage`) auf dem Server, über dessen Konsole im Tunnel. Anmeldung wie die Konsole selbst, mit dem Zugang der Fernsteuerung. */
         private fun gemini(app: Context): Pair<String, List<Limit>> {
             val basis = "http://${Fernziel.SERVER.adresse}:${Fernziel.SERVER.port}"
             val token = MacSteuerung.token(app)
             if (token.isEmpty()) throw IllegalStateException("Der Zugang zum Server fehlt (fernsteuerung-token.txt).")
-            // Unter ANBIETER_FRIST_MS zusammen: Blockierendes Lesen lässt sich nicht abbrechen. agy hat auf dem Server 25 s.
+            // Unter ANBIETER_FRIST_MS zusammen: Blockierendes Lesen lässt sich nicht abbrechen. agy hat auf dem Server für beide Wege zusammen 28 s.
             fun verbindung(pfad: String, lesenMs: Int) = (URL(basis + pfad).openConnection() as HttpURLConnection).apply { connectTimeout = 5_000; readTimeout = lesenMs; instanceFollowRedirects = false }
             try {
                 val anmeldung = verbindung("/anmelden", 5_000).apply {
@@ -575,8 +643,9 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                     val rumpf = (if (status == 200) abruf.inputStream else abruf.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                     val j = runCatching { JSONObject(rumpf) }.getOrNull()
                     if (status != 200 || j == null) throw IllegalStateException("Der Server liest die Antigravity-Limits nicht: " + (j?.optString("fehler")?.takeIf { it.isNotEmpty() } ?: "Fehler $status").take(160))
-                    val l = j.getJSONArray("limits")
-                    return "Antigravity-CLI" to (0 until l.length()).map { i -> l.getJSONObject(i).let { Limit(it.getString("name"), it.getDouble("genutzt"), it.getLong("fenster"), it.getLong("reset")) } }
+                    val limits = geminiLimits(j)
+                    if (limits.isEmpty()) throw IllegalStateException("Antigravity nennt keine lesbaren Limits.")
+                    return "Antigravity-CLI" to limits
                 } finally { abruf.disconnect() }
             } catch (f: java.io.IOException) {
                 throw IllegalStateException("Der Server antwortet gerade nicht (Tunnel?).", f)

@@ -48,6 +48,22 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Unveränderte Zahlen aus wham/usage. Die Woche kann in beiden Fenstern stehen. */
+internal data class CodexFenster(val genutzt: Double, val sekunden: Long, val reset: Long)
+
+internal fun codexFenster(antwort: JSONObject): List<CodexFenster> {
+    val limits = antwort.optJSONObject("rate_limit") ?: return emptyList()
+    return listOf("primary_window", "secondary_window").mapNotNull { feld ->
+        val w = limits.optJSONObject(feld) ?: return@mapNotNull null
+        // Über 100 (Überziehung) ist aufgebraucht, nicht unlesbar.
+        val genutzt = w.optDouble("used_percent", Double.NaN).coerceAtMost(100.0)
+        val dauer = w.optLong("limit_window_seconds", 0L)
+        val reset = w.optLong("reset_at", 0L)
+        if (genutzt !in 0.0..100.0 || dauer <= 0 || reset < 0) return@mapNotNull null
+        CodexFenster(genutzt, dauer, reset)
+    }
+}
+
 internal enum class DevicePollAction { PROCESS, PENDING, FAIL }
 
 internal fun devicePollAction(statusCode: Int): DevicePollAction = when {

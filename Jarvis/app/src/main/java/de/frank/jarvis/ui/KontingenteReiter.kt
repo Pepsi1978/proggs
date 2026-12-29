@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import de.frank.jarvis.faehigkeit.AnthropicGuthabenFaehigkeit
 import de.frank.jarvis.faehigkeit.GoogleGuthabenFaehigkeit
 import de.frank.jarvis.faehigkeit.KontingenteFaehigkeit
-import de.frank.jarvis.faehigkeit.KontingenteFaehigkeit.Companion.prozent
 import de.frank.jarvis.ui.theme.LocalFarben
 import de.frank.jarvis.ui.theme.antippen
 
@@ -62,7 +61,8 @@ internal fun KontingenteReiter(vm: AppViewModel) {
                     val genutzt = l.genutztJetzt(jetzt).coerceIn(0.0, 100.0)
                     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         Text(l.name, color = f.textLeise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${prozent(genutzt)} % verbraucht", color = if (schnell) f.gefahr else f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text("${l.anteil(jetzt)} verbraucht", color = if (schnell) f.gefahr else f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text("${l.anteil(jetzt, rest = true)} übrig", color = f.textLeise, fontSize = 14.sp)
                         Box(Modifier.padding(top = 6.dp, bottom = 6.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(f.flaecheStark)) {
                             Box(Modifier.fillMaxWidth((genutzt / 100.0).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (schnell) f.gefahr else f.primaer))
                         }
