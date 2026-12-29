@@ -96,7 +96,7 @@ Turbo, Abblasen, Fehlzündungen (Anti-Lag), geradverzahntes Getriebe mit deutlic
 
 ### 2.4 Reifen, Steine, Wind, Klappern, Hall
 - Rollgeräusch wächst mit `30·log v`, rund 9 dB je Tempoverdopplung [B] https://www.trl.co.uk/uploads/trl/documents/LR601.pdf , https://www.ioa.org.uk/system/files/publications/PM%20NELSON%20THE%20GENERATION%20OF%20LORRY%20TYRE%20NOISE.pdf (ältere Straßenmessungen, Physik unverändert). Das sind Amplitude `v^1,5`; im Code 1,6 und 1,2 [P] `AutoKlangKern.cpp` `Stelle()`: passt.
-- Wind [A] (Faustregel für Strömungsgeräusch, hier ohne Quelle): etwa `60·log v`, also Amplitude `v^3`. Im Code `v^2,2`: oben zu leise, unten zu laut.
+- Wind [A] (Faustregel für Strömungsgeräusch, hier ohne Quelle): etwa `60·log v`, also Amplitude `v^3`. Im Code `v^2,2`: oben zu leise, unten zu laut. (Widerspruch zu `unreal-fahrzeug-rallye-und-staub.md` Abschn. 6.3 mit `v²`; für `v³` fehlt eine belegte Messung oder Primärquelle — vor Übernahme am Klang gegen echte Aufnahmen abgleichen; berichtigt 29.12.2026, Abgleich mit `unreal-fahrzeug-rallye-und-staub.md` 6.3.)
 - Schotterknistern: Impulse je Meter Weg, rund 2 000 /s bei 72 km/h [P]. Gut als Teppich.
 - **Fehlt: Treffer im Radkasten** [A]: eigene Schicht je Rad, Rate `0,5 · v[m/s] · Steine` je Sekunde (bei 72 km/h auf losem Belag etwa 10), zwei Klangfarben: Kunststoffschale dumpf 200 bis 900 Hz, Blech am Boden hell 1 bis 3 kHz; 30 bis 150 ms Streuung; Hinterräder lauter als vorn.
 - Links und rechts getrennt [A]: Heute Mittel aller Räder [P] `FBild::Steine, Rau`. Je Seite getrennt hört man, wenn ein Rad auf den losen Grat gerät.
@@ -125,7 +125,7 @@ Umsetzung in UE 5.9: alles im vorhandenen `USynthComponent` (`AutoKlangKern`, `S
 1. Radkasten-Treffer als eigene Schicht (Rate und Klangfarben oben), an `Steine` und Radtempo gekoppelt.
 2. Schotter je Fahrzeugseite getrennt (Grat links und rechts hörbar).
 3. Echos der Waldränder für Außenkameras (30 bis 60 ms, −20 dB).
-4. Wind-Exponent 2,2 auf 3,0, Pegel bei 100 km/h gleich lassen.
+4. Wind-Exponent 2,2 gegen echte Aufnahmen (2.5) abgleichen statt blind auf 3,0 zu setzen (`v³` ist unbelegte Faustregel, vgl. `v²` in `unreal-fahrzeug-rallye-und-staub.md` 6.3; berichtigt 29.12.2026), Pegel bei 100 km/h gleich lassen.
 5. Innen: Motor-Tiefpass 2,5 kHz, E-Maschinen −6 dB.
 6. Klappern bei Ruck über 50 m/s³ (Armaturen, Ladung, Abdeckung).
 7. Leiser Umrichterton 4 bis 5 kHz unter Last.
@@ -280,7 +280,7 @@ Empfehlung [A]: **eigene `InstancedStaticMeshComponent`en mit Nanite-Netzen**, v
 - Das Material blendet die drei Steinstufen schon nach Pixelgröße aus [P] `07_boden.py:189`. Ergänzen [A]: Was als Normale verschwindet, als Rauheit zurückgeben (+0,08 bis +0,15 bei voll ausgeblendet) und die mittlere Farbe der Steine behalten, sonst wird die Ferne glatter, dunkler oder glitzert.
 - „Normal Curvature to Roughness“ am Boden probeweise an [Q] `Material.h:999-1001`.
 - Im Verschiebungsknoten nichts vom Kameraabstand abhängig machen (sonst passen Schatten nicht, `3d-boden-nanite.md`).
-- `r.TSR.ThinGeometryDetection` ist ab Werk aus und zielt auf dünne Geometrie [Q] `TemporalSuperResolution.cpp:345`; für Steine nicht nötig [A].
+- `r.TSR.ThinGeometryDetection` steht im CVar zwar auf 0, aktiviert sich bei `r.Nanite.Foliage=1` aber automatisch (nur ein negativer Wert schaltet es ausdrücklich ab; berichtigt 29.12.2026, Quelltext 5.9.0: TemporalSuperResolution.cpp:503-521); es zielt auf dünne Geometrie und ist für Steine nicht extra zu setzen [A].
 
 ### 5.4 Aufgewirbelte Steine und Reifenspuren
 - Vorhanden [P] `SeeStaubfahne.cpp:79-95, 196-222`: bis 220 Steine als Instanzen, eigene Wurfbahn, Rückprall am Boden aus den Weltdaten. Das ist der richtige Weg; Niagara mit GPU-Raytracing-Kollision ist experimentell und ein Bild verzögert [B] https://dev.epicgames.com/documentation/unreal-engine/gpu-raytracing-collisions-in-niagara-for-unreal-engine

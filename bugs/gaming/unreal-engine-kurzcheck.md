@@ -1,6 +1,6 @@
 # Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 27.12.2026 22:05)
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
-- MCP ohne Werkzeuge → All Toolsets aktivieren, neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
+- MCP ohne Werkzeuge → in 5.9.0 sind `AllToolsets` und `ModelContextProtocol` ab Werk aktiv (`AllToolsets.uplugin:11`, berichtigt 29.12.2026); bei 5.8/älteren Ständen manuell aktivieren und neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
 - `save_assets` meldet Erfolg, speichert aber nichts → PIE läuft oder Paket nicht dirty; stoppen, speichern, zurücklesen.
 - Undo leert PCG-Parameter je Instanz (5.8.4, laut Forum in 5.9 behoben). `set_editor_property` auf PCG-Parameter scheitert → `PCGGraphParametersHelpers`.
 - PVE/Megaplants: Absturz im gepackten Build (5.8.x), Stand in 5.9 offen → früh paketieren und testen.
@@ -11,7 +11,7 @@
 - Zeitlimit beim MCP-Aufruf bricht den Lauf im Editor nicht ab → nie blind wiederholen, sonst doppelte Instanzen.
 - Fab-Importe erst nach `save_dirty_packages` auf der Platte.
 - Megaplants in Massen → `InstancedSkinnedMeshComponent.add_instances`, nicht Foliage.
-- Nanite am großen Landscape stürzt mit vollem Speicher ab → `landscape.Nanite.MaxSimultaneousMultithreadBuilds` begrenzen, reservierten Speicher überwachen.
+- Nanite am großen Landscape stürzt mit vollem Speicher ab → `landscape.Nanite.MaxSimultaneousMultithreadBuilds` ist in 5.9.0 wirkungslos (`LandscapeNaniteComponent.cpp:286`, berichtigt 29.12.2026); Editor vor dem Bau frisch starten, nichts Großes nebenher rechnen, reservierten Speicher überwachen.
 - Skinning-Puffer voll bei Massenbäumen → gemeinsamer Transform Provider (`DynamicWindData`).
 - `GrassDensity` ist je 100 m²; Grass und Kollision kennen Nanite-Displacement nicht.
 - Graues Schachbrett statt Material → Übersetzungsfehler, oft doppelte Eingangsnamen; mit `get_statistics` prüfen.
@@ -38,9 +38,10 @@ Volltext: `unreal-engine.md`
 - **Sammeleinbau (32):** kein `subprocess` in Bauskripten über die Fernsteuerung; keine Blender-Bilder auf der Karte bei offener großer Welt (falsche Schatten, fehlende Pflanzen); Trockenlauf leitet verschachtelte Skripte nicht um; geteilte Karten nur mit allen Kanälen neu schreiben; Gelobtes als festen Gegenstand ablegen.
 - **Schwarzer Boden, Absturz beim Beenden (33):** Mulden aus Displacement schwarz bei Wolken: `r.Lumen.HardwareRayTracing.SkipBackFaceHitDistance=60`; `[SystemSettingsEditor]` gilt nicht im Spiel; doppelte Konsolenbefehle stürzen beim Entladen ab; Editor-Texturgrenze kleiner als im Spiel.
 - **Tiefenunschärfe (35):** sanfte Unschärfe weg auf Mittel/Hoch → `r.DOF.Recombine.Quality` mindestens 1; Glas und Tropfen springen → `r.Translucency.AutoBeforeDOF -1`; Tiefenweichheit braucht einen Fokusabstand; Scheibenstoff nie „Output Depth and Velocity“.
-- **Fahrgeräusche (36):** MetaSound-Überblendung ist linear (3 dB Loch) → Sinus/Kosinus; stumme Schleifen starten von vorn → „Play When Silent“ oder Zufallsstart; Steine nie im festen Takt.
+- **Fahrgeräusche (36):** MetaSound-Überblendung ist linear (3 dB Loch) → Sinus/Kosinus; stumme Schleifen starten von vorn → „Play When Silent“ (belegt Stimme), Zufallsstart oder ab 5.6 `SeekRestart` (experimentell, ohne Stimmplatz, `SoundBase.h:69-77`, berichtigt 29.12.2026); Steine nie im festen Takt.
 - **Figuren (40):** Kopf für die Ich-Ansicht nur beim Besitzer ausblenden (Schattenzwilling), keine Grooms im First-Person-Rendering; ISKM mit Physics Asset braucht in 5.9 Bounds Quality „Conservative“; MetaHuman 5.9 ohne +2-cm-Versatz neu zusammenbauen; GASP und Epic-Kleidung sind „NoAI“.
 - **Flackern (38):** Sonne ab 5.7 `r.Shadow.Virtual.UseReceiverMaskDirectional 0`, `...Clipmap.ZRangeScale 100`; Lampen über WPO-Bäumen ohne Schatten (UE-349990); Voxel-Laub mit WPO schmiert (5.8, unbestätigt).
 - **Straße (39):** Detailkante vor dem Auto / Kies milchig → Ausblenden nach langer Achse (`max(dx,dy)`), Anisotropie nur 8, Custom-`SampleGrad` ohne Mip-Versatz, Displacement-Fade-Schattenlinie; `[SystemSettingsEditor]` gilt im Spiel nicht.
 - **Selbst bewiesen (41):** Band hinter dem Auto = Lumen `ScreenProbeGather.Temporal` (nicht Zwischenbilder), Fix `MaxFastUpdateModeAmount 1` + `FractionOfLightingMovingForFastUpdateMode 0.02` + `FastUpdateModeUseNeighborhoodClamp 1`; An/Aus-Proben nur auf demselben Streckenstück; Starthänger = `grass.CullDistanceScale` ≠ 1 beim Start; Karte verschwimmt = Frame Generation läuft bei offener Vollbildkarte.
 - **MetaHuman-Kopf und Haare (43):** Haut weiß → Schalter `Use Virtual Texture` aus; Haut fehlt ab Stufe 1 → `ShowMaterialSection` mit `INDEX_NONE`; schwebende Haare am Hals = Flaum oder Wimpern, Wurzeln nach dem Binden prüfen; `Eyebrows_M_Natural` leer; Regentropfen als Anteil des Hintergrunds; Bildschirmfotos erzeugen selbst 350-ms-Hänger.
+- **Gesicherte 5.8/5.9-Funde (46, Quelltext/Epic/NVIDIA, nicht im Spiel getestet):** WPO-Netze nach Kartenladen ohne Velocity (`PrimitiveSceneProxy.cpp:568-627`); `grass.GrassMap.UseAsyncFetch=0` lassen; VSM-Streiflicht-Leck (`ScreenRayLength=0`); Lumen-Neon-Flackern (`LumenScene.Lighting.AsyncCompute=0`) & Radiance-Cache-Wandleck (`SpatialFilterProbes=0`); Hair-Strands-CustomStencil kaputt (`HairStrandsVisibility.cpp:4308-4315`) & 1-Frame-Versatz (`r.CustomDepth.Order 1`); MetaHuman Anim Mixer + UAF crasht (5.9); Chaos Cloth `bPrevious`-Assert (`r.GPUSkin.UseSceneExtension=0`) & Mutable-Culling (UE-399655); `AnimBank.SequenceTransformBuffer`-Leck (`AnimBankTransformProvider.cpp:219`); `-renderoffscreen` + uncapped FPS Speicherleck (UE-385224); DLSS 8.9.0 MRQ-RR-Regression.

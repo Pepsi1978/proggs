@@ -359,7 +359,7 @@ Einstellungen [A] (Schalternamen aus `Engine/Public/ShowFlagsValues.inl` [Q]):
 | `Fog`, `VolumetricFog`, `Atmosphere`, `Cloud`, `Particles`, `Translucency`, `DynamicShadows` | **an** | sonst passen Himmel, Ferne und Staub nicht zum Hauptbild |
 
 - `LODDistanceFactor = 2,5`, `MaxViewDistanceOverride = 60 000` (600 m) mit `bFiniteFarPlane`, Baumdichte nicht senken (sonst fällt der Unterschied auf) (`SceneCaptureComponent.h:122-165`) [Q].
-- `CaptureSource = SCS_FinalColorHDR` oder `SCS_SceneColorHDR` und Tonwert im Hauptbild; Helligkeit einmal gegen das Hauptbild abgleichen.
+- `CaptureSource = SCS_SceneColorHDR` und Tonwert im Hauptbild (`SCS_FinalColorHDR` durchläuft die Farbtafel des Tonemappers und liefert ein flaues, bei ~44 gedeckeltes Bild; berichtigt 29.12.2026, Abgleich `bugs/gaming/unreal-engine.md` Abschn. 13); Helligkeit einmal gegen das Hauptbild abgleichen.
 - `bRenderInMainRenderer` hilft **nicht**: gilt nur für Tiefe, Normale, Grundfarbe und unbeleuchtete Farbe („disables lighting and shadows“, `SceneCaptureComponent2D.h:141-144`) [Q].
 - Vorhanden und zu prüfen: `bMainViewFamily` (`:175-177`) [Q].
 - Auto selbst im Spiegel: Karosserie und Innenraum in `ShowOnly`/`Hidden`-Listen sauber trennen, sonst sieht der Außenspiegel den Fahrerkopf von innen.
@@ -392,7 +392,7 @@ Eine Drohnenansicht passt gut zum Spiel (Figur ist Drohnenpilot) und zeigt die S
 ### 6.3 Tempogefühl [A]
 Wirksamste Mittel zuerst:
 1. Nahes im Blickrand: Gras, Steine, Stämme dicht an der Straße, Bodenkörnung bis 2 m vor dem Auto scharf.
-2. Klang: Abrollen und Prasseln wachsen mit v, Wind mit v², Steinschläge zufällig.
+2. Klang: Abrollen (Amplitude v^1,5) und Prasseln wachsen mit v, Wind mit v² (im Abgleich zu `unreal-fahrzeug-rallye-realismus.md` 2.4 mit unbelegtem v³: Exponent gegen echte Aufnahmen prüfen; berichtigt 29.12.2026), Steinschläge zufällig.
 3. Tiefe Kamera und Blickfeld: `+ 8° · clamp((v - 30)/80, 0, 1)`, über 1 s geglättet.
 4. Kopfbewegung aus Beschleunigung: Verschiebung -4 mm je m/s² (höchstens 4 cm), Nicken beim Bremsen bis 1°, Rollen bis 1°; Feder-Dämpfer mit 2 Hz, Dämpfung 0,7.
 5. Blick in die Kurve: Gieren der Kamera `0,4 · Schwimmwinkel + 0,25 · Lenkwinkel/36° · 10°`, höchstens 12°.

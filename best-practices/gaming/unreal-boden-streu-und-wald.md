@@ -15,7 +15,7 @@ Abkürzungen: `RT/` = `Engine/Source/Runtime/`, `ED/` = `Engine/Source/Editor/`,
 - **Bodenstreu weltweit:** Landscape Grass Types statt gespeicherter Instanzen (5·10⁸ Instanzen wären 64 GB).
 - **`GrassDensity` zählt je 100 m²:** 1 Teil/m² = 100.
 - **Ringe:** Kleinteile 18/m² bis 30 m, Moos und Gras 5/m² bis 70 m, Zwergsträucher 1,5/m² bis 140 m.
-- **Schatten sind der teuerste Posten:** Kleinteile nur mit Contact Shadow, WPO-Material mit `Rigid`.
+- **Schatten sind der teuerste Posten:** Kleinteile nur mit Contact Shadow; `ShadowCacheInvalidationBehavior=Rigid` nur für wirklich starre Objekte ohne WPO/Wind — bewegte Bäume/WPO-Pflanzen brauchen `AUTO` (sonst springende Schatten) oder WPO-Abschaltdistanz (berichtigt 29.12.2026, Abgleich `bugs/gaming/unreal-engine.md` Abschn. 13).
 - **Große Landscape-Komponenten:** `grass.MaxInstancesPerComponent=16384`.
 - **Massenbäume:** alle `InstancedSkinnedMeshComponent` mit demselben `DynamicWindData` und möglichst wenige Bauteile, sonst läuft der 22-Bit-Skinning-Puffer voll.
 - **Gegen Kachelung:** Hex-Mischung, 2 bis 3 Scans je Bodenart, 5 Varianten je Streuteil, Häufung statt Gleichverteilung.
@@ -380,7 +380,7 @@ Weitere: `grass.GrassMap.UseRuntimeGeneration` (0) und `grass.GrassMap.AlwaysBui
 
 **Virtual Shadow Maps:** Das ist der teuerste Posten. [A]
 - R1 ohne dynamischen Schatten: `bCastDynamicShadow=False`, `bCastContactShadow=True` (`CastShadow` ist das ODER beider, `LandscapeGrass.cpp:3209` [Q]). Am DirectionalLight `contact_shadow_length` 0,02 bis 0,04 setzen (`LightComponent.h:132`, 0 = aus, Bildschirmraum) [Q].
-- Bei WPO-Materialien `ShadowCacheInvalidationBehavior=Rigid`, sonst wird der Schattencache laufend ungültig (`Engine/Public/SceneTypes.h:223`) [Q].
+- `ShadowCacheInvalidationBehavior=Rigid` (`Engine/Public/SceneTypes.h:223`) [Q] taugt nur für wirklich starre Objekte ohne WPO/Wind; bei bewegten Bäumen/WPO-Pflanzen springen damit die Schatten — dort `AUTO` oder eine WPO-Abschaltdistanz setzen (berichtigt 29.12.2026, Abgleich `bugs/gaming/unreal-engine.md` Abschn. 13).
 - Epic-Scalability setzt `r.Shadow.Virtual.ResolutionLodBiasDirectional=-1.5` (`BaseScalability.ini:276`) [Q]. Bei dichter Streu -0,5 bis 0 testen [A]. Seitenpool: `r.Shadow.Virtual.MaxPhysicalPages` (Grundwert 2048) [Q].
 - Neu in 5.9: `r.Shadow.Virtual.AsyncProjection`, `r.Shadow.Virtual.ProjectionResolutionScale`. [B] Release Notes
 - Epic-Mitarbeiter im Forum (5.7.2): bei großen Laubszenen auf Caching setzen, LOD-Bias der Sonne bei 0. [B] https://forums.unrealengine.com/t/ue-5-7-2-vsm-performance-with-nanite-voxelize-and-r-shadow-nanitelodbias/2706943
@@ -545,6 +545,8 @@ n
 - [B] Leistungsbeispiel: 180.000 Instanzen auf 2 × 2 km, RTX 4070, 1080p (UE 5.7): 24,3 ms, nach Optimierung 14,2 ms, größter Hebel Ausblendweiten (werbliche Drittquelle, ein Testlauf). https://www.strayspark.studio/blog/nanite-foliage-procedural-placement-performance-guide-ue57
 - 166.000 Bäume lassen sich mit gemeinsamem Transform Provider in Sekunden setzen (eigene Messung).
 - Laub in Lumen: `r.Lumen.Reflections.MaxRoughnessToTraceForFoliage 0` spart viel. [B]
+- [Q] **AnimBank-Wind-Pufferleck (5.8 bis 5.9.0, nicht im Spiel getestet):** Bei jedem globalen Renderstate-Neuaufbau (Skalierungs-/GI-Wechsel, `r.AnimBank.GPU 0/1`) verdoppelt sich `AnimBank.SequenceTransformBuffer` bis zum GPU-Hänger/Absturz, weil `UnregisterAnimBank` fehlerhaft `Mapping->BufferAllocation.Count` statt `Sequence->BufferAllocation.Count` freigibt (`AnimBankTransformProvider.cpp:199-224`, Z. 219; https://forums.unrealengine.com/t/ue-5-8-5-9-animbank-wind-buffer-leak-and-crash-on-render-state-rebuild/2885751).
+- [Q] **WPO-Laub ohne Velocity nach Kartenladen (5.9.0, nicht im Spiel getestet):** `FPrimitiveSceneProxy` prüft `IsUsingWorldPositionOffset_Concurrent` einmalig im Konstruktor (`PrimitiveSceneProxy.cpp:568-627`); ist die Shader-Map noch nicht bereit, bleiben TSR-Bewegungsvektoren aus → `r.Velocity.ForceOutput=1` oder einmaliger Renderstate-Neuaufbau (https://forums.unrealengine.com/t/ue-5-9-wpo-meshes-write-no-velocity-after-map-load-causing-tsr-ghosting/2885669).
 
 ## 5. Bekannte Fehler nach Version
 
@@ -575,6 +577,7 @@ n
 | PCG Grid-Linkage-Race (Absturz) | vor 5.8.2 | in 5.8.2 behoben |
 | Grass flackert/verschwindet beim Umschalten der Mobile-Vorschau in PIE; `RegenerateGrass`-Regression | vor 5.9 | in 5.9 behoben |
 | Nanite-Displacement am Landscape in 5.8 anders als in 5.7.4 | 5.8, 5.8.1 | Forumsbericht, ungeklärt |
+| Absturz bei `grass.GrassMap.UseAsyncFetch=1` (Game-Thread-Check in `UMaterialInstanceConstant::ComputeAllStateCRC` → `GetMaterial()`, nicht im Spiel getestet) | 5.7 bis 5.9.0 | von Epic reproduziert/Ticket; Aufruf lokal in 5.9.0 bestätigt (`LandscapeGrassMapsBuilder.cpp:70,443`, `MaterialInstanceConstant.cpp:293-297`) → auf `0` lassen (https://forums.unrealengine.com/t/5-7-crash-when-ggrassmapuseasyncfetch-grass-grassmap-useasyncfetch-is-enabled/2719353) |
 
 Quellen dazu: https://forums.polycount.com/discussion/239439/ue5-landscape-grass-has-large-view-dependent-bald-patches, https://forums.unrealengine.com/t/deadlock-between-gamethread-and-flandscapegrassweightexporter-renderthread/2720996, https://forums.unrealengine.com/t/pcg-runtime-gpu-hsls-grassmaps-grass-not-appearing-in-packaged-build/2658386, https://forums.unrealengine.com/t/regression-in-generatelandscapetextures-node-in-5-8-pcg-only-working-in-editor/2837052, https://forums.unrealengine.com/t/5-8-2-hotfix-released/2746335
 

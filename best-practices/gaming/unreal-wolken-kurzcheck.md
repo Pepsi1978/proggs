@@ -1,6 +1,6 @@
 # Kurzcheck: Volumenwolken Unreal 5.9 (Stand 26.12.2026 22:58, erprobt und abgenommen)
 - **Körnige Ränder bei jeder Auflösung:** In Conservative Density nie `ShadowSampleDistance` benutzen, der Wert stammt dort von der vorigen Probe. Zufallsversatz zur Sonne höchstens ein Viertel des Probenabstands.
-- **Gute Werte:** r.VolumetricRenderTarget.Mode 0, PreferAsyncCompute 1, DistanceToSampleMaxCount 6, ViewRaySampleMaxCount 768, SampleMinCount 16, StepSizeOnZeroConservativeDensity 3, Sichtproben-Faktor 4. Faktor 8 kostete 30 ms je Bild in 4K, Mode 1 rechnet viermal so viele Bildpunkte wie 0.
+- **Gute Werte:** r.VolumetricRenderTarget.Mode 0, PreferAsyncCompute 1 (unter Lumen zwingend mit `r.VolumetricCloud.ApplyFogLate 1`, Vorgabe 1; berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:103-106), DistanceToSampleMaxCount 6, ViewRaySampleMaxCount 768, SampleMinCount 16, StepSizeOnZeroConservativeDensity 3, Sichtproben-Faktor 4. Faktor 8 kostete 30 ms je Bild in 4K, Mode 1 rechnet viermal so viele Bildpunkte wie 0.
 - **Erst eingrenzen:** Bild bei 50 und 100 % Auflösung vergleichen. Wird das Korn nur kleiner, ist die Auflösung nicht schuld.
 - Klotzige, glatte Wolken: zu wenige Sichtproben (Standard-Schritt 156 m) oder ein hochgezogenes Höhenfeld.
 - Nie ein Höhenfeld hochziehen: ergibt immer senkrechte Wände. Bedeckung x Höhenprofil per Remap mit 3D-Perlin-Worley verrechnen, dann nur die Ränder mit feinem Worley abtragen.

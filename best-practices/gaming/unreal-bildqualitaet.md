@@ -32,7 +32,7 @@ TSR steht dagegen schon fast auf Anschlag (Verlauf 200 %, Dünn-Geometrie-Erkenn
 | 4 | Wolken: `DistanceToSampleMaxCount=4` | Himmelskorn, Streifen | Wolkendurchgang teurer [A] | **gesetzt, wirkt** [M] |
 | 5 | Speicher der virtuellen Schattenkarten auf 12288 Seiten | fehlende, wechselnde Schatten | rund 1 GiB mehr Grafikspeicher [A] | **gesetzt** [M] |
 | 6 | TSR-Flimmerschutz etwas stärker | Nadeln, Halme | keine, etwas Nachziehen möglich | Versuch |
-| 7 | Wasser als „Has Pixel Animation“ markieren (nach Nr. 2) | Schmieren der Wellen | keine | offen |
+| 7 | Wasser als „Has Pixel Animation“ markieren (nach Nr. 2) | Schmieren der Wellen (Zielkonflikt mit Wellenflimmern, s. u.) | keine | für Wasser verworfen (berichtigt 29.12.2026) |
 | 8 | Ferne Bäume nicht mehr animieren | Flirren am Waldrand | spart Zeit | Versuch |
 | 9 | Sanft nachschärfen, kein Korn, keine Farbsäume | Weichheit nach Nr. 1 bis 3 | unter 0,1 ms [A] | Versuch |
 | 10 | Lumen länger mitteln | Körnung im Waldschatten | keine, Licht reagiert träger | Versuch |
@@ -114,7 +114,7 @@ Wahlweise, wenn 60 Bilder genügen: `t.MaxFPS=60` mit `r.TSR.ShadingRejection.Fl
 m.set_editor_property('has_pixel_animation', True)   # in 13_wasser.py; in 16_regen.py und 18_gischt.py schon so
 ```
 
-Epic: undurchsichtige Materialien mit bewegtem Bildinhalt so markieren, sonst Nachziehen. [B] TSR-Dokumentation, `Material.h:581-585`. Erst **nach** Nr. 2, weil dann die TSR-Glättung für das Wasser schwächer wird und unbehobenes Kräuseln stärker sichtbar wäre [A].
+Epic: undurchsichtige Materialien mit bewegtem Bildinhalt so markieren, sonst Nachziehen. [B] TSR-Dokumentation, `Material.h:581-585`. Erst **nach** Nr. 2, weil dann die TSR-Glättung für das Wasser schwächer wird und unbehobenes Kräuseln stärker sichtbar wäre [A]. **Berichtigung für Wasser:** Im Quelltext leitet `bHasPixelAnimation` Pixel wie Transluzenz in den schärfer verwerfenden `BlurInput`-Pfad und setzt `HistoryRelaxationWeight = 0` (`TSRShadingAnalysis.ush:119-123`, `TSRDetectThinGeometry.usf:571-572`); in der Praxis verstärkte das Wellenflimmern (`bugs/gaming/unreal-engine.md` Abschn. 13), daher für Wasser verworfen (berichtigt 29.12.2026, Quelltext 5.9.0: TSRShadingAnalysis.ush:119-123, TSRDetectThinGeometry.usf:571-572).
 
 ### 8. Ferne Bäume ruhig stellen
 
@@ -123,7 +123,7 @@ Epic: undurchsichtige Materialien mit bewegtem Bildinhalt so markieren, sonst Na
 r.Skinning.DefaultAnimationMinScreenSize=0.15
 ```
 
-Standard 0,1: Instanzen, die kleiner auf dem Bildschirm sind, werden nicht mehr animiert. [B] `SkinningSceneExtension.cpp:114,127`, Epic-Seite Nanite Foliage. Wirkt nur, wo die Komponente selbst 0 eingetragen hat. Ob man den Stillstand am Waldrand sieht: [OFFEN], am bewegten Bild prüfen.
+Standard 0,1: Instanzen, die kleiner auf dem Bildschirm sind, werden nicht mehr animiert. [B] `SkinningSceneExtension.cpp:114,127`, Epic-Seite Nanite Foliage. Wirkt nur, wo die Komponente selbst 0 eingetragen hat. Ob man den Stillstand am Waldrand sieht: [OFFEN], am bewegten Bild prüfen. **Zielkonflikt:** `bugs/gaming/unreal-engine.md` (Abschn. 9 & 13) senkt den Wert gegen Einfrieren ab ~150 m und Schattensprünge auf `0.03–0.04` — einheitliche Projekt-Entscheidung zwischen Fernruhe (0,15) und flüssigem Übergang (0,03–0,04) nötig (berichtigt 29.12.2026, Abgleich `bugs/gaming/unreal-engine.md` Abschn. 9 & 13).
 
 ### 9. Nachschärfen
 
@@ -193,7 +193,7 @@ Rückprojektion: Der Flimmerschutz hält Undurchsichtiges mit **falschen Bewegun
 - <https://developer.nvidia.com/rtx/dlss>: für 5.9 nur „UE 5.9 (Preview 2)“, Fassung 8.9.1, **Beta**, „compatible only with UE 5.9 (Preview 2)“, nicht für ausgelieferte Titel. Für 5.5 bis 5.8: 8.9.0. Seitenstand „October 2026“, Dateiname des 5.9-Pakets vom 24.11.2026.
 - Archiv <https://forums.developer.nvidia.com/t/nvidia-dlss-unreal-engine-plugin-archive/377564>: neuester Eintrag 8.7.2 (21.07.2026), ohne 5.9.
 
-**Für genau 5.9.0 (endgültige Fassung) gibt es also kein offizielles Plugin.** Ob sich das Preview-Paket für 5.9.0 übersetzen lässt: [OFFEN], nicht vorgesehen.
+**Für genau 5.9.0 (endgültige Fassung) gibt es Stand 29.12.2026 weiter kein finales offizielles Plugin (und kein UE 5.9.1).** Das Preview-Paket 8.9.1 ließ sich aber aus den mitgelieferten Quellen für 5.9.0 bauen (3,5 min, s. `unreal-weltbau-leistung-und-stabilitaet.md`, Nachtrag 26.12.2026; berichtigt 29.12.2026, Abgleich `unreal-weltbau-leistung-und-stabilitaet.md`). Hinweis zu Plugin 8.9.0 (von NVIDIA bestätigt, 8.9.1 ungeprüft, nicht im Spiel getestet): In der Movie Render Queue setzt die MRQ-DLSS-Option `r.NGX.DLSS.Denoisermode` (Ray Reconstruction) auf `0` zurück und überschreibt INI-CVars (<https://forums.developer.nvidia.com/t/regression-in-v8-9-0-for-ue5-8-dlss-rr-not-working-in-mrq-with-start-console-commands/386415>).
 Für **DLSS 5** wurde kein offizielles Unreal-Plugin gefunden (Websuche, keine abschließende Prüfung).
 
 **Lizenz, die angenommen werden müsste:** NVIDIA RTX SDKs License, v. 14.03.2024, <https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt> [B]. Wesentlich:
@@ -299,7 +299,7 @@ Kosten [A]: bis knapp viermal so viele Schritte im Wolkendurchgang; mit `Profile
 
 ### Rendermodus
 
-`r.VolumetricRenderTarget.Mode=1` (ini und `92_foto.py`): halbe Auflösung, in 5.9 **ohne** eigene Mittelung über die Zeit (`VolumetricRenderTarget.cpp:138-150, 326-330, 821-826`), der Strahlbeginn wird je Bild zufällig versetzt (`VolumetricCloud.usf:797-806`). Restkorn glättet nur TSR. [B] Epic nennt Modus 1 für den Blick vom Boden: teurer, sieht besser aus. <https://dev.epicgames.com/documentation/unreal-engine/volumetric-cloud-component-in-unreal-engine>. Da das Korn behoben ist: Modus 1 lassen. Modus 0 (Viertelauflösung mit Mittelung) nur als Vergleich, weicher [A].
+`r.VolumetricRenderTarget.Mode=1` (ini und `92_foto.py`): halbe Auflösung, in 5.9 **ohne** eigene Mittelung über die Zeit (`VolumetricRenderTarget.cpp:138-150, 326-330, 821-826`), der Strahlbeginn wird je Bild zufällig versetzt (`VolumetricCloud.usf:797-806`). Restkorn glättet nur TSR. [B] Epic nennt Modus 1 für den Blick vom Boden: teurer, sieht besser aus. <https://dev.epicgames.com/documentation/unreal-engine/volumetric-cloud-component-in-unreal-engine>. Später im Spiel erprobt (`unreal-wolken.md`, Kopfabschnitt 26.12.2026): Nach Behebung der Conservative-Density-Körnung liefert Modus 0 + `r.VolumetricRenderTarget.PreferAsyncCompute=1` bei einem Viertel der Bildpunkte dasselbe Bild; unter Lumen verlangt `PreferAsyncCompute=1` zwingend `r.VolumetricCloud.ApplyFogLate=1` (Vorgabe 1; berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:103-106).
 
 ### Nebel
 

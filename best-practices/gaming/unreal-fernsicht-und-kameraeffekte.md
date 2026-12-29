@@ -39,7 +39,7 @@ Durchlass `T = exp(-β·d)`. `1-T` ist der Anteil Himmelslicht vor dem Objekt. [
 | 0,065 je km (Sicht 60 km, klarer Sommertag) | 0,98 | 0,94 | 0,88 | 0,77 |
 | 0,098 je km (Projekt jetzt: Nebel 0,083 + Luft 0,015) | 0,97 | 0,91 | 0,82 | 0,68 |
 
-Projektformel: Dämpfung des Höhennebels je km = `FogDensity × 69,3` (Basis 2, Dichte/1000 je cm; `HeightFogCommon.ush`). Höhenabfall 0,1 halbiert erst alle 100 m.
+Projektformel: Dämpfung des Höhennebels je km = `FogDensity × 69,3` (Basis 2, `ln(2)·100 = 69,315`, Dichte/1000 je cm; `HeightFogCommon.ush:210-214`; nach Koschmieder 2 % → `56,4 / Sichtweite[m]`, der in `unreal-engine.md` genannte Faktor `43,2` nutzt still eine 5-%-Schwelle ohne Atmosphärenanteil; berichtigt 29.12.2026, Quelltext 5.9.0: HeightFogCommon.ush:210-214). Höhenabfall 0,1 halbiert erst alle 100 m.
 
 **Farbverschiebung:** nur durch Rayleigh. Auf 4 km kommen 12 % blaues, 5 % grünes, 2 % rotes Himmelslicht dazu [A]. Dunkler Wald wird also leicht bläulich und heller, helle Häuser kaum anders. Der Höhennebel färbt neutral bis himmelfarben (Himmelsanteil über `SkyAtmosphereAmbientContributionColorScale`, `HeightFogCommon.ush:190-191`; `r.SupportSkyAtmosphereAffectsHeightFog` Standard 1, `SkyAtmosphereRendering.cpp:101`). [B]
 
@@ -190,7 +190,7 @@ Abschaltbarkeit: Bewegungsunschärfe, Filmkorn, Farbsaum, Tiefenschärfe stehen 
 
 | Technik | Stand am 25.12.2026 | Bezug |
 |---|---|---|
-| DLSS-Plugin für 5.9 | nur **Beta 8.9.1 für „UE 5.9 (Preview 2)“**, Datei vom 24.11.2026, „experimental and should not be used in shipping titles“. Keine Fassung für das fertige 5.9.0 [B] | <https://developer.nvidia.com/rtx/dlss> |
+| DLSS-Plugin für 5.9 | Stand 29.12.2026 weiter nur **Beta 8.9.1 für „UE 5.9 (Preview 2)“** (kein finales 5.9.0-Plugin, kein UE 5.9.1), „experimental and should not be used in shipping titles“; lässt sich aber aus den mitgelieferten Quellen für 5.9.0 bauen (3,5 min, s. `unreal-weltbau-leistung-und-stabilitaet.md` 26.12.2026; berichtigt 29.12.2026) [B] | <https://developer.nvidia.com/rtx/dlss> |
 | DLSS-Plugin für 5.5 bis 5.8 | 8.9.0 vom 16.10.2026; Paket mit Streamline 2.14.16, NGX 310.9.16 [B] | ebenda |
 | Super Resolution, DLAA, Ray Reconstruction, (Dynamic) Multi Frame Generation | alle im selben Plugin [B] | ebenda |
 | Reflex | **liegt schon in der Engine:** `Engine/Plugins/Runtime/Nvidia/Reflex`, Version 1.6 von Epic, Standard aus; `UReflexBlueprintLibrary::SetReflexMode`, `t.EnableReflexInEditor`. Kein Download [B] | Quelltext |
@@ -203,6 +203,7 @@ Abschaltbarkeit: Bewegungsunschärfe, Filmkorn, Farbsaum, Tiefenschärfe stehen 
 - Ray Reconstruction glättet Normal-Map-Details weg: <https://forums.developer.nvidia.com/t/dlss-4-5-ray-reconstruction-for-ue-treats-normal-maps-as-noise/383488>
 - Super Resolution auf 5.7 schlechter als DLSS 4: <https://forums.developer.nvidia.com/t/dlss-4-5-super-resolution-does-not-work-in-unreal-5-7-4/365130>
 - 5.8: `NGXVulkanRHIPreInit.dll` lädt nicht: <https://forums.unrealengine.com/t/nvidia-dlss-plugin-4-5-for-ue-5-8-cannot-load-ngxvulkanrhipreinit-dll-0xc0000092/2734222>
+- 5.8.3 / Plugin 8.9.0 (von NVIDIA bestätigt, 8.9.1 ungeprüft, nicht im Spiel getestet): Regression in Movie Render Queue setzt `r.NGX.DLSS.Denoisermode` (Ray Reconstruction) auf `0` zurück und überschreibt INI-CVars; Abhilfe Plugin 8.8.0 oder MRQ-DLSS-Option weglassen: <https://forums.developer.nvidia.com/t/regression-in-v8-9-0-for-ue5-8-dlss-rr-not-working-in-mrq-with-start-console-commands/386415>
 
 ### Das sollten wir jetzt ändern (NVIDIA)
 
@@ -243,9 +244,9 @@ Kosten: **alle geschätzt [A]** für 4K auf RTX 5090, außer der Renderauflösun
 | Wasserspiegelung | `r.Water.SingleLayer.Reflection` | | 0,5 bis 2 ms | fehlt |
 | Dunst mit Licht | `r.VolumetricFog` | Aus, An | 0,5 bis 1,2 ms | da |
 | Kontaktschatten | `r.ContactShadows` | Aus, An | 0,2 bis 0,5 ms | da |
-| Umgebungsverdeckung | `r.AmbientOcclusionLevels` | | 0 | da, mit Lumen vermutlich wirkungslos |
+| Umgebungsverdeckung | `r.AmbientOcclusionLevels` | | 0 | da; greift unter Lumen GI nur, wenn `r.Lumen.DiffuseIndirect.SSAO=1` (Vorgabe 0) und `r.Lumen.ScreenProbeGather.ShortRangeAO=0` gesetzt sind (berichtigt 29.12.2026, Quelltext 5.9.0: CompositionLighting.cpp:83-100, LumenDiffuseIndirect.cpp:161-165,312-313) |
 | Bewegungsunschärfe | `r.MotionBlurQuality` | 0 / 3 / 4 | 0,3 bis 0,8 ms | da |
-| Tiefenunschärfe | `r.DepthOfFieldQuality` | 0 / 2 / 4 | 0 bis 2 ms | da |
+| Tiefenunschärfe | `r.DepthOfFieldQuality` | 0 (aus) / >0 (an) | 0 bis 2 ms | da; Diaphragm DOF kennt keine Stufen 0/2/4, sondern nur aus (`0`) und an (`>0`), Güte über `sg.PostProcessQuality`/`r.DOF.*` (berichtigt 29.12.2026, Quelltext 5.9.0: DiaphragmDOF.cpp:1501-1504) |
 | Bloom | `r.BloomQuality` | 0 / 5 | 0,2 bis 0,5 ms | da |
 | Linsenschein | `r.LensFlareQuality` | 0 / 2 | unter 0,3 ms | da |
 | Lichtstrahlen | `r.LightShaftQuality` | 0 / 1 | 0 bis 0,5 ms | da, ohne „Light Shafts“ am Licht wirkungslos |

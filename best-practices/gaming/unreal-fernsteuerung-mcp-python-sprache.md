@@ -9,7 +9,7 @@
 
 - **Installation:** Launcher mindestens 0.132.0, sonst fehlen Komponenten. C++ mit MSVC 14.50 (14.51 gesperrt), Windows SDK 10.0.26100. Anmeldung und EULA macht ein Mensch.
 - **Kosten:** 5 % Royalty erst ab 1 Mio. USD Umsatz je Produkt.
-- **MCP:** All Toolsets aktivieren, Editor zuerst starten, dann den Agenten. Adresse `http://127.0.0.1:8000/mcp`, keine Authentifizierung, nur Loopback.
+- **MCP:** `AllToolsets` und `ModelContextProtocol` sind in 5.9.0 ab Werk aktiv (`EnabledByDefault: true`; berichtigt 29.12.2026, Quelltext 5.9.0: AllToolsets.uplugin:11, ModelContextProtocol.uplugin:18), Editor zuerst starten, dann den Agenten. Adresse `http://127.0.0.1:8000/mcp`, keine Authentifizierung, nur Loopback.
 - **Aufrufe nacheinander,** große Serien als ein `execute_python`-Skript, Screenshots einzeln und klein.
 - **PIE vor Änderungen stoppen;** nach dem Speichern zurücklesen.
 - **Kein eigenes Toolset** für Landschaft, Wasser, Nebel, Foliage-Malen: dort Python oder eigenes Python-Toolset.
@@ -55,13 +55,13 @@ Offiziell bei 5.9 (Release-Thread, [B]): UE-419831 (iOS-Web-Export) und das Laun
 Nutzerberichte zu 5.9.0, von Epic nicht bestätigt:
 - Flackernde Meshes beim Sichtbarkeitswechsel (Forward Renderer), kaputte Blattschatten, Raytracing angeblich langsamer als 5.8. [B] Release-Thread
 - MetaHuman Creator: etwa 1 GiB zusätzlicher VRAM je Öffnen (RTX 5080), kein Fix. [B] https://forums.unrealengine.com/t/ue-5-9-0-metahuman-creator-retains-about-1-gib-of-additional-dedicated-gpu-memory-per-reopen/2885142
-- AnimBank-Wind-Puffer-Leck mit Absturz (5.8 bis 5.9) und PCG-Use-after-free im Editor, ohne Antworten. [S] https://forums.unrealengine.com/c/general/issues-and-bug-reporting-unreal-engine/243
+- `AnimBank.SequenceTransformBuffer`-Pufferleck und Use-After-Free mit GPU-Hänger/Absturz bei Renderstate-Neuaufbau (5.8 bis 5.9.0, nicht im Spiel getestet): `UnregisterAnimBank` gibt fehlerhaft `Mapping->BufferAllocation.Count` statt `Sequence->BufferAllocation.Count` frei (berichtigt 29.12.2026, Quelltext 5.9.0: AnimBankTransformProvider.cpp:219; https://forums.unrealengine.com/t/ue-5-8-5-9-animbank-wind-buffer-leak-and-crash-on-render-state-rebuild/2885751), sowie PCG-Use-after-free im Editor, ohne Antworten. [S] https://forums.unrealengine.com/c/general/issues-and-bug-reporting-unreal-engine/243
 
 Landschaft, Vegetation, Wasser:
 - Nanite Foliage ist auch in der 5.9-Doku experimentell, Dynamic Wind ebenso (nur globale Windrichtung, keine Kollision). [B] https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage
 - 5.8 und 5.8.1: gepackte Builds mit PVE/Nanite-Foliage-Meshes stürzen ab (UE-386321); Fix-Stand widersprüchlich (angeblich "Fixed", Ziel 5.8.2), für 5.9 unbestätigt. [B] https://forums.unrealengine.com/t/procedural-vegetation-nanite-foliage-meshes-crash-packaged-project/2730886
 - 5.9 behebt laut Release Notes mehrere Landscape-Fehler (Snap-Bereiche, Gras-Flackern in PIE, Absturz durch Streaming-Race, Assert beim Entfernen eines Levels, verlorene Target Layers). [B] Release Notes (nur teilweise gelesen)
-- Wasser: keine 5.9-spezifischen Fehlerberichte gefunden. Die Water-System-Seite nennt keinen Reifegrad. [B] https://dev.epicgames.com/documentation/unreal-engine/water-system-in-unreal-engine . Ältere Forenberichte: Landscape_WaterBrush macht Probleme in großen Welten. [S] https://forums.unrealengine.com/t/does-the-water-still-crash-the-editor-in-big-worlds/1293385
+- Wasser: keine 5.9-spezifischen Fehlerberichte gefunden. Die Water-System-Seite nennt keinen Reifegrad; das Plugin selbst führt in 5.9.0 Version `0.1`, `IsExperimentalVersion: true`, `EnabledByDefault: false` (berichtigt 29.12.2026, Quelltext 5.9.0: Water.uplugin:4,13,15). [B] https://dev.epicgames.com/documentation/unreal-engine/water-system-in-unreal-engine . Ältere Forenberichte: Landscape_WaterBrush macht Probleme in großen Welten. [S] https://forums.unrealengine.com/t/does-the-water-still-crash-the-editor-in-big-worlds/1293385
 
 RTX 5090:
 - 5.7.4 und 5.8: Hard-Crash bei PIE ohne Log berichtet (5.6 lief). [S] https://forums.unrealengine.com/t/pie-pc-hard-crash-5-7-and-above/2733801
@@ -123,7 +123,7 @@ Je Thema:
 - **Fab:** FabToolset sucht, liest Details, durchsucht die eigene Bibliothek, lädt und installiert [RN59], [FAB]. Kann **nicht** kaufen, nicht in die Bibliothek übernehmen, nicht veröffentlichen; nicht akzeptierte EULA muss einmalig im Fab-Plugin bestätigt werden [FAB]. Die reine Fab Agent API kann keine UE-Formate installieren [FAB].
 
 ### 3. Einrichtung mit Claude Code unter Windows
-1. Plugins: Unreal MCP (in 5.9 standardmäßig an) plus **All Toolsets** aktivieren, Editor neu starten; Toolset Registry kommt automatisch [MCP59]. `.uproject`: `{"Name":"AllToolsets","Enabled":true}` (und `ModelContextProtocol`) [PLUG].
+1. Plugins: Unreal MCP (`ModelContextProtocol`) und `AllToolsets` sind in 5.9.0 standardmäßig aktiv (`EnabledByDefault: true`, manuelles Aktivieren nicht mehr nötig; berichtigt 29.12.2026, Quelltext 5.9.0: ModelContextProtocol.uplugin:18, AllToolsets.uplugin:11); Toolset Registry kommt automatisch [MCP59]. `.uproject`: `{"Name":"AllToolsets","Enabled":true}` (und `ModelContextProtocol`) [PLUG].
 2. Server: `http://127.0.0.1:8000/mcp`, Port und Pfad in Editor Preferences > Agentic Workflows > Model Context Protocol. Konsole: `ModelContextProtocol.StartServer [port]`, `StopServer`, `RefreshTools`. Flags: `-ModelContextProtocolStartServer`, `-ModelContextProtocolPort=N` [MCP59].
 3. `.mcp.json`: `ModelContextProtocol.GenerateClientConfig ClaudeCode`; liegt bei Launcher-Builds im Projektordner, bei Source-Builds im Engine-Stamm [MCP59]. Von Hand [PLUG]:
    ```json
@@ -132,7 +132,7 @@ Je Thema:
 4. Claude Code **nach** dem Editorstart aus dem Ordner mit `.mcp.json` starten; bei Bedarf neu verbinden [MCP59].
 5. Autostart per Datei (5.8-Weg): `<Projekt>/Saved/Config/WindowsEditor/EditorPerProjectUserSettings.ini`, `[/Script/ModelContextProtocolEngine.ModelContextProtocolSettings]`, `bAutoStartServer=True` [PLUG].
 6. Plugin: `/plugin install unreal-engine-skills-for-claude-code@claude-plugins-official`; Hook braucht Git Bash oder WSL [PLUG].
-7. **Proxy** (optional, Client-Sitzung überlebt Editorneustarts), falls `Engine/Plugins/Experimental/ModelContextProtocol/Extras/Proxy` existiert [PLUG]:
+7. **Proxy** (optional, Client-Sitzung überlebt Editorneustarts): `Engine/Plugins/Experimental/ModelContextProtocol/Extras/Proxy` ist im Launcher-Build 5.9.0 vorhanden (berichtigt 29.12.2026, Quelltext 5.9.0: Engine/Plugins/Experimental/ModelContextProtocol/Extras/Proxy) [PLUG]:
    `.\Bin\Win64\unreal_mcp_proxy.exe --mcp-json "C:\Pfad\.mcp.json" install` (Rückbau: `uninstall`). Zwischengespeicherte Werkzeuge beweisen nicht, dass der Editor erreichbar ist [PLUG]. [MCP59] erwähnt den Proxy nicht.
 8. Mehrere Editoren: je eigener Port und eigener Eintragsname [MCP59].
 9. Alternative im Editor: Unreal-Assistant-Panel, `npm install -g @agentclientprotocol/claude-agent-acp`, `claude-agent-acp --cli auth login`, keine Config-Datei nötig; Pakete ohne den Scope `@agentclientprotocol/` stammen von anderen Herausgebern [ACP].
@@ -170,11 +170,11 @@ Offen und widersprüchlich:
 - Exaktes Veröffentlichungsdatum von 5.8 (Quellen nennen 17. oder 23.06.2026, kein Primärbeleg gelesen).
 - Vollständige Toolset- und Werkzeugliste von 5.9: nicht veröffentlicht; im Editor per `list_toolsets`/`describe_toolsets` ermitteln.
 - Ob `execute_python` in 5.9 Landschaft sculpten/bemalen und Foliage malen kann: nicht belegt.
-- Ob `ProgrammaticToolset` in Standard-UE 5.9 noch existiert (UEFN44: abgeschafft; UEFN-PY listet es noch).
-- Ob All Toolsets in 5.9 final standardmäßig an ist: QFE für Preview 1 sagt ja [QFE]; [MCP59] verlangt weiter manuelles Aktivieren. Immer prüfen.
+- Ob `ProgrammaticToolset` in Standard-UE 5.9 noch existiert: geklärt — in Standard-UE 5.9.0 nicht mehr vorhanden (berichtigt 29.12.2026, Quelltext 5.9.0: Engine/Plugins/Experimental/Toolsets/).
+- Ob All Toolsets in 5.9 final standardmäßig an ist: geklärt — in 5.9.0 final ab Werk aktiv (`EnabledByDefault: true`; berichtigt 29.12.2026, Quelltext 5.9.0: AllToolsets.uplugin:11).
 - Widerspruch [PCG] ("disabled by default, server doesn't start on its own") gegen [MCP59] (an, Autostart true): [PCG] wirkt veraltet.
 - Widerspruch [F59] (Sitzungen überleben Neustarts) gegen [MCP59] ("Clients must reconnect" nach Neustart).
-- Ob der Proxy in Launcher-Builds 5.9 enthalten ist.
+- Ob der Proxy in Launcher-Builds 5.9 enthalten ist: geklärt — im Launcher-Build 5.9.0 vorhanden (berichtigt 29.12.2026, Quelltext 5.9.0: Engine/Plugins/Experimental/ModelContextProtocol/Extras/Proxy).
 - Verhalten während PIE: keine offizielle Aussage.
 - Lizenz-/Nutzungsgebühr für Canvas selbst: nichts ausdrücklich gefunden; ebenso keine Aussage zu Rechten am generierten Inhalt (nur Hinweis, selbst rechtlich zu prüfen [CAN-O]).
 - Keine bestätigten 5.9-final-MCP-Abstürze gefunden (5.9 ist erst 15 Tage alt; Forenseiten nur teilweise gelesen).

@@ -65,7 +65,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 **H6. Lumen rechnet nach**
 - Symptom: indirektes Licht hängt nach Blitz oder Wetterwechsel hinterher, „atmet“ oder rauscht.
 - Ursache: Oberflächen-Zwischenspeicher und Sonden werden über Bilder verteilt.
-- Einstellung: im Post-Process-Volume „Lumen Scene Lighting Update Speed“ und „Final Gather Lighting Update Speed“ 2 bis 4; gegen helle Einzelpunkte `r.Lumen.ScreenProbeGather.MaxRayIntensity` (10) und `r.Lumen.Reflections.MaxRayIntensity` (40) senken; `r.Lumen.ScreenProbeGather.Temporal.DistanceThreshold` (0,01): höher flackert weniger, zieht mehr nach.
+- Einstellung: im Post-Process-Volume „Lumen Scene Lighting Update Speed“ und „Final Gather Lighting Update Speed“ 2 bis 4; gegen helle Einzelpunkte `r.Lumen.ScreenProbeGather.MaxRayIntensity` (10) und `r.Lumen.Reflections.MaxRayIntensity` (40) senken; `r.Lumen.ScreenProbeGather.Temporal.DistanceThreshold` (0,01): höher flackert weniger, zieht mehr nach. Bei buntem Neon-Flackern unter ~95–100 % GPU-Last `r.LumenScene.Lighting.AsyncCompute=0` setzen (Vorgabe `1` im Quelltext 5.9.0, `LumenSceneLighting.cpp:66-71`; nicht im Spiel getestet, https://forums.unrealengine.com/t/lumen-bounce-unstable/2861034). Bei Außenlicht-Lecks durch massive Wände `r.Lumen.RadianceCache.SpatialFilterProbes=0` prüfen (Vorgabe `true`, `LumenRadianceCache.cpp:47-52`; nicht im Spiel getestet, https://forums.unrealengine.com/t/ue-5-8-4-lumen-radiance-cache-spatial-filtering-transfers-lighting-between-probes-separated-by-a-solid-wall/2883780).
 - Kosten: GPU mehr, n. b. Nebenwirkung: mehr Rauschen bzw. weniger Glanzlicht.
 - Version: 5.x · [O] [LT], [Q]
 
@@ -110,7 +110,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 **S4. Wandernde Sonne**
 - Symptom: Schatten springen oder wechseln die Schärfe im Takt.
 - Ursache: Jede Drehung des Lichts verwirft alle Seiten; bewegte Lichter bekommen eine eigene Auflösungsstufe und kehren im Stand langsam zurück.
-- Einstellung: Sonne entweder stetig oder nur selten drehen; Probe: Uhr anhalten. `r.Shadow.Virtual.Cache.ForceInvalidateDirectional 1` (Fortnite-Weg bei ständig wandernder Sonne, spart Verwaltung). Die in der Doku genannte Variable `...ResolutionLodBiasDirectionalMoving` fand sich in 5.9.0 nicht.
+- Einstellung: Sonne entweder stetig oder nur selten drehen; Probe: Uhr anhalten. `r.Shadow.Virtual.Cache.ForceInvalidateDirectional 1` (Fortnite-Weg bei ständig wandernder Sonne, spart Verwaltung). Die Variable `r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving` existiert in 5.9.0 regulär (Vorgabe 0,0; aktiv in `BaseScalability.ini:148,189,233,277,321` mit `-1.5` auf Episch/Filmreif; berichtigt 29.12.2026, Quelltext 5.9.0: VirtualShadowMapClipmap.cpp:50-56).
 - Kosten: n. b. Version: 5.x · [O] [VSM], [FN], [Q]
 
 **S5. Wind (WPO, Skelett) und der Schattenspeicher**
@@ -145,6 +145,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 - Schattenflackern auf durchsichtigen Flächen durch WPO-Objekte: behoben in 5.6 (UE-239614) [T].
 - 5.7-Einzelbericht: besser mit `r.Lumen.ScreenProbeGather.ScreenTraces 0`, `r.Lumen.Reflections.ScreenTraces 0`, `r.Shadow.Virtual.ResolutionLodBiasDirectional 0`; danach Stammschatten gestört [F] [F-57].
 - MegaLights (nur wenn an): Rauschen durch zu viele Lichter je Bildpunkt; Lichtradien eng halten [O]; die Sonne läuft ab Werk nicht darüber [Q].
+- Richtungslicht-Leck an flachen Winkeln in geschlossene Räume (5.8.4; Vorgabe `0.015f` auch in 5.9.0): `r.Shadow.Virtual.ScreenRayLength 0` prüfen (ggf. zusätzlich `r.Shadow.Virtual.SMRT.TexelDitherScaleDirectional 0`; nicht im Spiel getestet; [Q] `VirtualShadowMapArray.cpp:710-715`, https://forums.unrealengine.com/t/ue-5-8-4-vsm-directional-light-leaks-into-a-sealed-room-at-grazing-angles-even-with-smrt-texel-dithering-disabled/2883777).
 
 ## D. Kanten, Fahrzeuge, ganzes Bild flimmert
 
@@ -154,6 +155,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 - Einstellung: `show VisualizeReprojection`; `r.Velocity.EnableVertexDeformation` (2 = Auto), Knoten „Previous Frame Switch“; Probe `r.Velocity.ForceOutput 1`; Instanzen mit `SetHasPerInstancePrevTransforms` und `BatchUpdateInstancesTransforms`.
 - Kosten: gering, n. b. Version: 5.x, Instanzweg 5.5.4 · [Q], [F] [F-ISM]
 - Dazu: Instanzen flackern, wenn eine Figur dahinter steht (nicht auf AMD): 5.6/5.7, Ziel 5.8 (UE-360482) [T].
+- UE 5.9.0 (nicht im Spiel getestet): WPO-Netze und Laub schreiben nach Kartenladen dauerhaft keine Bewegungsvektoren (TSR-Geisterbilder), wenn die Shader-Map im `FPrimitiveSceneProxy`-Konstruktor noch nicht bereit war; Abhilfe `r.Velocity.ForceOutput=1` oder einmaliger Renderstate-Neuaufbau (`r.Velocity.EnableVertexDeformation 2`) [Q] `PrimitiveSceneProxy.cpp:568-627`, https://forums.unrealengine.com/t/ue-5-9-wpo-meshes-write-no-velocity-after-map-load-causing-tsr-ghosting/2885669.
 
 **K2. Nanite-Voxel-Laub mit WPO**
 - Symptom: fernes wehendes Laub schmiert, Lumen-Licht „schwimmt“.
@@ -174,7 +176,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 - Bericht zu 5.8 mit Plugin 8.7.0: Geisterbilder und Flimmern im Dunkeln und in volumetrischem Nebel; Vergleich mit DLAA/TSR und Preset K [F] https://forums.developer.nvidia.com/t/dlss-for-5-8-has-lots-of-ghosting/375449
 
 **K5. TSR**
-- `r.TSR.History.ScreenPercentage 200`, `r.TSR.ShadingRejection.Flickering 1` und `.Period 3`, mehr Renderpixel. Undurchsichtiges mit bewegtem Bild als „Has Pixel Animation“ markieren. Einzelheiten: `unreal-bildqualitaet.md`. Version: 5.4+ · [O], [Q]
+- `r.TSR.History.ScreenPercentage 200`, `r.TSR.ShadingRejection.Flickering 1` und `.Period 3`, mehr Renderpixel. Undurchsichtiges mit bewegtem Bild nur nach Abwägung als „Has Pixel Animation“ markieren: es mindert Ghosting über den `BlurInput`-Pfad, setzt aber `HistoryRelaxationWeight = 0` und verstärkt bei feinen Wasserwellen das Flimmern (für Wasser verworfen; berichtigt 29.12.2026, Quelltext 5.9.0: TSRShadingAnalysis.ush:119-123, TSRDetectThinGeometry.usf:571-572). Einzelheiten: `unreal-bildqualitaet.md`. Version: 5.4+ · [O], [Q]
 
 **K6. Post-Process-Material nach dem Hochskalierer**
 - Symptom: Ränder zittern (Tropfen, Umrisse, Effekte mit Tiefe).
@@ -184,7 +186,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 
 **K7. Glanzflimmern (nasse Straße, Lack)**
 - Ursache: feine Normalen bei glatter Fläche, in der Ferne nicht mehr auflösbar.
-- Einstellung: Textur „Composite Texture“ (Normalstreuung in die Rauheit), Rauheit mit Untergrenze (nass nicht unter etwa 0,08 [A]); Materialoption „Normal Curvature to Roughness“ mit `r.NormalCurvatureToRoughness` (0; bis 1); `r.ViewTextureMipBias.Offset` bei 0 statt negativ.
+- Einstellung: Textur „Composite Texture“ (Normalstreuung in die Rauheit), Rauheit mit Untergrenze (nass nicht unter etwa 0,08 [A]); Materialoption „Normal Curvature to Roughness“ über `r.NormalCurvatureToRoughnessBias` (0,0), `r.NormalCurvatureToRoughnessExponent` (0,333) und `r.NormalCurvatureToRoughnessScale` (1,0) — die Variable `r.NormalCurvatureToRoughness` existiert nicht (berichtigt 29.12.2026, Quelltext 5.9.0: SceneRendering.cpp:478-494); `r.ViewTextureMipBias.Offset` bei 0 statt negativ.
 - Kosten: keine bis gering. Nebenwirkung: mattere, weichere Spiegelung. Version: alle · [Q], [F], [A]
 
 **K8. Kleine sehr helle Lichter (Scheinwerfer, Laternen)**

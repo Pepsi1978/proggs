@@ -72,13 +72,13 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitt 6. Kurzfassung der R
 - DLSS: Plugin DLSS 4.5 für 5.8 verfügbar, für "5.9 (Preview 2)" als Beta gelistet (Seite evtl. veraltet). https://developer.nvidia.com/rtx/dlss
 
 ### 4. See
-- Water-Plugin: in Drittverzeichnis für 5.8 als v0.1 "Experimental" geführt [D] https://unrealdirective.com/resources/engine-plugins/water/ ; die gelesenen Epic-Doku-Seiten nennen keinen Status.
+- Water-Plugin: in 5.9.0 offiziell Version 0.1, `IsExperimentalVersion: true`, `EnabledByDefault: false` (berichtigt 29.12.2026, Quelltext 5.9.0: Water.uplugin:4,13,15); in Drittverzeichnis für 5.8 ebenso als v0.1 „Experimental“ geführt [D] https://unrealdirective.com/resources/engine-plugins/water/ ; die gelesenen Epic-Doku-Seiten nennen keinen Status.
 - Braucht Landscape mit Edit Layers (für Geländeverformung) und eine Water Zone. Unterwasser-Postprocess je Water Body, benötigt "Generate Collision". [B] https://dev.epicgames.com/documentation/en-us/unreal-engine/water-system-in-unreal-engine , https://dev.epicgames.com/documentation/unreal-engine/water-body-actors-in-unreal-engine
 - Single Layer Water: günstiges Ein-Schicht-Modell (Streuung, Absorption, Brechung, Reflexion), Blend Opaque/Masked; Unterwasser nur eingeschränkt, keine projizierten Kaustiken. [B] https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine
 
 ### 5. Himmel / Nebel / Licht
 - Sky Atmosphere: Directional Light mit "Atmosphere Sun Light" (Index 0 Sonne, 1 Mond); Beispielkarte TimeOfDay_Default. [B] https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-in-unreal-engine
-- Volumetric Cloud: für dynamische Tageszeit mit Sky Light Real Time Capture (Zeitscheiben über 9 Frames). [B] https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-component-in-unreal-engine
+- Volumetric Cloud: für dynamische Tageszeit mit Sky Light Real Time Capture (12 Zustände mit variablem `r.SkyLight.RealTimeReflectionCapture.TimeSlice.SkyCloudCubeFacePerFrame` [1..6], Vorgabe 2; „9 Frames“ ist veraltete Doku-Pauschale; berichtigt 29.12.2026, Quelltext 5.9.0: ReflectionEnvironmentRealTimeCapture.cpp:53-57,1324-1339). [B] https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-component-in-unreal-engine
 - Exponential Height Fog: zwei Farben (sonnenzu-/abgewandt), Volumetric Fog ohne Start Distance / Max Opacity / Cutoff. [B] https://dev.epicgames.com/documentation/en-us/unreal-engine/exponential-height-fog-in-unreal-engine
 - Ultra Dynamic Sky: kostenpflichtig, beim Abruf 46,69 EUR ohne Steuern (Lizenzstufen nicht lesbar); Time of Day als eine Variable, Ultra Dynamic Weather enthalten; 5.8/5.9-Unterstützung nicht belegt. https://www.fab.com/listings/84fda27a-c79f-49c9-8458-82401fb37cfb
 
@@ -126,7 +126,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitt 6. Kurzfassung der R
 - Ob `create_edit_layer`/`LandscapeEditorSubsystem` auch in 5.8 existieren.
 - `unreal.PCGComponent`-Methodenliste (Seite leer); `RequestLandscapeUpdate` in Python nicht gefunden.
 - Epic-Doku zu PCG Data Overrides / Manual Editing (Seiten leer), Haltbarkeit der Handbearbeitung.
-- Offizieller Status des Water-Plugins in 5.9.
+- Offizieller Status des Water-Plugins in 5.9: geklärt — Version 0.1, `IsExperimentalVersion: true`, `EnabledByDefault: false` (berichtigt 29.12.2026, Quelltext 5.9.0: Water.uplugin:4,13,15).
 - Day-Sequence-Plugin (Seite leer).
 - UDS: Lizenzstufen, 5.8/5.9-Unterstützung.
 - Leistung RTX 5090, 4K, Lumen/MegaLights/DLSS mit Wald; finales DLSS-Plugin für 5.9.

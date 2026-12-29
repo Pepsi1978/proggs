@@ -8,7 +8,7 @@
 - **Python-Bauskripte** mit `await asyncio.sleep(0)` beginnen, Autosave aus, selbst speichern, `ScopedSlowTask` nur als `with`.
 - **Zwischenspeicher auf NVMe,** nie auf SATA-QLC. Nanite-Gelände kalt 452 s, mit Cache 71 s.
 - **Shader-Worker** von 16 auf 28 heben (`PercentageUnusedShaderCompilingThreads=12.5`).
-- **Nanite-Landscape-Bau** auf 2 bis 3 gleichzeitig begrenzen, je Stück bis 30 GB; Editor vorher neu starten.
+- **Nanite-Landscape-Bau:** `landscape.Nanite.MaxSimultaneousMultithreadBuilds` ist in 5.9.0 wirkungslos (`LandscapeNaniteComponent.cpp:286`, berichtigt 29.12.2026); je Stück bis 30 GB, Editor vorher frisch starten und nichts Großes nebenher rechnen.
 - **Lange Schritte mit Editor im Hintergrund** laufen lassen, USER-Objekte überwachen: warnen ab 3000, Neustart ab 6000.
 - **Neustart-Regel:** über 40 GB privat immer, vor einem Nanite-Bau schon über 25 GB.
 - **Vor jedem Speichern** `Editor.AsyncAssetCompilationFinishAll`.

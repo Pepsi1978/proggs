@@ -28,7 +28,7 @@ Dieser Abschnitt geht allem darunter vor. Weiter unten stehen Startwerte von vor
 | Einstellung | Wert | Hinweis |
 |---|---|---|
 | `r.VolumetricRenderTarget.Mode` | 0 | rechnet ein Viertel der Bildpunkte von 1; nach der Heilung ohne sichtbaren Nachteil |
-| `r.VolumetricRenderTarget.PreferAsyncCompute` | 1 | gemessen 1,1 ms weniger in 4K, gleiches Bild |
+| `r.VolumetricRenderTarget.PreferAsyncCompute` | 1 | gemessen 1,1 ms weniger in 4K, gleiches Bild; verlangt unter Lumen zwingend `r.VolumetricCloud.ApplyFogLate=1` (Vorgabe 1; `ApplyFogLate 0` aus Teil A nicht damit kombinieren; berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:103-106) |
 | `r.VolumetricCloud.DistanceToSampleMaxCount` | 6 (sparsam 8) | größer ist billiger |
 | `r.VolumetricCloud.ViewRaySampleMaxCount` | 768 (sparsam 256 bis 512) | |
 | `r.VolumetricCloud.SampleMinCount` | 16 (sparsam 8 bis 12) | |
@@ -224,7 +224,7 @@ Kachelgrößen mit krummem Verhältnis wählen, damit keine Wiederholung sichtba
 
 | Variable | Vorgabe [B] | Empfehlung [A] |
 |---|---|---|
-| r.VolumetricRenderTarget.Mode | 0 | 2 im Spiel, 3 für Standbilder/Film |
+| r.VolumetricRenderTarget.Mode | 0 | 2 im Spiel, 3 für Standbilder/Film (überholt durch Kopfabschnitt 26.12.2026: Mode 0 + `PreferAsyncCompute 1` mit Pflicht `ApplyFogLate 1` unter Lumen; berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:103-106) |
 | r.VolumetricRenderTarget.UpsamplingMode | 4 | 4 |
 | r.VolumetricCloud.DistanceToSampleMaxCount | 15 | 4–6 |
 | r.VolumetricCloud.ViewRaySampleMaxCount | 768 | 768 |
@@ -261,7 +261,7 @@ Modi: [B] 0 = Viertel-Tracing, Halb-Rekonstruktion; 1 = halb; 2 = volle Ausgabe,
 | Körnigkeit, Wimmeln | [B] Blaurauschen-Jitter wechselt über 8 Frames ([SH]); [A] mehr Schritte, TSR, Mode 2/3, Extinktion nicht zu hoch, keine Frequenzen unter 2 Schrittweiten |
 | Schlieren / Nachbilder | [B2] `r.VolumetricRenderTarget.Mode 0` ([Forum](https://forums.unrealengine.com/t/having-a-volumetric-cloud-after-image-problem/635131)); [A] Wind langsam, Modus 2/3 |
 | Flimmern von Laub/Masken vor Wolken | [B2] Mode 2 half ([Forum](https://forums.unrealengine.com/t/material-with-opacity-mask-flickers-when-viewed-in-front-of-volumetric-clouds/755018)) |
-| Gezackte Wolkenränder an Objekten (5.8.0) | [B2] `r.VolumetricCloud.ApplyFogLate 0` probieren, UE-388294 ([Forum](https://forums.unrealengine.com/t/ue5-8-volumetric-cloud-opaque/2746561)); in 5.9 ungeprüft |
+| Gezackte Wolkenränder an Objekten (5.8.0) | [B2] `r.VolumetricCloud.ApplyFogLate 0` probieren, UE-388294 ([Forum](https://forums.unrealengine.com/t/ue5-8-volumetric-cloud-opaque/2746561)); in 5.9 ungeprüft — Achtung: unter Lumen + `r.VolumetricRenderTarget.PreferAsyncCompute=1` verlangt 5.9.0 zwingend `ApplyFogLate=1` (berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:103-106) |
 | Streifen | [B2] 8-Bit-Rauschen mit schmalem Remap-Bereich ([PR](https://github.com/quat3d/quat-3d/pull/316)); [A] unkomprimiert bzw. 16 Bit, Jitter anlassen |
 | Flimmernde Wolkenschatten | [B2] SpatialFiltering bzw. Shadow Ray Sample Count Scale erhöhen |
 
@@ -299,7 +299,7 @@ Nichts wurde heruntergeladen, keine Lizenz angenommen.
 
 **Spiegelung im See**
 - [B] Wolken werden nicht geraytraced; in Raytracing-Spiegelungen erscheinen nur Wolken aus dem Sky Light. (ebd.)
-- [B] Sky Light mit Real Time Capture verteilt die Aufnahme über 9 Frames. (ebd.)
+- [B] Sky Light mit Real Time Capture verteilt die Aufnahme nicht starr über 9 Frames, sondern über 12 Zustände mit variablem `r.SkyLight.RealTimeReflectionCapture.TimeSlice.SkyCloudCubeFacePerFrame` [1..6] (Vorgabe 2; „9 Frames“ ist veraltete Doku-Pauschale; berichtigt 29.12.2026, Quelltext 5.9.0: ReflectionEnvironmentRealTimeCapture.cpp:53-57,1324-1339). (ebd.)
 - [A] Real Time Capture an, Cubemap 512 statt 128; reicht das bei glattem Wasser nicht, Planar Reflection oder SceneCapture testen (teuer). ReflectionViewSampleCountScale 1–2.
 
 **Gottesstrahlen** [A]
@@ -326,7 +326,7 @@ Nichts wurde heruntergeladen, keine Lizenz angenommen.
 
 1. **Klotzige/glatte Wolken mit Standardwerten** — 156 m Schritt bei Scale 1; Fix: Scale 4–8, DistanceToSampleMaxCount 4–6. UE 5.9. Quelle: [REN], [COMP] (Ableitung).
 2. **Flache Eigenschatten** — ShadowTracingDistance 15 km, 10 Proben; Fix: 2–3 km, Scale 3–4. UE 5.9.
-3. **Gezackte Wolkenränder, ApplyFogLate** — UE 5.8.0, UE-388294; Fix: CVar 0 testen. [Forum](https://forums.unrealengine.com/t/ue5-8-volumetric-cloud-opaque/2746561)
+3. **Gezackte Wolkenränder, ApplyFogLate** — UE 5.8.0, UE-388294; Fix: CVar 0 nur ohne Lumen + `PreferAsyncCompute=1` testen, sonst verlangt 5.9.0 zwingend `ApplyFogLate=1` (berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:103-106). [Forum](https://forums.unrealengine.com/t/ue5-8-volumetric-cloud-opaque/2746561)
 4. **Maskiertes Laub flimmert vor Wolken** — UE 5.0/5.1; Mode 2. [Forum](https://forums.unrealengine.com/t/material-with-opacity-mask-flickers-when-viewed-in-front-of-volumetric-clouds/755018)
 5. **Beispielmaterialien des Volumetrics-Plugins leer** — UE 5.2. [Forum](https://forums.unrealengine.com/t/volumetric-cloud-example-materials-are-possibly-broken-or-lack-documentation/556451)
 6. **Wolken fehlen in Raytracing-Spiegelungen** — dokumentierte Grenze; Sky Light Capture nutzen.
@@ -741,7 +741,7 @@ Halo: Ring mit 22° Radius durch zufällig ausgerichtete sechseckige Eiskristall
 
 - **Symptom:** "weiße Klötze". **Vermutete Ursachen:** nur grobe Rauschstufe ohne Randerosion, gleiche Größen, Extinktion zu hoch (harte feste Körper), senkrechtes Höhenprofil, keine Selbstschattierung. **Fix:** Startrezept Punkte 1–4. Nicht am Projekt geprüft.
 - **Symptom:** Extinktionswerte um Faktor 1000 daneben. **Ursache:** Literatur nennt 1/km, der Wolken-Shader rechnet in 1/m. **Fix:** km^-1 durch 1000 teilen. UE 5.9.
-- **Symptom:** Ränder körnig oder matschig, feine Stufen verschwinden. **Ursache (S):** zu wenige Strahlschritte für die Rauschfrequenz. **Fix:** `ViewSampleCountScale` und `r.VolumetricCloud.ViewRaySampleCountMax` erhöhen [39].
+- **Symptom:** Ränder körnig oder matschig, feine Stufen verschwinden. **Ursache (S):** zu wenige Strahlschritte für die Rauschfrequenz. **Fix:** `ViewSampleCountScale` und `r.VolumetricCloud.ViewRaySampleMaxCount` (zuvor Tippfehler `...ViewRaySampleCountMax`; berichtigt 29.12.2026, Quelltext 5.9.0: VolumetricCloudRendering.cpp:68-71) erhöhen [39].
 - **Werkzeug-Falle:** `WebFetch` auf gescannte PDFs liefert keine Tabellen; bei sehr großen PDFs Abbruch wegen 10-MB-Grenze.
 
 ### Offen

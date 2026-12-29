@@ -16,12 +16,12 @@
 - **Python-Bauskripte** mit `await asyncio.sleep(0)` beginnen, Autosave aus, selbst speichern, `ScopedSlowTask` nur als `with`.
 - **Zwischenspeicher auf NVMe,** nie auf SATA-QLC. Nanite-Gelände kalt 452 s, mit Cache 71 s.
 - **Shader-Worker** von 16 auf 28 heben (`PercentageUnusedShaderCompilingThreads=12.5`).
-- **Nanite-Landscape-Bau** auf 2 bis 3 gleichzeitig begrenzen, je Stück bis 30 GB; Editor vorher neu starten.
+- **Nanite-Landscape-Bau:** `landscape.Nanite.MaxSimultaneousMultithreadBuilds` ist in 5.9.0 wirkungslos (`WaitLaunchNaniteBuild()` auskommentiert; berichtigt 29.12.2026, Quelltext 5.9.0: LandscapeNaniteComponent.cpp:286); je Stück bis 30 GB, Editor vorher frisch starten und nichts Großes nebenher rechnen.
 - **Lange Schritte mit Editor im Hintergrund** laufen lassen, USER-Objekte überwachen: warnen ab 3000, Neustart ab 6000.
 - **Neustart-Regel:** über 40 GB privat immer, vor einem Nanite-Bau schon über 25 GB.
 - **Vor jedem Speichern** `Editor.AsyncAssetCompilationFinishAll`.
 
-- **Tempo beim Fahren (28.12.2026):** bewegte Sonne verwirft alle Schattenseiten, also in Schritten drehen; `ResolutionLodBiasDirectional` nicht unter 0 ohne Messung; WPO-Wind mit Disable Distance und Cache-Verhalten `Rigid`; Bodenrauschen aus Texturen statt Hashes. Einzelheiten unten in „Tempo in offenen Welten“.
+- **Tempo beim Fahren (28.12.2026):** bewegte Sonne verwirft alle Schattenseiten, also in Schritten drehen; `ResolutionLodBiasDirectional` nicht unter 0 ohne Messung; WPO-Wind mit Disable Distance (Cache-Verhalten `Rigid` nur für starre Netze ohne WPO/Wind, bewegte Bäume brauchen `AUTO`, sonst springende Schatten; berichtigt 29.12.2026, Abgleich `bugs/gaming/unreal-engine.md` Abschn. 13); Bodenrauschen aus Texturen statt Hashes. Einzelheiten unten in „Tempo in offenen Welten“.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitte 8 und 9.
 
@@ -240,7 +240,7 @@ PercentageUnusedShaderCompilingThreads=12.5
 
 ### 7.3 Nanite, Static Mesh, Texturen
 
-- `landscape.Nanite.MaxSimultaneousMultithreadBuilds` steht in der Engine auf -1 = unbegrenzt (`Landscape\Private\LandscapeSubsystem.cpp:97-101`, Drosselung ab Zeile 1684). Unter `[SystemSettings]` auf 2 bis 3 setzen.
+- `landscape.Nanite.MaxSimultaneousMultithreadBuilds` steht in der Engine auf -1 = unbegrenzt (`Landscape\Private\LandscapeSubsystem.cpp:97-101`, Drosselung ab Zeile 1684), ist in 5.9.0 aber **wirkungslos**, weil der Aufruf `WaitLaunchNaniteBuild()` wegen Deadlock-Gefahr auskommentiert ist (berichtigt 29.12.2026, Quelltext 5.9.0: LandscapeNaniteComponent.cpp:286). Gegen Speichermangel hilft stattdessen nur ein frisch gestarteter Editor ohne Nebenlast.
 - Weitere Variablen: `landscape.Nanite.MaxAsyncProxyBuildsPerSecond` (6), `landscape.Nanite.MultithreadBuild` (1), `landscape.Nanite.StallDetectionTimeout` (180 s).
 - Die Engine schätzt je Landscape-Mesh nur 3967 MB (`geschätzter erforderlicher Speicher`). Beobachtet wurden rund 30 GB.
 - `Editor.AsyncAssetCompilationMaxMemoryUsage` (GB, 0 = aus) und `Editor.AsyncAssetCompilationMemoryPerCore` begrenzen nach dieser Schätzung (`Engine\Private\AssetCompilingManager.cpp:61-73`).
@@ -292,7 +292,7 @@ u = unreal
 u.load_object(None, '/Script/UnrealEd.Default__EditorLoadingSavingSettings').set_editor_property('bAutoSaveEnable', False)
 u.load_object(None, '/Script/UnrealEd.Default__EditorPerformanceSettings').set_editor_property('bThrottleCPUWhenNotForeground', False)
 w = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
-for c in ('t.MaxFPS 30', 'landscape.Nanite.MaxSimultaneousMultithreadBuilds 3'):
+for c in ('t.MaxFPS 30',):  # landscape.Nanite.MaxSimultaneousMultithreadBuilds ist in 5.9.0 wirkungslos (berichtigt 29.12.2026, Quelltext 5.9.0: LandscapeNaniteComponent.cpp:286)
     u.SystemLibrary.execute_console_command(w, c)
 u.get_editor_subsystem(u.LevelEditorSubsystem).editor_set_viewport_realtime(False)
 ```
@@ -546,7 +546,7 @@ if b.value == 'UnrealWindow':
 
 ## 9. Widersprüche und offene Punkte
 
-- **Gleichzeitige Nanite-Bauten:** ein Bericht empfiehlt 3, der spätere 2. Bei frischem Editor und 128 GB passt 3, sonst 2.
+- **Gleichzeitige Nanite-Bauten:** Frühere Empfehlungen (2 oder 3 über `landscape.Nanite.MaxSimultaneousMultithreadBuilds`) wirken in 5.9.0 nicht, weil `WaitLaunchNaniteBuild()` auskommentiert ist (berichtigt 29.12.2026, Quelltext 5.9.0: LandscapeNaniteComponent.cpp:286); gegen Speicherspitzen hilft nur ein frischer Editor ohne Nebenlast.
 - **Texturen:** `never_stream` macht Bodentexturen in eigenem HLSL scharf, belegt aber festen Grafikspeicher. Sauberer sind Virtual Textures, dafür müssen die Abtastungen im Custom-Knoten umgebaut werden.
 - **Verbraucher der USER-Objekte:** zuerst wurden zu viele Fenster vermutet, der Test zeigt Maus-Rohdaten. Welche Komponente die Maus anmeldet, ist offen.
 - **Rückwärtsgang:** `await` in Bauskripten nimmt Strg+Z. Rückweg ist Git oder eine Parameterdatei mit Verlauf.
@@ -613,7 +613,7 @@ Zweitquellen und Foren:
 | Sonne in Schritten statt jedes Bild: eine bewegte Richtungssonne verwirft **alle** zwischengespeicherten Schattenseiten | hoch. Fortnite musste die Sonnenschatten-Auflösung für 60 fps etwa halbieren (bewegte Sonne, verformte Bäume) | [B] VSM-Doku, Epic-Blog (Suchauszug) |
 | `r.Shadow.Virtual.ResolutionLodBiasDirectional` (und `…Moving`) bei 0 lassen; je -1 doppelte Auflösung je Achse | hoch | [B] VSM-Doku |
 | SMRT: Kosten hängen an Strahlen mal Proben; Epic 8×4, 16×8 ist das Vierfache. Erst den Quellwinkel senken | mittel | [B] VSM-Doku |
-| WPO, PDO, Skelett-Bewegung verwerfen Schattenseiten jedes Bild: WPO Disable Distance, Shadow Cache Invalidation `Rigid`/`Static`; `r.Shadow.Virtual.Visualize cache` | je nach Bewuchs | [B] |
+| WPO, PDO, Skelett-Bewegung verwerfen Schattenseiten jedes Bild: WPO Disable Distance; Shadow Cache Invalidation `Rigid`/`Static` nur für wirklich starre Netze ohne WPO/Wind, bewegte Bäume brauchen `AUTO` (sonst springende Schatten; berichtigt 29.12.2026, Abgleich `bugs/gaming/unreal-engine.md` Abschn. 13); `r.Shadow.Virtual.Visualize cache` | je nach Bewuchs | [B] |
 | Nicht-Nanite in VSM ist viel teurer; Nanite oder volle LOD-Kette | hoch | [B] |
 | Maskierte Materialien: weggeschnittene Punkte kosten fast wie gezeichnete; viele Materialien mit WPO/Maske erzeugen viele Raster-Körbe | mittel | [B] Epic Nanite-Doku |
 | 5.9: `r.Shadow.Virtual.AsyncProjection 1` (Vorgabe 0), `r.Shadow.Virtual.ProjectionResolutionScale` 0,1 bis 1, Stochastic PCSS (Vorgabe nur Schatten 0/1), schnellere Nanite-Auswahl ohne Zutun, VRS 5 bis 20 % auf den VRS-Ausgaben | ohne ms-Angaben | [B] Release Notes 5.9 |

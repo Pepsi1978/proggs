@@ -6,7 +6,7 @@
 - **Schotterstraße hat drei Beläge:** glatte Spuren, loser Grat in der Mitte, loser Rand. Je Rad aus dem Abstand zur Straßenmitte bestimmen.
 - **Waschbrett:** Wellenlänge 0,7 m, 1 bis 2,5 cm hoch, vor Kurven und an Steigungen.
 - **Staubfahne:** Gauß-Ballen mit gerechneter Trübung, grober Anteil fällt in Sekunden, feiner steht Minuten und treibt mit dem Wind. Im Gegenlicht heller (Vorwärtsstreuung). Bei Nässe null, danach 2 bis 6 Stunden Sonne bis voll.
-- **Spiegel:** drei kleine Szenenaufnahmen reihum, höchstens eine je Bild, Lumen aus, Nebel, Partikel und Schatten an, `bAlwaysPersistRenderingState` an. Sonst fehlen Staub und Glättung.
+- **Spiegel:** drei kleine Szenenaufnahmen reihum, höchstens eine je Bild, `SCS_SceneColorHDR` (nicht `SCS_FinalColorHDR`; berichtigt 29.12.2026), Lumen aus, Nebel, Partikel und Schatten an, `bAlwaysPersistRenderingState` an. Sonst fehlen Staub und Glättung.
 - **Volumetric Fog endet ab Werk bei 60 m,** lokale Nebelvolumen beginnen erst bei 10 m: beides für Staub umstellen.
 - **Tempogefühl:** nahe Objekte, Klang und leicht wachsendes Blickfeld. Wackeln, Kopfnicken und Unschärfe immer abschaltbar.
 - **Beifahreransagen aus der Straßengeometrie:** Klassen nach Kurvenradius, Kuppen aus dem Höhenprofil, Vorlauf 3 s.
