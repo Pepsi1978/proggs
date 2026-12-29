@@ -1,5 +1,6 @@
 package de.frank.jarvis.faehigkeit
 
+import de.frank.jarvis.ablage.AgentenKontext
 import de.frank.jarvis.auth.codexFenster
 import de.frank.jarvis.faehigkeit.KontingenteFaehigkeit.Anbieter
 import de.frank.jarvis.faehigkeit.KontingenteFaehigkeit.Limit
@@ -44,6 +45,27 @@ class KontingenteGenauigkeitTest {
         val alt = JSONObject("""{"name":"Woche","genutzt":104.0,"fenster":604800,"reset":5000,"gelesen":1000}""")
         assertEquals("100 %", KontingenteFaehigkeit.limitAusJson(alt, ausSpeicher = true)!!.anteil(2000))
         assertNull(KontingenteFaehigkeit.limitAusJson(alt))
+    }
+
+    @Test fun fastLeeresLimitHeisstNichtSchonHundertProzent() {
+        val l = Limit("Woche", 99.97, 100000L, 101000L, 51000L)
+        assertEquals("99,9 Prozent", l.anteil(51000, vorlesen = true))
+        assertEquals("0,1 Prozent", l.anteil(51000, rest = true, vorlesen = true))
+        assertEquals("99,97 %", l.anteil(51000))
+        assertTrue(l.tempoText(51000).contains("leer"))
+        assertEquals("99,99 %", Limit("Woche", 99.998, 100000L, 0L).anteil(0))
+        assertEquals("0,01 %", Limit("Woche", 99.998, 100000L, 0L).anteil(0, rest = true))
+        assertEquals("100 Prozent", Limit("Woche", 100.0, 100000L, 0L, genau = true).anteil(0, vorlesen = true))
+        assertEquals("100,00 %", Limit("Woche", 100.0, 100000L, 0L, genau = true).anteil(0))
+    }
+
+    @Test fun vorleseformatNurImSprachgespraechSelbst() {
+        fun g(gewuenscht: Boolean, sprache: Boolean, k: AgentenKontext?) = KontingenteFaehigkeit.gesprochen(gewuenscht, sprache, k)
+        assertFalse(g(false, true, null)) // Gesamtbild, Plugin
+        assertTrue(g(false, true, AgentenKontext(null, false))) // Jarvis' eigenes Gespräch
+        assertFalse(g(false, true, AgentenKontext("Recherche", true))) // Hintergrundagent
+        assertFalse(g(false, false, AgentenKontext(null, false))) // getippter Chat
+        assertTrue(g(true, false, null))
     }
 
     @Test fun winzigerVerbrauchOhneExponentialzahl() {

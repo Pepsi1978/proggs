@@ -11,6 +11,7 @@ import android.webkit.WebViewClient
 import androidx.core.app.NotificationCompat
 import de.frank.jarvis.MainActivity
 import de.frank.jarvis.R
+import de.frank.jarvis.ablage.AgentenKontext
 import de.frank.jarvis.auth.CodexAuthManager
 import de.frank.jarvis.auth.codexFenster
 import de.frank.jarvis.data.settings.SecureSettings
@@ -100,7 +101,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         // Der letzte Stand nach Fristende sieht aus wie ein Erfolg: Der gezielte Abruf sagt deshalb ausdrücklich, ob er fertig wurde.
         val text = if (a.optBoolean("json")) s.alsJson().also { if (ziel != null) it.put("ziel", ziel).put("aktualisiert", neu != null) }.toString()
         else (if (frisch && neu == null) "Der frische Abruf wurde nicht rechtzeitig fertig, das ist der letzte Stand.\n" else "") +
-            s.text(a.optBoolean("vorlesen") || GespraechsFokus.sprachmodus)
+            s.text(gesprochen(a.optBoolean("vorlesen"), GespraechsFokus.sprachmodus, currentCoroutineContext()[AgentenKontext]))
         return Ergebnis(text, fehler = s.anbieter.all { it.limits.isEmpty() })
     }
 
@@ -234,6 +235,9 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         @Volatile private var claudeAnmeldungLaeuft = false
 
         private fun sekunden() = System.currentTimeMillis() / 1000
+        /** Nur im Sprachgespräch selbst: Gesamtbild und Plugin (ohne [AgentenKontext]) und Hintergrundagenten (mit Titel) bekommen immer das genaue Format. */
+        internal fun gesprochen(gewuenscht: Boolean, sprachmodus: Boolean, k: AgentenKontext?): Boolean =
+            gewuenscht || (sprachmodus && k != null && k.eintragTitel == null)
         private fun datei(context: Context) = File(context.filesDir, "kontingente.json")
         /** Erst bei der Ausgabe runden. Der Sprachweg spricht „geschätzt“ und die Einheit aus. */
         private fun prozent(w: Double, genau: Boolean, geschaetzt: Boolean, vorlesen: Boolean, rest: Boolean = false): String {
@@ -243,7 +247,9 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
                 else -> 2
             }
             // Im Text ergänzen sich beide Angaben auch bei genau einem halben Rundungsschritt auf 100 %.
-            val gerundet = BigDecimal.valueOf(w).setScale(stellen, RoundingMode.HALF_UP)
+            val kaufmaennisch = BigDecimal.valueOf(w).setScale(stellen, RoundingMode.HALF_UP)
+            // 100 % erst, wenn wirklich nichts übrig ist: Sonst stünde daneben „wäre leer um …“.
+            val gerundet = if (w < 100.0 && kaufmaennisch >= BigDecimal.valueOf(100L)) BigDecimal.valueOf(w).setScale(stellen, RoundingMode.DOWN) else kaufmaennisch
             val wert = if (rest) BigDecimal.valueOf(100L).subtract(gerundet) else gerundet
             val zahl = wert.toPlainString().replace('.', ',')
             if (vorlesen) return (if (geschaetzt) "geschätzt " else "") + zahl.removeSuffix(",0") + " Prozent"

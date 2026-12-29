@@ -81,7 +81,7 @@ enum class Bereich(
     IDEEN("ideen", "Geniale Ideen", "GENIALE IDEEN (offene; Volltext mit ideen_lesen und id)", 30 * 60_000L, true, true, 5_000L),
     ZIELE("ziele", "Ziele", "ZIELE-APP (ausgearbeitete Ziele mit Frist und Fortschritt; Details mit ziele_lesen und id)", 30 * 60_000L, true, true, 5_000L),
     TRAININGS("trainings", "Trainings", "TRAININGS DER LETZTEN 14 TAGE", 15 * 60_000L, false, true, 15_000L),
-    KONTINGENTE("kontingente", "Kontingente", "KONTINGENTE (KI-Nutzungslimits; bei ZU SCHNELL oder aufgebraucht Frank von dir aus hinweisen)", 15 * 60_000L, false, false, 90_000L),
+    KONTINGENTE("kontingente", "Kontingente", "KONTINGENTE (KI-Limits; bei ZU SCHNELL oder aufgebraucht Frank hinweisen; gesprochen höchstens 1 Nachkommastelle)", 15 * 60_000L, false, false, 90_000L),
     WETTER("wetter", "Wetter", "WETTER HEUTE, MORGEN, ÜBERMORGEN", 30 * 60_000L, false, false, 40_000L),
     TENDA("tenda", "Tenda Internet", "HEIM-INTERNET (Tenda-Router: Modus, Multiplayer aus Ping/Jitter/Verlust, Empfang; mit Messzeit und Gültigkeit)", 5 * 60_000L, false, false, 8_000L),
     RUECKBLICK("rueckblick", "Die letzten 10 Tage", "RÜCKBLICK 10 TAGE (Dienst, Termine, Fazit je Tag)", 30 * 60_000L, false, false, 8_000L),
