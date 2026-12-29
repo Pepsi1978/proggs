@@ -1,0 +1,389 @@
+"""Bildschirmaufnahme auf F10 für @@besitz@@ Spieltests (sein Wunsch vom 28.12.2026, 20:54 Uhr): noch einmal F10 beendet sie. Nimmt auf, was wirklich auf dem Schirm steht, also auch Zwischenbilder.
+Je Aufnahme ein Ordner unter @@wurzel@@/@@ausgabe@@: video.mp4 (volle Auflösung, 60 Bilder/s), video_klein.mp4 (1080p, zum Weitergeben),
+PROTOKOLL.txt und protokoll.json: alle Einstellungen beim Start, jede Änderung mit der Sekunde im Video, @@besitz@@ F9-Sätze, Verlauf alle 10 s (sein Wunsch, 20:57 Uhr). Seine Stimme läuft als Tonspur mit. Danach Meldung an Claude wie bei F9. Bei Freigabe gehen ausgewählte Bildtafeln und Text an Astra, die Spracherkennung kann externe Dienste nutzen. Zustand für die Anzeige im Spiel: Zwischenspeicher/video_zustand.txt"""
+import os,sys,json,time,shutil,threading,subprocess,ctypes,ctypes.wintypes as wt
+sys.path.insert(0,'@@wurzel@@/Werkzeug/sprache'); import videoprotokoll
+Z='@@wurzel@@/Zwischenspeicher/'; O='@@wurzel@@/@@ausgabe@@/'; ST=Z+'video_zustand.txt'; PULS=Z+'video_puls.txt'; KENNZ=Z+'video_kennzeichen.txt'; STIFT=Z+'video_zeichnung.jsonl'; UEBERGABE='@@wurzel@@/Werkzeug/sprache/astra_uebergabe.py'; BLICK='@@spielordner@@/Saved/Merkpunkte/blick.json'; INI='@@spielordner@@/Saved/Config/WindowsEditor/GameUserSettings.ini'
+FF=shutil.which('ffmpeg') or 'ffmpeg'; HOECHST=1800; NW=0x08000000; lauf=None; schloss=threading.Lock(); phase='frei'; stopp=False; letzte=None
+u=ctypes.windll.user32; k=ctypes.windll.kernel32
+def zustand(t):
+    try: open(ST,'w',encoding='utf-8').write(f'{time.time():.1f};{t}')
+    except OSError: pass
+def vordergrund():
+    u.GetForegroundWindow.restype=wt.HWND
+    p=wt.DWORD()
+    h=u.GetForegroundWindow()
+    if h: u.GetWindowThreadProcessId(wt.HWND(h),ctypes.byref(p))
+    return p.value
+
+
+def kennzeichen():
+    import secrets
+    token=secrets.token_hex(16)
+    pid=vordergrund()
+    anfrage=f'@@kennzeichen_cvar@@ 0;{token};{pid}'
+    puls(0.,time.time(),anfrage=anfrage)
+    ende=time.monotonic()+1.2
+    while pid and time.monotonic()<ende:
+        try:
+            with open(KENNZ,'rb') as f: antwort=f.read(96)
+            if antwort==f'{token};0;{pid}'.encode('ascii'):
+                time.sleep(.12)
+                return vordergrund()==pid,anfrage
+        except OSError: pass
+        time.sleep(.03)
+    return False,anfrage
+
+
+def puls(laenge=None,seit=0.,pegel=0.,mikro=True,anfrage=''):
+    """Für die REC-Anzeige im Spiel: Länge;letzte Bildmeldung von ffmpeg;Mikrofonpegel 0..1;Mikrofon läuft. Ohne Länge: Anzeige weg"""
+    try:
+        if laenge is None: os.path.exists(PULS) and os.remove(PULS)
+        else:
+            with open(PULS+'.neu','w',encoding='utf-8') as f:
+                f.write(f'{laenge:.2f};{seit:.2f};{pegel:.3f};{int(mikro)};{anfrage}')
+            os.replace(PULS+'.neu',PULS)
+    except OSError: pass
+def fremdes_bild(exe,pid,eigen):
+    name=os.path.basename(exe).casefold()
+    if name in ('@@kennung:lower@@.exe','@@kennung:lower@@-win64-shipping.exe','@@kennung:lower@@-win64-development.exe'):
+        return False
+    if name=='unrealeditor.exe':
+        # Fail-Closed: Ohne lesbare eigene PID gilt jeder fremde Editor als fremd.
+        return eigen is None or pid!=eigen
+    return bool(name) and pid not in (0,os.getpid(),eigen)
+
+
+def sichtbar():
+    """Nur sichtbare Flächen auf der aufgenommenen Anzeige, keine bloßen Fokuswechsel."""
+    u.WindowFromPoint.restype=wt.HWND
+    u.WindowFromPoint.argtypes=[wt.POINT]
+    u.GetAncestor.restype=wt.HWND
+    u.GetAncestor.argtypes=[wt.HWND,wt.UINT]
+    u.GetWindowThreadProcessId.argtypes=[wt.HWND,ctypes.POINTER(wt.DWORD)]
+    k.OpenProcess.restype=wt.HANDLE
+    k.QueryFullProcessImageNameW.argtypes=[wt.HANDLE,wt.DWORD,wt.LPWSTR,ctypes.POINTER(wt.DWORD)]
+    k.CloseHandle.argtypes=[wt.HANDLE]
+    breite,hoehe=u.GetSystemMetrics(0),u.GetSystemMetrics(1)
+    gesehen=set()
+    # Auch kleine Fenster zwischen den Messpunkten erfassen. Hinter einer
+    # vollständig deckenden Fläche sind keine weiteren Stichproben nötig.
+    punkte=[wt.POINT(x*breite//10,y*hoehe//10) for x,y in
+            [(5,5),(1,1),(9,1),(1,9),(9,9),(5,1),(5,9),(1,5),(9,5)]]
+    @ctypes.WINFUNCTYPE(wt.BOOL,wt.HWND,wt.LPARAM)
+    def oben(hwnd,_):
+        h=wt.HWND(hwnd)
+        r=wt.RECT()
+        if u.IsWindowVisible(h) and not u.IsIconic(h) and u.GetWindowRect(h,ctypes.byref(r)):
+            links,rechts=max(0,r.left),min(breite,r.right)
+            oben,unten=max(0,r.top),min(hoehe,r.bottom)
+            if rechts>links and unten>oben:
+                mitte=wt.POINT((links+rechts)//2,(oben+unten)//2)
+                punkte.append(mitte)
+                if (rechts-links,unten-oben)==(breite,hoehe) and u.GetAncestor(u.WindowFromPoint(mitte),2)==hwnd:
+                    return False
+        return True
+    u.EnumWindows(oben,0)
+    for punkt in punkte:
+        h=u.GetAncestor(u.WindowFromPoint(punkt),2)
+        if not h or h in gesehen: continue
+        gesehen.add(h)
+        klasse=ctypes.create_unicode_buffer(128)
+        u.GetClassNameW(wt.HWND(h),klasse,len(klasse))
+        if klasse.value in ('WorkerW','Progman','Shell_TrayWnd','Shell_SecondaryTrayWnd'): continue
+        if not u.IsWindowVisible(wt.HWND(h)) or u.IsIconic(wt.HWND(h)): continue
+        verdeckt=wt.DWORD()
+        if ctypes.windll.dwmapi.DwmGetWindowAttribute(wt.HWND(h),14,ctypes.byref(verdeckt),4) or verdeckt.value: continue
+        n=wt.DWORD()
+        if not u.GetWindowThreadProcessId(h,ctypes.byref(n)): continue
+        proc=k.OpenProcess(0x1000,False,n.value)
+        if not proc:
+            # Fail-Closed: Geschütztes/erhöhtes sichtbares Fenster (z. B. Admin-App) sperrt automatische Übergabe.
+            return True
+        try:
+            b=ctypes.create_unicode_buffer(1024); g=wt.DWORD(len(b))
+            if not k.QueryFullProcessImageNameW(proc,0,b,ctypes.byref(g)):
+                return True
+            if os.path.basename(b.value).casefold()=='unrealeditor.exe':
+                try:
+                    with open(os.path.dirname(BLICK)+'/blick_an.txt',encoding='utf-8') as f: eigen=int(f.read())
+                except (OSError,ValueError): eigen=None
+            else: eigen=None
+            if fremdes_bild(b.value,n.value,eigen) and u.GetAncestor(u.WindowFromPoint(punkt),2)==h: return True
+        finally: k.CloseHandle(proc)
+    return False
+
+
+def im_film(treffer,null,dauer,ende=None):
+    if not treffer:
+        return False
+    if null is None:
+        # Fail-Closed: Fremdfenster erkannt, bevor ffmpeg out_time_us meldete.
+        return True
+    bis = max(null + dauer + 1.5, ende or 0)
+    return any(null - 0.5 <= t <= bis for t in treffer)
+
+
+def ton(hoch):
+    import winsound
+    P=Z+'video_probe_stimme.wav'
+    if os.path.exists(P) and time.time()-os.path.getmtime(P)<900: return      # nächtliche Prüfung: kein Piepton
+    threading.Thread(target=lambda:[winsound.Beep(f,90) for f in ((660,880) if hoch else (880,660))],daemon=True).start()
+def blick_fragen(z=[0.]):
+    """TEMPO13: Das Spiel schreibt Ort und Ding im Blick nur noch auf Anfrage, hier zweimal je Sekunde"""
+    if time.time()-z[0]<.45: return
+    z[0]=time.time()
+    try: open(os.path.dirname(BLICK)+'/blick_frage.txt','w',encoding='utf-8').write(f'{z[0]:.3f}')
+    except OSError: pass
+class Lauf:
+    """Eine Aufnahme: Bild über ffmpeg, Stimme über das Mikrofon, Protokoll nebenher"""
+    def __init__(s):
+        s.n=time.strftime('%Y%m%d_%H%M%S'); s.d=O+s.n+'/'; os.makedirs(s.d,exist_ok=False); s.null=None; s.halt=False; s.stimme=None; s.laenge=0.; s.seit=time.time(); s.pegel=0.; s.treffer=[]; s.fremd=False; s.kennz=False; s.beginn=time.monotonic()
+        s.log=open(s.d+'ffmpeg.log','w',encoding='utf-8')
+        s.p=subprocess.Popen([FF,'-hide_banner','-y','-nostats','-stats_period','0.25','-progress','pipe:1','-init_hw_device','d3d11va','-filter_complex','ddagrab=output_idx=0:framerate=60:draw_mouse=0','-c:v','hevc_nvenc','-preset','p4','-tune','hq','-rc','vbr','-cq','20','-b:v','0','-maxrate','100M','-bufsize','100M','-g','60','-tag:v','hvc1','-movflags','+frag_keyframe+empty_moov',s.d+'bild.mp4'],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=s.log,creationflags=NW|0x4000)
+        s.t0=time.time()
+        s.leser=threading.Thread(target=s.lies,daemon=True)
+        s.sicht=threading.Thread(target=s.pruefe_sicht,daemon=True)
+        try:
+            s.sicht.start(); s.leser.start()
+        except BaseException:
+            s.p.kill(); s.p.wait(); s.log.close(); raise
+    def pruefe_sicht(s):
+        fehler=False
+        while s.p.poll() is None:
+            try:
+                if sichtbar():
+                    s.treffer.append(time.time())
+                    if im_film(s.treffer,s.null,s.laenge): break
+            except (OSError,ValueError,AttributeError) as exc:
+                if not fehler: print('Fensterprüfung unklar:',exc,file=s.log,flush=True)
+                fehler=True
+            time.sleep(.04)
+    def lies(s):
+        # Nullpunkt des Videos: Systemzeit minus bisherige Videolänge, der kleinste Wert gilt (die Meldung kommt nie zu früh)
+        for z in s.p.stdout:
+            z=z.decode('ascii','replace')
+            if z.startswith('out_time_us=') and z[12:].strip().isdigit() and int(z[12:])>0:
+                w=time.time()-int(z[12:])/1e6; s.null=w if s.null is None else min(s.null,w)
+                s.laenge=int(z[12:])/1e6; s.seit=time.time()
+    def probestimme(s,P):
+        """Nächtliche Prüfung ohne Mikrofon: spielt eine künstliche Stimme in die Aufnahme ein (nur wenn video_probe_stimme.wav jünger als 15 Minuten ist)"""
+        import wave,numpy as np
+        w=wave.open(P,'rb'); r=w.getframerate(); s.w=wave.open(s.d+'stimme.wav','wb'); s.w.setnchannels(1); s.w.setsampwidth(2); s.w.setframerate(r); s.ab=time.time(); aus=threading.Event()
+        class St: stop=staticmethod(aus.set); close=staticmethod(lambda:time.sleep(.2))
+        s.stimme=St
+        def lauf_():
+            i=0; m=r//20
+            while not aus.is_set():
+                b=w.readframes(m); b+=b'\0'*(2*m-len(b)); s.w.writeframes(b); q=np.frombuffer(b,np.int16).astype(np.float32); e=float(np.sqrt((q*q).mean()))/32768; s.pegel=max(0.,min(1.,(20*np.log10(e+1e-6)+56)/44)); i+=1; time.sleep(max(0,s.ab+i*.05-time.time()))
+        threading.Thread(target=lauf_,daemon=True).start()
+    def mikrofon(s):
+        try:
+            P=Z+'video_probe_stimme.wav'
+            if os.path.exists(P) and time.time()-os.path.getmtime(P)<900: s.probestimme(P); return
+            import sounddevice as sd,wave
+            g=sd.query_devices(kind='input'); r=48000; s.w=wave.open(s.d+'stimme.wav','wb'); s.w.setnchannels(1); s.w.setsampwidth(2); s.w.setframerate(r)
+            import numpy as np
+            def hol(b,n,t,st):
+                b=bytes(b); s.w.writeframes(b); q=np.frombuffer(b,np.int16).astype(np.float32); e=float(np.sqrt((q*q).mean()))/32768; s.pegel=max(0.,min(1.,(20*np.log10(e+1e-6)+56)/44))      # -56 dB leer, -12 dB voll
+            s.ab=time.time(); s.stimme=sd.RawInputStream(samplerate=r,channels=1,dtype='int16',blocksize=2400,callback=hol); s.stimme.start()
+        except Exception as e: s.stimme=None; s.log.write(f'Mikrofon: {e}\n')
+    def anzeige(s):
+        while s.p.poll() is None: puls(s.laenge,s.seit,s.pegel,s.stimme is not None,s.anfrage); time.sleep(.06)
+    def wache(s):
+        naechste=time.monotonic()
+        try:
+            while not s.halt and s.p.poll() is None:
+                jetzt=time.monotonic()
+                if jetzt-s.beginn>HOECHST: break
+                if jetzt>=naechste:
+                    if shutil.disk_usage(O).free<62*2**30: break
+                    naechste=jetzt+10
+                blick_fragen(); s.pr.schau(); time.sleep(.1)
+            if not s.halt and s.p.poll() is not None: s.riss=True
+        except Exception as e:
+            s.riss=True
+            s.log.write(f'Überwachung: {e}\n'); s.log.flush()
+        finally:
+            if not s.halt: ende(s)
+
+def anfang():
+    global phase, lauf, letzte
+    l=None
+    try:
+        l=vorbereiten()
+        if l is None: return
+        with schloss:
+            lauf=letzte=l; phase='aktiv'
+            l.wache_thread.start()
+            sofort=stopp
+        if sofort: ende(l)
+    except Exception as e:
+        if l:
+            l.halt=True
+            if l.p.poll() is None: l.p.kill(); l.p.wait()
+            stimme_schliessen(l)
+            l.log.close()
+        puls(); zustand(f'fehler;Start fehlgeschlagen: {e}')
+        with schloss:
+            if lauf is l: lauf=None
+    finally:
+        with schloss:
+            if phase=='startet' and l is None: phase='frei'
+            if phase=='aktiv' and lauf is None: phase='frei'
+
+def vorbereiten():
+    if shutil.disk_usage(O).free<85*2**30: zustand('fehler;Zu wenig Platz auf Laufwerk @@wurzel:disk@@'); ton(False); return
+    # Erst dem Spiel Bescheid geben: Es zeigt REC und hängt das erfundene Kennzeichen an, dann beginnt der Film
+    try: os.path.exists(STIFT) and os.remove(STIFT)
+    except OSError as e: raise OSError('Alte Zeichnungen nicht freigegeben') from e
+    kz,anfrage=kennzeichen()
+    l=Lauf()
+    try:
+        l.kennz=kz; l.anfrage=anfrage; time.sleep(.6)
+        if l.p.poll() is not None:
+            l.log.close(); puls(); zustand('fehler;Aufnahme ließ sich nicht starten'); ton(False); return
+        try: shutil.copy2(INI,l.d+'einstellungen_anfang.ini')
+        except OSError: pass
+        l.pr=videoprotokoll.Protokoll(l.d,l.n,lambda:l.null or l.t0)
+        l.wache_thread=threading.Thread(target=l.wache,daemon=True)
+        zustand('laeuft;Aufnahme läuft, F10 beendet' if kz else 'hinweis;Video bleibt lokal. Ersatzkennzeichen nicht bestätigt. Nach Sichtung Freigeben.cmd öffnen.'); ton(True); l.mikrofon()
+        l.anzeige_thread=threading.Thread(target=l.anzeige,daemon=True)
+        l.anzeige_thread.start()
+        return l
+    except Exception:
+        l.halt=True
+        if l.p.poll() is None: l.p.kill(); l.p.wait()
+        stimme_schliessen(l)
+        l.log.close()
+        raise
+
+def stimme_schliessen(l):
+    for ziel,aktion in ((l.stimme,'stop'),(l.stimme,'close'),(getattr(l,'w',None),'close')):
+        if ziel:
+            try: getattr(ziel,aktion)()
+            except Exception as e: l.log.write(f'Mikrofon: {e}\n')
+
+def ende(erwartet=None):
+    global lauf,phase
+    with schloss:
+        if lauf is None or phase!='aktiv' or (erwartet is not None and erwartet is not lauf): return
+        l=lauf; phase='speichert'; l.halt=True
+    try:
+        speichern(l)
+    except Exception as e:
+        l.log.write(f'Sichern: {e}\n')
+        with schloss:
+            if letzte is l and phase!='startet': zustand(f'fehler;Aufnahme prüfen: {l.n}, {e}')
+    finally:
+        with schloss:
+            if lauf is l: lauf=None; phase='frei'
+        l.log.close()
+
+def grund_lokal(l):
+    gruende=[]
+    if not getattr(l,'kennz',False): gruende.append('Ersatzkennzeichen nicht bestätigt')
+    if l.fremd: gruende.append('Fremdes Fenster im Bild')
+    return '. '.join(gruende)
+
+
+def sperrhinweis(l):
+    if grund_lokal(l):
+        with open(l.d+'FREIGABE_AUSSTEHEND','x',encoding='utf-8') as f:
+            f.write('Film bleibt lokal. '+grund_lokal(l)+'. Nach Sichtung Freigeben.cmd öffnen.')
+        with open(l.d+'Freigeben.cmd','x',encoding='utf-8',newline='\r\n') as f:
+            f.write('@echo off\nchcp 65001 >nul\n"'+sys.executable.replace('pythonw','python')+'" -X utf8 "'+UEBERGABE+'" "%~dp0." --freigeben\npause\n')
+
+def speichern(l):
+    global lauf,phase
+    try:
+        if l.p.poll() is None:
+            l.p.stdin.write(b'q'); l.p.stdin.flush(); l.p.wait(20)
+        if l.p.returncode: l.riss=True
+    except (OSError,subprocess.TimeoutExpired):
+        if l.p.poll() is None: l.p.kill()
+        l.p.wait(); l.riss=True
+    finally:
+        stimme_schliessen(l)
+        l.anzeige_thread.join()
+        puls()
+    l.sicht.join(); l.leser.join()
+    l.fremd=im_film(l.treffer,l.null,l.laenge,time.time())
+    sperrhinweis(l)
+    for kanal in (l.p.stdin,l.p.stdout):
+        try: kanal.close()
+        except OSError as e: l.log.write(f'ffmpeg: {e}\n')
+    if l.wache_thread is not threading.current_thread(): l.wache_thread.join()
+    s=l.laenge or max(0,time.time()-(l.null or l.t0))
+    l.pr.schau()      # letzter Eintrag vor dem Umrechnen
+    zustand(f'fertig;'+('Aufnahme ist abgebrochen, gespeichert bis ' if getattr(l,'riss',False) else 'Aufnahme beendet, wird gespeichert: ')+f'{int(s//60)}:{int(s%60):02d} Minuten'); ton(False); d=l.d
+    try: shutil.copy2(INI,d+'einstellungen_ende.ini')
+    except OSError: pass
+    # F8-Stift und Anzeige gehören ab hier wieder dem nächsten Film.
+    stift=d+'video_zeichnung.jsonl'
+    if os.path.exists(STIFT): shutil.copyfile(STIFT,stift)
+    with schloss:
+        if lauf is l: lauf=None; phase='frei'
+    T=['-itsoffset',f'{l.ab-(l.null or l.t0):.3f}','-i',d+'stimme.wav'] if l.stimme and os.path.exists(d+'stimme.wav') else []; M=['-map','0:v','-map','1:a','-c:a','aac','-b:a','128k','-metadata:s:a:0','title=@@besitz@@ Stimme'] if T else []
+    r=subprocess.run([FF,'-hide_banner','-y','-v','error','-i',d+'bild.mp4',*T,*(M or ['-map','0:v']),'-c:v','copy','-tag:v','hvc1','-movflags','+faststart',d+'video.mp4'],creationflags=NW|0x4000,capture_output=True,text=True,errors='replace',timeout=900)
+    if r.returncode==0 and os.path.getsize(d+'video.mp4')>.8*os.path.getsize(d+'bild.mp4'): os.remove(d+'bild.mp4')
+    else: l.log.write(r.stderr or ''); shutil.copy2(d+'bild.mp4',d+'video.mp4')
+    k2=subprocess.run([FF,'-hide_banner','-y','-v','error','-i',d+'video.mp4','-vf','scale=1920:1080:flags=area,format=yuv420p','-c:v','h264_nvenc','-preset','p5','-rc','vbr','-cq','24','-b:v','0','-maxrate','14M','-bufsize','28M','-c:a','copy','-movflags','+faststart',d+'video_klein.mp4'],creationflags=NW|0x4000,capture_output=True,text=True,errors='replace',timeout=900)
+    m=l.pr.fertig(s) if hasattr(l,'pr') else {}
+    m['zeichnungen']=zeichnungen(d,l.null or l.t0,stift)
+    m.update(zeit=l.n,satz=f'[VIDEO] {int(s//60)}:{int(s%60):02d} Minuten aufgenommen, {m.pop("aenderungen",0)} Änderungen an den Einstellungen',bild=d+'video.mp4',ordner=d,groesse_mb=round(os.path.getsize(d+'video.mp4')/2**20),klein='da' if k2.returncode==0 else 'fehlt'); m.setdefault('quelle','video')
+    if grund_lokal(l):
+        uebergib(l,False)
+        return  # Kein Auftrag, auch keine Texte, Fotos oder Pfade in der Sprachschlange.
+    with open(l.d+'KENNZEICHEN_BESTAETIGT','x',encoding='ascii') as f: f.write(l.n)
+    m['astra']=uebergib(l,k2.returncode==0)
+    with open(Z+'sprachauftraege/neu.jsonl','a',encoding='utf-8') as f: f.write(json.dumps(m,ensure_ascii=False)+'\n')
+def zeichnungen(d,null,stift):
+    """Was @@nutzer@@ mit F8 eingekreist hat: zeichnungen.json mit Sekunde im Video und Bildbereich (0..1 und Bildpunkte in 4K), dazu lesbar ans PROTOKOLL.txt"""
+    L=[]
+    try:
+        for z in open(stift,encoding='utf-8') if os.path.exists(stift) else []:
+            q=json.loads(z); L.append(dict(von_s=round(q['von']-null,2),bis_s=round(q['bis']-null,2),bereich=[q['x0'],q['y0'],q['x1'],q['y1']],pixel_4k=[round(q['x0']*3840),round(q['y0']*2160),round(q['x1']*3840),round(q['y1']*2160)]))
+        if L:
+            json.dump(L,open(d+'zeichnungen.json','w',encoding='utf-8'),ensure_ascii=False,indent=1); t=lambda x:f'{int(x//60):02d}:{x%60:04.1f}'
+            with open(d+'PROTOKOLL.txt','a',encoding='utf-8') as f: f.write('\n\n@@nutzer:upper@@ HAT INS BILD GEZEICHNET (Sekunde im Video, Bildbereich in 4K-Punkten von links oben)\n'+'\n'.join(f"{t(q['von_s'])} bis {t(q['bis_s'])}  x {q['pixel_4k'][0]} bis {q['pixel_4k'][2]}, y {q['pixel_4k'][1]} bis {q['pixel_4k'][3]}" for q in L)+'\n')
+    except Exception as e: open(d+'ffmpeg.log','a',encoding='utf-8').write(f'Zeichnungen: {e}\n')
+    return len(L)
+def uebergib(l,klein):
+    lokal=grund_lokal(l)
+    grund=(lokal+'. Nach Sichtung Freigeben.cmd öffnen in '+l.d
+           if lokal else 'die kleine Fassung fehlt' if not klein else '')
+    if not grund:
+        try: r=subprocess.run([sys.executable.replace('pythonw','python'),'-X','utf8',UEBERGABE,l.d],creationflags=NW|0x4000,capture_output=True,text=True,encoding='utf-8',timeout=300); grund='' if r.returncode==0 else (r.stdout or r.stderr or 'unbekannt').strip().splitlines()[-1][:120]
+        except Exception as e: grund=str(e)[:120]
+    with schloss:
+        if letzte is l and phase!='startet': zustand('uebergeben;Video gespeichert und an Astra zur Auswertung übergeben' if not grund else f'fertig;Video gespeichert, aber nicht an Astra übergeben: {grund}')
+    return grund or 'uebergeben'
+def druck():
+    global phase,stopp,letzte
+    with schloss:
+        if phase=='startet':
+            stopp=True
+            return
+        if phase=='speichert':
+            zustand('fertig;Speicherung läuft noch, bitte kurz warten')
+            return
+        if lauf is None:
+            phase='startet'; stopp=False; letzte=None
+            try: threading.Thread(target=anfang,daemon=True).start()
+            except RuntimeError as e:
+                phase='frei'; zustand(f'fehler;Kein Aufnahmestart: {e}')
+        else:
+            threading.Thread(target=ende,args=(lauf,),daemon=True).start()
+if __name__=='__main__':
+    mutex=ctypes.WinDLL('kernel32',use_last_error=True).CreateMutexW
+    mutex.restype=wt.HANDLE
+    sperre=mutex(None,False,'@@aufnahme_mutex@@')
+    if not sperre or ctypes.get_last_error()==183: sys.exit(1)      # läuft schon
+    os.makedirs(O,exist_ok=True)
+    if '--probe' in sys.argv: phase='startet'; anfang(); time.sleep(int(sys.argv[-1])); ende(); puls(); sys.exit()
+    if not u.RegisterHotKey(None,7,0x4000,0x79): zustand('fehler;F10 ist belegt'); sys.exit(1)
+    puls(); zustand('bereit;'); q=wt.MSG()
+    while u.GetMessageW(ctypes.byref(q),None,0,0)>0:
+        if q.message==0x0312: druck()

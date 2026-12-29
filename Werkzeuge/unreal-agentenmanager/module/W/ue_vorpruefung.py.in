@@ -1,0 +1,25 @@
+# Findet vor dem Einbau, was Unreals Skriptwerkzeug ablehnt: python -X utf8 ue_vorpruefung.py [Paket …]   (ohne Angabe: Werkzeug/bau und alle Pakete des Sammelzugs)
+# 1. import nicht auf oberster Ebene („imports must be at the top level“)   2. veraltete Eigenschaft combine_static_meshes   3. Syntaxfehler (await auf oberster Ebene ist erlaubt)
+import ast, glob, os, re, sys
+R = '@@wurzel@@/'; sys.path.insert(0, R + 'Zwischenspeicher/tempo')
+def pruefe(p):
+    s = open(p, encoding='utf-8-sig', errors='replace').read(); a = []
+    if 'import unreal' not in s and 'unreal.' not in s: return a
+    try:
+        b = compile(s, p, 'exec', ast.PyCF_ONLY_AST | ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        compile(b,p,'exec',ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    except SyntaxError as e: return [f'Syntax Zeile {e.lineno}: {e.msg}']
+    oben = {id(k) for k in b.body}
+    a += [f'import innen, Zeile {k.lineno}' for k in ast.walk(b) if isinstance(k, (ast.Import, ast.ImportFrom)) and id(k) not in oben]
+    if any((isinstance(k,ast.keyword) and k.arg=='combine_static_meshes') or
+           (isinstance(k,ast.Attribute) and k.attr=='combine_static_meshes' and isinstance(k.ctx,ast.Store))
+           for k in ast.walk(b)): a.append('veraltet: combine_static_meshes')
+    return a
+N = sys.argv[1:] or [os.path.basename(os.path.dirname(q)) for q in glob.glob(R + 'Zwischenspeicher/*/einbau.sh')]
+D = [] if sys.argv[1:] else glob.glob(R + 'Werkzeug/bau/*.py')
+for n in N: D += [q for t in ('*.py', 'neu/Werkzeug/bau/*.py', 'neu/Werkzeug/*.py', 'neu/*.py', 'dateien/*.py', 'bau/*.py') for q in glob.glob(f'{R}Zwischenspeicher/{n}/{t}')]
+z = 0
+for p in D:
+    if (q := pruefe(p)): z += 1; print(p.replace('\\', '/').replace(R, ''), '|', '; '.join(q)[:170])
+print(len(D), 'Skripte geprüft,', z, 'mit Befund')
+sys.exit(bool(z))

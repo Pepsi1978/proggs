@@ -1,0 +1,242 @@
+# Kleiner Client für den MCP-Server des Unreal-Editors (@@mcp@@)
+# Aufruf: python ue.py werkzeuge | rufe <name> '<json>' | tool <Gruppe.Werkzeug> '<json>' | py <datei.py> | doku <Name> ...
+PY = 'editor_toolset.toolsets.python_scripting.PythonScriptingTools'
+import ast, json, os, re, sys, urllib.request, subprocess, time
+from contextlib import contextmanager
+from pathlib import Path
+
+URL = '@@mcp@@'
+
+
+ZWISCHEN = Path(__file__).resolve().parents[1] / 'Zwischenspeicher'
+
+@contextmanager
+def exklusiv(wartezeit=None):
+    """Ein Schloss für Bau, Kartenwechsel, MCP und Start. Windows gibt es beim Prozessende frei."""
+    if os.environ.get('AM_EXKLUSIV') and os.environ.get('AM_WURZEL')==ZWISCHEN.as_posix():
+        yield
+        return
+    import msvcrt
+    with (ZWISCHEN / 'editor.lock').open('a+b') as datei:
+        ende = time.monotonic() + (wartezeit or float(os.environ.get('UE_ZEIT', '110')))
+        while True:
+            try:
+                datei.seek(0)
+                msvcrt.locking(datei.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() >= ende:
+                    raise RuntimeError('Editor oder Bau noch belegt')
+                time.sleep(.5)
+        os.environ['AM_EXKLUSIV'] = str(os.getpid())
+        os.environ['AM_WURZEL']=ZWISCHEN.as_posix()
+        try:
+            yield
+        finally:
+            os.environ.pop('AM_EXKLUSIV', None)
+            os.environ.pop('AM_WURZEL',None)
+
+def _skript(text):
+    """Einschub erst nach vollständigen Importen. Unterstützt Top-Level-await und alle destroy_actor-Formen."""
+    baum = compile(text, '<script>', 'exec', ast.PyCF_ONLY_AST | ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    zeilen = text.splitlines(keepends=True)
+    pos = zukunft = 0
+    andere_zeilen = {n.lineno for n in baum.body if not isinstance(n, (ast.Import, ast.ImportFrom))}
+    for i,knoten in enumerate(baum.body):
+        if i==0 and isinstance(knoten,ast.Expr) and isinstance(knoten.value,ast.Constant) and isinstance(knoten.value.value,str) and not any(q.lineno==knoten.end_lineno for q in baum.body[1:]):
+            pos=zukunft=knoten.end_lineno
+            continue
+        if isinstance(knoten,ast.ImportFrom) and knoten.module=='__future__':
+            zukunft=knoten.end_lineno
+        if not isinstance(knoten, (ast.Import, ast.ImportFrom)):
+            break
+        # Bei mehreren Anweisungen auf einer Zeile die ganze Zeile hinter den Einschub stellen.
+        if knoten.end_lineno in andere_zeilen:
+            break
+        pos = knoten.end_lineno
+    vor = 'await asyncio.sleep(0)'
+    if 'destroy_actor' in text:
+        # AST-Spalten sind UTF-8-Bytepositionen. Keine Zeichenketten oder Kommentare umschreiben.
+        for k in sorted((n for n in ast.walk(baum) if isinstance(n, ast.Call) and
+                         isinstance(n.func, ast.Attribute) and n.func.attr == 'destroy_actor'),
+                        key=lambda n:(n.lineno,n.col_offset), reverse=True):
+            if k.lineno != k.end_lineno:
+                continue
+            ziel_arg = None
+            if len(k.args) == 1 and not k.keywords:
+                ziel_arg = k.args[0]
+            elif not k.args and len(k.keywords) == 1 and k.keywords[0].arg in ('actor_to_destroy', 'actor'):
+                ziel_arg = k.keywords[0].value
+            if ziel_arg is None or k.func.value.lineno != k.lineno or k.func.value.end_lineno != k.lineno:
+                continue
+            b = zeilen[k.lineno-1].encode('utf-8')
+            empfaenger = b[k.func.value.col_offset:k.func.value.end_col_offset]
+            arg_bytes = b[ziel_arg.col_offset:ziel_arg.end_col_offset]
+            zeilen[k.lineno-1] = (b[:k.col_offset] + b'_weg(' + empfaenger + b', ' + arg_bytes + b')' +
+                                   b[k.end_col_offset:]).decode('utf-8')
+            if 'from ue_weg' not in vor:
+                vor += '; from ue_weg import _weg'
+    start = ('import asyncio, json, math, os, random, re, sys, time, unreal; '
+             'sys.path[:0]=[] if "@@wurzel@@/Werkzeug" in sys.path else ["@@wurzel@@/Werkzeug"]\n'
+             'if os.path.normcase(os.path.realpath(unreal.Paths.convert_relative_path_to_full('
+             'unreal.Paths.get_project_file_path()))) != os.path.normcase(os.path.realpath('
+             '"@@wurzel@@/Projekt/@@kennung@@.uproject")): raise RuntimeError("Falsches Unreal-Projekt")\n')
+    return (''.join(zeilen[:zukunft]).rstrip('\n')+'\n'+start+
+            ''.join(zeilen[zukunft:pos]).rstrip('\n')+'\n'+vor+'\n'+''.join(zeilen[pos:]))
+
+class UE:
+    def __init__(self, zeit=int(__import__("os").environ.get("UE_ZEIT","110"))):
+        self.sid = None
+        self.n = 0
+        self.zeit = zeit
+        self.info = self.sende('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
+                                              'clientInfo': {'name': 'unreal-werkzeug', 'version': '1.0'}})
+        self.sende('notifications/initialized', None, ohne_id=True)
+
+    def sende(self, methode, params, ohne_id=False):
+        with exklusiv():
+            abfrage=(params or {}).get('arguments') or {}
+            nur_lesen=(abfrage.get('toolset_name')=='EditorToolset.EditorAppToolset' and
+                       abfrage.get('tool_name')=='IsPIERunning')
+            if methode!='tools/call' or (params.get('name')=='call_tool' and nur_lesen):
+                return self._sende(methode,params,ohne_id)
+            if os.getenv('AM_DIALOG_RETTUNG'):
+                from rettung import auftrag_gilt
+                if not auftrag_gilt(os.environ['AM_DIALOG_RETTUNG']):
+                    raise RuntimeError('Wiederanlauf gestoppt. Eingriff, Auftrag oder Fensterwechsel.')
+            elif (ZWISCHEN/'unreal-dialog.lck').exists():
+                from wachhilfe import sperren
+                try:
+                    with sperren(ZWISCHEN/'unreal-dialog'): pass
+                except BlockingIOError as exc:
+                    raise RuntimeError('UNREAL WARTET. Unbekannter Dialog, Auftrag angehalten.') from exc
+            marke=ZWISCHEN/'UE_AUFTRAG_UNKLAR'
+            try:
+                f=marke.open('x',encoding='utf-8')
+            except FileExistsError:
+                raise RuntimeError('Ausgang des letzten Auftrags unklar. Editor und Protokoll prüfen, dann UE_AUFTRAG_UNKLAR freigeben.')
+            with f:
+                f.write(f'{time.time()} {os.getpid()} {params.get("name","")}\n')
+                if os.environ.get('AM_ENDE_KENNUNG'):
+                    f.write('beenden '+os.environ['AM_ENDE_KENNUNG']+'\n')
+                f.flush()
+                os.fsync(f.fileno())
+            antwort=self._sende(methode,params,ohne_id)
+            marke.unlink()
+            return antwort
+
+    def _sende(self, methode, params, ohne_id):
+        d = {'jsonrpc': '2.0', 'method': methode}
+        if params is not None:
+            d['params'] = params
+        if not ohne_id:
+            self.n += 1
+            d['id'] = self.n
+        h = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+        if self.sid:
+            h['Mcp-Session-Id'] = self.sid
+        # Zeichen für bau/00_takt.py: Solange ein Befehl läuft, arbeitet der Editor mit voller Bildrate, sonst im Sparbetrieb (5 Bilder/s, 73 statt 300 W)
+        zeichen = ZWISCHEN / 'UE_ARBEITET'
+        try: zeichen.touch()
+        except OSError: pass
+        try:
+            with urllib.request.urlopen(urllib.request.Request(URL, json.dumps(d).encode(), h), timeout=self.zeit) as r:
+                self.sid = r.headers.get('Mcp-Session-Id') or self.sid
+                t = r.read().decode('utf-8')
+        finally:
+            try: zeichen.unlink()
+            except OSError: pass
+        if ohne_id:
+            return None
+        if t.lstrip().startswith('{'):
+            a = [json.loads(t)]
+        else:
+            a = [json.loads(z[5:]) for z in t.splitlines() if z.startswith('data:') and z[5:].strip()]
+        a = [x for x in a if isinstance(x,dict) and x.get('id') == d['id']]
+        if len(a) != 1:
+            raise RuntimeError('Keine eindeutige Antwort auf MCP-Anfrage ' + str(d['id']))
+        if 'error' in a[-1]:
+            raise RuntimeError(a[-1]['error'])
+        return a[-1]['result']
+
+    def werkzeuge(self):
+        return self.sende('tools/list', {})['tools']
+
+    def tool(self, voll, arg=None):
+        g, n = voll.rsplit('.', 1)
+        t = self.rufe('call_tool', {'toolset_name': g, 'tool_name': n, 'arguments': arg or {}})
+        try:
+            daten = json.loads(t)
+            if isinstance(daten,dict):
+                if daten.get('isError') or daten.get('error') or daten.get('success') is False:
+                    raise RuntimeError(t)
+                if 'returnValue' in daten:
+                    return daten['returnValue']
+            return t
+        except ValueError:
+            return t
+
+    def py(self, quelltext):
+        with exklusiv():
+            r = self.tool(PY + '.execute_python', {'script': {'content': _skript(quelltext), 'language': 'Python'}})
+            if isinstance(r,str) and re.search(r'(?m)^\s*(?:Traceback \(most recent call last\)|FEHLER:|Not run\b|File "<script>")', r):
+                raise RuntimeError(r)
+            return r
+
+    def rufe(self, name, arg=None):
+        r = self.sende('tools/call', {'name': name, 'arguments': arg or {}})
+        t = '\n'.join(c.get('text', '<' + c['type'] + '>') for c in r.get('content', []))
+        if r.get('isError'):
+            raise RuntimeError('FEHLER: ' + t)
+        return t
+
+
+def neustart(args):
+    """Überlappende Aufrufe mit gleichem Ziel übernehmen das abgeschlossene Ergebnis."""
+    from wachhilfe import atomar
+    pfad=ZWISCHEN/'neustart_ergebnis.json'
+    def stand():
+        try: return json.loads(pfad.read_text(encoding='utf-8'))
+        except (FileNotFoundError,ValueError): return None
+    vorher=stand()
+    ziel=[bool(os.getenv('NUR_LEER')),*args[1:]]
+    with exklusiv(1800):
+        jetzt=stand()
+        neu=any((ZWISCHEN/n).exists() for n in ('BAU_NOETIG','BAU_LAEUFT','KEIN_NEUSTART','HALT_NEUSTART','UE_AUFTRAG_UNKLAR'))
+        if (not neu and isinstance(jetzt,dict) and jetzt!=vorher and jetzt.get('ziel')==ziel
+                and not jetzt.get('uebersprungen') and type(jetzt.get('code')) is int):
+            print('Gleichzeitiger Neustart abgeschlossen',flush=True)
+            return jetzt['code'] or subprocess.call(['@@bash@@','./bereit.sh'], cwd=Path(__file__).resolve().parent)
+        war_kein = (ZWISCHEN/'KEIN_NEUSTART').exists()
+        rc=subprocess.call(['@@bash@@',*args])
+        uebersprungen = war_kein and not (ZWISCHEN/'KEIN_NEUSTART').exists() and rc == 0
+        atomar(pfad,json.dumps(dict(ziel=ziel,code=rc,uebersprungen=uebersprungen,id=os.urandom(16).hex())))
+        return rc
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    if sys.argv[1] == 'exklusiv':
+        if Path(sys.argv[2]).name=='neustart.sh': sys.exit(neustart(sys.argv[2:]))
+        with exklusiv():
+            sys.exit(subprocess.call(['@@bash@@', *sys.argv[2:]]))
+    try:
+        ue = UE()
+    except (OSError, TimeoutError) as e:
+        # Noch kein Auftrag gesendet. Nur in diesem Fall darf ue_lang.sh wiederholen.
+        print('MCP noch nicht bereit:', e, file=sys.stderr)
+        sys.exit(75)
+    if sys.argv[1] == 'werkzeuge':
+        print(json.dumps(ue.info, ensure_ascii=False)[:1500])
+        for w in ue.werkzeuge():
+            print('-', w['name'], '|', w.get('description', '')[:700], '|', json.dumps(w.get('inputSchema'))[:700])
+    elif sys.argv[1] == 'rufe':
+        print(ue.rufe(sys.argv[2], json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}))
+    elif sys.argv[1] == 'tool':
+        r = ue.tool(sys.argv[2], json.loads(sys.argv[3]) if len(sys.argv) > 3 else {})
+        print(r if isinstance(r, str) else json.dumps(r, ensure_ascii=False, indent=1))
+    elif sys.argv[1] == 'py':
+        print(ue.py(open(sys.argv[2], encoding='utf-8-sig').read()))
+    elif sys.argv[1] == 'doku':
+        for n in sys.argv[2:]:
+            print(ue.tool(PY + '.get_symbol', {'name': n}), '\n-----')

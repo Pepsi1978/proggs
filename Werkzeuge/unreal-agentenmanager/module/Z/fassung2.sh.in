@@ -1,0 +1,14 @@
+#!/bin/bash
+set -o pipefail
+cd "@@wurzel:bash@@" || exit 1
+if [ -z "$AM_EXKLUSIV" ]; then exec python -X utf8 Werkzeug/ue.py exklusiv Zwischenspeicher/fassung2.sh "$@"; fi
+S="@@wurzel:bash@@"/Zwischenspeicher/@@stand@@
+for marke in BAU_NOETIG BAU_LAEUFT; do
+    [ ! -e "Zwischenspeicher/$marke" ] || { echo "HALT: Quellen neuer als der Bau"; exit 1; }
+done
+status=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File Werkzeug/editor_start.ps1 -Status | tr -d '\r') || exit 1
+[ "$status" = geschlossen ] || { echo "HALT: Unreal läuft"; exit 1; }
+(cd "@@spielordner:bash@@"/Saved && md5sum -c --quiet "$S/vorher.txt") && echo "@@besitz@@ Spielstand unverändert" || { echo "HALT: @@besitz@@ Spielstand hat sich geändert, erst neu sichern"; exit 1; }
+(cd Werkzeug && python -X utf8 @@spielfassung@@ los 2>&1 | cut -c1-200) || { echo "HALT: Kopie gescheitert"; exit 1; }
+[ -e "@@spielordner:bash@@"/FERTIG.txt ] || { echo "HALT: Kopie unvollständig"; exit 1; }
+bash Zwischenspeicher/@@startprobe@@ "$S/Config" "@@spielprobe@@"

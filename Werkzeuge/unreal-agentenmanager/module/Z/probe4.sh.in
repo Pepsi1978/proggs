@@ -1,0 +1,16 @@
+#!/bin/bash
+grep -q '^def exklusiv(' "@@wurzel:bash@@/Werkzeug/ue.py" || { echo "HALT: Editorbaustein fehlt" >&2; exit 75; }
+# Frische Sicherung, eigener Spielstand und eigene Konfiguration für jede Probe.
+set -euo pipefail
+cd "@@wurzel:bash@@" || exit 1
+[[ "$#" = 2 && "$2" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 64
+if [ -z "${AM_EXKLUSIV:-}" ]; then exec python -X utf8 Werkzeug/ue.py exklusiv Zwischenspeicher/probe4.sh "$@"; fi
+status=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File Werkzeug/editor_start.ps1 -Status | tr -d '\r')
+[ "$status" = geschlossen ] || exit 1
+unset AM_PROBE_CONFIG
+if [ -d "$1" ]; then AM_PROBE_CONFIG=$(cygpath -am "$1"); export AM_PROBE_CONFIG; fi
+export AM_PROBE_NAME="$2"
+z=Zwischenspeicher
+if [ -d "$z/start_bilder" ]; then mv "$z/start_bilder" "$(mktemp -d "$z/start_alt_XXXXXX")/bilder"; fi
+bash Werkzeug/_probe_spiel.sh "$z/start_probe.txt" "$z/start_bilder" 330 > "$z/probe4_$2.txt" 2>&1
+echo "$2: Bilder $(find "$z/start_bilder" -name '*.png' | wc -l) Ende $(date +%T)"

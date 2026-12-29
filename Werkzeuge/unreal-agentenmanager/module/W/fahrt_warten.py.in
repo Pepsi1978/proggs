@@ -1,0 +1,120 @@
+"""Frist für die eigene Vorführung. Fremde Prozesse bleiben unangetastet."""
+import os
+import sys
+import subprocess
+
+
+def fahren(zeit, parameter):
+    env=os.environ.copy()
+    for arg in parameter[:4]:
+        k,v=arg.split('=',1)
+        env[k]=v
+    p=subprocess.Popen(parameter[4:],env=env)
+    try:
+        return p.wait(timeout=zeit)
+    except subprocess.TimeoutExpired:
+        print('HÖCHSTDAUER überschritten. Warte auf reguläres Ende der eigenen Fahrt.', flush=True)
+        p.wait()
+        return 124
+
+
+from pathlib import Path
+import math, re, time, tempfile, shutil, hashlib
+
+Z=Path('@@wurzel@@/Zwischenspeicher')
+SPIEL=Path('@@spielordner@@')
+
+
+def zeitliste(text):
+    zeilen=text.lstrip('\ufeff').splitlines()
+    befehle=[]
+    for i,zeile in enumerate(zeilen):
+        if not zeile.strip() or zeile.lstrip().startswith('#'): continue
+        teile=[a.strip() for a in zeile.split(';')]
+        if len(teile)<2 or not teile[1] or not 0<=float(teile[0])<math.inf:
+            raise ValueError(f'Ungültige Zeitliste in Zeile {i+1}')
+        if teile[1].casefold()=='ende':
+            teile[1]='ende'
+            zeilen[i]=' ; '.join(teile)
+        befehle.append(teile[1])
+    if not befehle: raise ValueError('Leere Zeitliste')
+    if 'ende' in befehle[:-1]: raise ValueError('Weitere Befehle nach ende')
+    if befehle[-1]!='ende': zeilen.append('1 ; ende')
+    return '\n'.join(zeilen)+'\n'
+
+
+def stand(p):
+    try:
+        s=p.stat()
+        return s.st_mtime_ns,s.st_size,s.st_ino
+    except FileNotFoundError: return None
+
+
+def ausgabe(log,vor,start):
+    jetzt=stand(log)
+    if not jetzt or jetzt==vor or jetzt[0]<start or not jetzt[1]:
+        raise RuntimeError('Kein frisches Fahrtprotokoll')
+    fertig=fehler=False
+    with log.open(encoding='utf-8-sig',errors='replace') as f:
+        for zeile in f:
+            if re.search(r'VORFUEHRUNG|@@spieltest@@|Fatal|Error: ',zeile): print(zeile.rstrip())
+            if re.search(r'VORFUEHRUNG (\d+)/\1 ende\b',zeile): fertig=True
+            if re.search(r'Fatal error|VORFUEHRUNG FEHLER',zeile,re.I): fehler=True
+    if fehler or not fertig: raise RuntimeError('Prüffahrt ohne einwandfreies Ende')
+
+
+def sicherung(quelle,ziel):
+    for n in ('SaveGames','Config'):
+        if not (quelle/n).exists():
+            if n == 'SaveGames':
+                (ziel/n).mkdir(parents=True, exist_ok=True)
+                continue
+            raise FileNotFoundError(quelle/n)
+        shutil.copytree(quelle/n,ziel/n)
+        for p in (quelle/n).rglob('*'):
+            if p.is_file():
+                with p.open('rb') as a,(ziel/p.relative_to(quelle)).open('rb') as b:
+                    if hashlib.file_digest(a,'sha256').digest()!=hashlib.file_digest(b,'sha256').digest():
+                        raise RuntimeError('Sicherung unvollständig')
+
+
+def probeordner(o,config):
+    import _winapi
+    archiv=Z/'spielstand_proben'
+    archiv.mkdir(exist_ok=True)
+    backup=Path(tempfile.mkdtemp(dir=archiv,prefix=time.strftime('%Y%m%d_%H%M%S_')))
+    sicherung(SPIEL/'Saved',backup)
+    sicherung(backup,o/'Saved')
+    if config: shutil.copytree(config,o/'Saved/Config',dirs_exist_ok=True)
+    shutil.copytree(SPIEL/'Config',o/'Config')
+    for n in ('Content','Source','Binaries','Plugins'):
+        if (SPIEL/n).is_dir(): _winapi.CreateJunction(str(SPIEL/n),str(o/n))
+    projekt=o/'@@kennung@@.uproject'
+    shutil.copy2(SPIEL/projekt.name,projekt)
+    return projekt
+
+
+def vorfuehren(liste,bilder,zeit,parameter,probe=False):
+    text=zeitliste(Path(liste).read_text(encoding='utf-8-sig'))
+    with tempfile.TemporaryDirectory(dir=Z,prefix='fahrt_') as tmp:
+        o=Path(tmp)
+        f=o/'zeitliste.txt'
+        f.write_text(text,encoding='utf-8',newline='\n')
+        name='@@wurzel@@/Werkzeug/@@fahrten@@'
+        if probe:
+            parameter[5]=str(probeordner(o,os.getenv('AM_PROBE_CONFIG')))
+            name='@@wurzel@@/Werkzeug/probe_tick.py'
+            parameter[:]=[a for a in parameter if not a.lower().startswith('-log=')]
+            parameter.append('-abslog='+str(SPIEL/'Saved/Logs/Vorfuehrung.log'))
+        log=(SPIEL if probe else Path(parameter[5]).parent)/'Saved/Logs/Vorfuehrung.log'
+        log.parent.mkdir(parents=True,exist_ok=True)
+        parameter.append(f'-ExecCmds=py "{name}" "{f.as_posix()}" "{bilder}"')
+        vor=stand(log)
+        start=time.time_ns()
+        rc=fahren(zeit,parameter)
+        ausgabe(log,vor,start)
+        return rc
+
+
+if __name__=='__main__':
+    sys.exit(vorfuehren(sys.argv[1],sys.argv[2],int(sys.argv[3]),sys.argv[5:],sys.argv[4]=='probe'))

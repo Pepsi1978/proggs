@@ -1,0 +1,42 @@
+#!/bin/bash
+# Erst sichern, dann genau einmal geordnet schließen. Bei unklarer Lage stehen bleiben.
+set -o pipefail
+cd "$(dirname "$0")" || exit 1
+# Warten vor dem Erwerb von editor.lock, damit PAUSE/HALT niemals die globale Sperre blockieren.
+if [ -z "$AM_EXKLUSIV" ]; then
+    while [ -f ../Zwischenspeicher/HALT_NEUSTART ] || [ -f ../Zwischenspeicher/@@pausendatei@@ ]; do sleep 3; done
+    exec python -X utf8 ue.py exklusiv "./${0##*/}" "$@"
+fi
+status(){ powershell.exe -NoProfile -ExecutionPolicy Bypass -File editor_start.ps1 -Status | tr -d '\r'; }
+zustand=$(status) || exit 1
+if [ "$zustand" = geschlossen ]; then
+    echo "Unreal zu"
+    exit 0
+fi
+[ "$zustand" = 'laeuft schon' ] || exit 1
+[ ! -f ../Zwischenspeicher/HALT_NEUSTART ] && [ ! -f ../Zwischenspeicher/@@pausendatei@@ ] || { echo 'HALT: Pause oder HALT_NEUSTART aktiv' >&2; exit 75; }
+python -X utf8 "@@eingabe@@" warten || exit 1
+r=$(UE_ZEIT=600 python -X utf8 ue.py py bau/99_sichern.py) || exit 1
+r=$(printf '%s' "$r" | tr -d '\r')
+echo "$r"
+[[ "$r" =~ ^true(,|$) ]] || { echo 'HALT: Sicherung nicht bestätigt' >&2; exit 1; }
+python -X utf8 "@@eingabe@@" warten || exit 1
+[ ! -f ../Zwischenspeicher/HALT_NEUSTART ] && [ ! -f ../Zwischenspeicher/@@pausendatei@@ ] || exit 1
+[ "$(status)" = 'laeuft schon' ] || exit 1
+[ ! -f ../Zwischenspeicher/UE_AUFTRAG_UNKLAR ] || exit 1
+kennung="$BASHPID-$RANDOM-$RANDOM"
+AM_ENDE_KENNUNG="$kennung" UE_ZEIT=30 python -X utf8 ue.py py bau/98_beenden.py || echo 'Keine Bestätigung, prüfe Ende des Editors' >&2
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File editor_start.ps1 -Status -Warten >/dev/null || exit 1
+    zustand=$(status) || exit 1
+    if [ "$zustand" = geschlossen ]; then
+        # Eine abgeschnittene Antwort beim Beenden ist durch das bestätigte Ende geklärt.
+        marke=../Zwischenspeicher/UE_AUFTRAG_UNKLAR
+        if [ -e "$marke" ]; then
+            tr -d '\r' < "$marke" | grep -Fx "beenden $kennung" >/dev/null || exit 1
+            rm -- "$marke" || exit 1
+        fi
+        echo "Unreal zu"
+        exit 0
+    fi
+echo "Unreal schliesst nicht, kein Zwangsstopp" >&2
+exit 1

@@ -17,14 +17,15 @@ def _spiel():      # läuft das Spiel, oder hält der Editor eine große Karte (
     if LAGE:
         try: return LAGE.besetzt()
         except Exception as e: return f'Unreal-Prüfung: {e}'
-    if time.time()-ST['spiel'][0]>15:
-        try: g='Spiel läuft' if 'JA' in _ruf(['powershell.exe','-NoProfile','-Command',"if(Get-CimInstance Win32_Process -Filter \"Name='"+os.environ.get('KARTE_EDITOR','UnrealEditor.exe')+"'\" | ? CommandLine -match ' -game'){'JA'}"],25) else ''
-        except Exception as e: g=f'Spielprüfung: {e}'
-        ST['spiel']=(time.time(),g)
-    return ST['spiel'][1]
+    return 'Unreal-Status unbekannt, Prozessor zeichnet'
+
+
 def _darf(andere):      # andere: so viele Bilder zeichnet die Karte schon; für jedes bleibt noch einmal dieselbe Menge frei, weil es seinen Speicher vielleicht noch nicht belegt hat
-    if os.path.exists(Z+'KARTE_AUS') or os.path.exists(Z+'PAUSE'): return 'gesperrt'
-    try: frei=LAGE and LAGE.frei_mb() or float(_ruf(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],8).split()[0])
+    pause = os.environ.get('KARTE_PAUSE', 'PAUSE')
+    if os.path.exists(Z+'KARTE_AUS') or os.path.exists(Z+pause) or os.path.exists(Z+'PAUSE'): return 'gesperrt'
+    try:
+        frei=LAGE.frei_mb() if LAGE else None
+        if frei is None: return 'Grafikspeicher unbekannt'
     except Exception as e: return f'nvidia-smi: {e}'
     m=float(os.environ.get('KARTE_FREI_MB','7500'))
     if frei<m: return f'nur {frei:.0f} MB frei'
@@ -48,9 +49,14 @@ def _vor(s,*_):
     ST['t']=time.time(); ST['dev']=None
     if not s or s.render.engine!='CYCLES' or not getattr(s,'cycles',None): return
     if os.environ.get('KARTE_LEIHEN')!='1': return
+    ST['alt']=s.cycles.device
     w=float(os.environ.get('KARTE_WARTEN','180')); g=''
     while True:
-        f,andere=_greife()
+        try: f,andere=_greife()
+        except OSError as e:
+            s.cycles.device='CPU'
+            print('KARTE: Sperre nicht verfügbar',e,flush=True)
+            return
         if f:
             ST['f']=f; g=_darf(andere)
             if g!='warten': break
@@ -62,21 +68,31 @@ def _vor(s,*_):
         if s.cycles.device=='GPU': s.cycles.device='CPU'      # Skripte, die selbst GPU eintragen, umgehen den Wächter nicht
         return
     try:
-        os.environ.pop('CUDA_VISIBLE_DEVICES',None)      # rechnen.py sperrt die Karte für alles andere in der Kette mit -1; nur dieses Bild darf
+        ST['cuda']=os.environ.pop('CUDA_VISIBLE_DEVICES',None)      # rechnen.py sperrt die Karte für alles andere in der Kette mit -1; nur dieses Bild darf
         p=bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type='OPTIX'; p.get_devices(); n=0
         for d in p.devices: d.use=d.type=='OPTIX'; n+=d.use
         if not n: raise RuntimeError('kein OptiX-Gerät')
         ST['dev']=s.cycles.device; s.cycles.device='GPU'; ST['entr']=getattr(s.cycles,'denoising_use_gpu',None); ST['t']=time.time()
         if ST['entr'] is False: s.cycles.denoising_use_gpu=True      # Entrauschen lief sonst auf dem Prozessor und brauchte mehr als die Hälfte der Zeit: 14,5 auf 7,6 s je Bild, Abweichung höchstens 1 von 255
-    except Exception as e: _los(); print('KARTE: nicht verfügbar,',e,flush=True)
+    except Exception as e:
+        s.cycles.device='CPU'
+        _los()
+        print('KARTE: nicht verfügbar,',e,flush=True)
 def _nach(s,*_):
-    if ST['t']: print(f"KARTE: Bild {'auf der Karte' if ST['dev'] else 'mit dem Prozessor'} in {time.time()-ST['t']:.1f} s",flush=True)
-    if ST['dev']:
-        try:
-            s.cycles.device=ST['dev']
-            if ST.get('entr') is False: s.cycles.denoising_use_gpu=False
-        except Exception: pass
-    ST['dev']=None; ST['t']=0.; _los()
+    try:
+        if ST['t']: print(f"KARTE: Bild {'auf der Karte' if ST['dev'] else 'mit dem Prozessor'} in {time.time()-ST['t']:.1f} s",flush=True)
+        if ST['dev']:
+            try:
+                s.cycles.device=ST['dev']
+                if ST.get('entr') is False: s.cycles.denoising_use_gpu=False
+            except Exception: pass
+        if ST.get('cuda') is not None:
+            os.environ['CUDA_VISIBLE_DEVICES']=ST.pop('cuda')
+        if 'alt' in ST:
+            try: s.cycles.device=ST.pop('alt')
+            except Exception: ST.pop('alt', None)
+    finally:
+        ST['dev']=None; ST['t']=0.; _los()
 _vor=bpy.app.handlers.persistent(_vor); _nach=bpy.app.handlers.persistent(_nach); _vor._leihen=_nach._leihen=True
 def register():
     h=bpy.app.handlers

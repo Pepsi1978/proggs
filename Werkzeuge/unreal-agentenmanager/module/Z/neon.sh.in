@@ -1,0 +1,50 @@
+#!/bin/bash
+set -o pipefail
+[[ -n "$1" && -n "$2" && "$1" != */* && "$1" != *\\* ]] || exit 64
+D="@@wurzel:bash@@"/Zwischenspeicher/neon_$1
+mkdir -p "$D" || exit 1
+if [ -z "$AM_PARTNER_SPERRE" ]; then
+    exec python -X utf8 "@@wurzel@@/Werkzeug/partner_schlange.py" _thema "$0" "$@"
+fi
+unset AM_PARTNER_SPERRE
+if [ ! -f "$D/AGENTS.md" ]; then
+    thema=$(printf '%s' "$1" | sed 's/[#&]/\\&/g') || exit 1
+    sed "s#Zwischenspeicher/neon_partner#Zwischenspeicher/neon_$thema#" "@@wurzel:bash@@"/Zwischenspeicher/neon_partner/AGENTS.md > "$D/.anweisungen.$$" &&
+        mv "$D/.anweisungen.$$" "$D/AGENTS.md" || exit 1
+fi
+cd "$D" || exit 1
+N=$(basename "$2" .md); A="antwort_$N.md"
+[ -s "$N.md" ] || exit 1
+for v in $(env | grep -o '^CLAUDE[A-Z_]*\|^NO_COLOR\|^AI_AGENT\|^FORCE_COLOR'); do unset $v; done
+G=(--model @@neonmodell@@ --effort xhigh @@neonfreigabe@@ --output-format json --add-dir "$(cygpath -w "$D")"); [ "$3" = neu ] || { [ -s sitzung.txt ] && G+=(-r "$(cat sitzung.txt)"); }
+AUFTRAG_BYTES=$(wc -c < "$N.md")
+CLI_PFAD=$(command -v "@@neoncli@@" 2>/dev/null || printf '%s' "@@neoncli@@")
+if (( AUFTRAG_BYTES > 20000 )) || [[ "${CLI_PFAD,,}" == *.cmd || "${CLI_PFAD,,}" == *.bat ]]; then
+    PROMPT="Dein Auftrag steht in der Datei $N.md in deinem Ordner $(cygpath -m "$D"). Lies sie ganz und führe sie aus."
+else
+    PROMPT=$(cat "$N.md")
+fi
+"@@neoncli@@" -p "$PROMPT" "${G[@]}" > "log_$N.json" 2> "fehler_$N.txt"; E=$?
+if [ "$E" != 0 ]; then
+    echo "Ende $E $(date +%T)" >&2
+    tail -2 "fehler_$N.txt" >&2
+    exit "$E"
+fi
+python -X utf8 - "log_$N.json" "$A" <<'P' || exit 1
+import json,sys,os,pathlib
+def speichern(p,t):
+    tmp=pathlib.Path(f'{p}.{os.getpid()}.tmp')
+    tmp.write_text(t,encoding='utf-8')
+    tmp.replace(p)
+d=json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+t=d.get('response')
+if d.get('error') or str(d.get('status','')).lower() in ('error','failed','failure','cancelled') or not isinstance(t,str) or not t.strip():
+    raise SystemExit('KEINE ANTWORT')
+print(d.get('status'),round(d.get('duration_seconds') or 0),'s, Token',(d.get('usage') or {}).get('total_tokens'))
+if d.get('conversation_id'): speichern('sitzung.txt',d['conversation_id'])
+speichern(sys.argv[2],t)
+P
+echo "Ende $E $(date +%T)"
+cat "$A"
+tail -2 "fehler_$N.txt" | cut -c1-300
+exit 0

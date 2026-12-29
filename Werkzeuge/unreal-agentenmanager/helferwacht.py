@@ -15,6 +15,7 @@
 # Ändert und beendet nie etwas, liest nur.
 import ctypes, glob, json, os, re, subprocess, sys, threading, time
 from collections import deque
+from wachhilfe import einmal, atomar, ende, alarm_zeile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from einstellungen import E, FRIST, MEINE, P, PROTOKOLLE, Z, gehoert
@@ -28,14 +29,14 @@ START = re.compile(r'(?:running in background with ID: |moved to the background 
 SCHLEIFE = re.compile(r'\b(?:until|while|for)\b.*?\bsleep\b|\btail\s+-\w*[fF]\b', re.S)
 PS = ("Get-CimInstance Win32_Process | ForEach-Object { '{0}|{1}|{2}|{3:F2}|{4}|{5}|{6}' -f $_.ProcessId,$_.ParentProcessId,$_.Name,"
       "($_.CreationDate.ToUniversalTime()-[datetime]'1970-01-01').TotalSeconds,(($_.KernelModeTime+$_.UserModeTime)/1e7),($_.ReadTransferCount+$_.WriteTransferCount),($_.CommandLine -replace '[\\r\\n|]+',' ') }")
-ruhig = {'bash.exe', 'conhost.exe', 'sleep.exe', 'cmd.exe', 'timeout.exe', 'tail.exe', 'grep.exe', 'cut.exe', 'sed.exe', 'cat.exe', 'env.exe'}
+ruhig = {'bash.exe', 'conhost.exe', 'sleep.exe', 'cmd.exe', 'timeout.exe', 'tail.exe', 'grep.exe', 'cut.exe', 'sed.exe', 'cat.exe', 'env.exe', 'tasklist.exe'}
 FREMD = {'claude.exe', 'chrome.exe', 'msedge.exe', 'msedgewebview2.exe', 'explorer.exe', EDITOR} | set(SITZUNG)
 kern = lambda t: re.sub(r'[^a-z0-9]', '', t.lower()); gleich = lambda t: t.replace('\\', '/').lower(); ZL = gleich(Z).rstrip('/'); ZN = ZL.split('/')[-1]
 uhr = lambda t: time.strftime('%H:%M', time.localtime(t))
 
 
 def prozesse():
-    r = subprocess.run(['pwsh', '-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ' + PS], capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=0x08000000, timeout=60).stdout
+    r = subprocess.run([E['programme']['pwsh'], '-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; ' + PS], capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=0x08000000, timeout=60, check=True).stdout
     d = {}
     for z in r.splitlines():
         q = z.split('|', 6)
@@ -52,29 +53,42 @@ def prozesse():
 class Verlauf:
     """Liest einen Helferverlauf nur ab der letzten Stelle weiter."""
     def __init__(s, pfad):
-        s.pfad = pfad; s.stelle = 0; s.rest = b''; s.start = {}; s.fertig = set(); s.letzt = ''; s.ende = None; s.zeit = 0; s.rufe = {}; s.fehler = ''; s.juengst = deque(maxlen=40)
+        s.pfad = pfad; s.stelle = 0; s.rest = b''; s.start = {}; s.fertig = set(); s.erledigt_ids = deque(maxlen=2000); s.letzt = ''; s.ende = None; s.zeit = 0; s.rufe = {}; s.fehler = ''; s.juengst = deque(maxlen=40)
         s.kennung = os.path.basename(pfad)[:-6].replace('agent-', ''); s.haupt = not os.path.basename(pfad).startswith('agent-')
         try:
             s.name = json.load(open(pfad[:-6] + '.meta.json', encoding='utf-8')).get('description', '')
         except Exception:
             s.name = 'Hauptsitzung' if s.haupt else ''
         if s.haupt:
-            s.stelle = max(0, os.path.getsize(pfad) - 40_000_000)
+            try: s.stelle = max(0, os.path.getsize(pfad) - 40_000_000)
+            except OSError: s.stelle = 0
 
     def lies(s):
-        g = os.path.getsize(s.pfad)
-        if g <= s.stelle:
+        try:
+            g = os.path.getsize(s.pfad)
+        except OSError:
             return
-        with open(s.pfad, 'rb') as f:
-            f.seek(s.stelle); b = s.rest + f.read(g - s.stelle); s.stelle = g
+        if g < s.stelle:
+            s.__init__(s.pfad)
+        if g == s.stelle:
+            return
+        try:
+            with open(s.pfad, 'rb') as f:
+                f.seek(s.stelle); b = s.rest + f.read(min(g - s.stelle, 40_000_000)); s.stelle = f.tell()
+            s.zeit = os.path.getmtime(s.pfad)
+        except OSError:
+            return
         L = b.split(b'\n'); s.rest = L.pop()
+        erledigt_menge = set(s.erledigt_ids)
         for z in L:
             t = z.decode('utf-8', 'replace')
             try:
                 j = json.loads(t)
             except Exception:
                 continue
-            c = (j.get('message') or {}).get('content'); c = c if isinstance(c, list) else []
+            if not isinstance(j,dict) or not isinstance(j.get('message') or {},dict):
+                continue
+            c = (j.get('message') or {}).get('content'); c = [v for v in c if isinstance(v,dict)] if isinstance(c, list) else []
             for x in c:
                 if x.get('type') == 'tool_use':
                     e = x.get('input') or {}; s.juengst.append(gleich(json.dumps(e, ensure_ascii=False)[:6000]))
@@ -85,14 +99,20 @@ class Verlauf:
                 elif x.get('type') == 'tool_result':
                     q = json.dumps(x.get('content'), ensure_ascii=False)
                     for m in START.finditer(q[:6000]):
-                        s.start[m[1]] = s.rufe.get(x.get('tool_use_id'), ('', ''))
+                        if m[1] not in erledigt_menge and m[1] not in s.fertig:
+                            s.start[m[1]] = s.rufe.get(x.get('tool_use_id'), ('', ''))
             if '<task-notification>' in t:                          # nur Endmeldungen zählen, Zwischenmeldungen eines Monitors nicht
                 for m in MELDUNG.findall(t):
-                    if '<status>' in m:
+                    if re.search(r'<status>(?:completed|failed|killed|stopped|cancelled|terminated)</status>', m):
                         s.fertig |= set(re.findall(r'<task-id>(\w+)</task-id>', m))
             if j.get('type') in ('user', 'assistant'):
                 s.letzt = j['type']; s.ende = (j.get('message') or {}).get('stop_reason'); s.fehler = ' '.join(str(x.get('text', '')) for x in c)[:160] if j.get('isApiErrorMessage') else ''
-        s.zeit = os.path.getmtime(s.pfad)
+        for task in s.fertig:
+            s.start.pop(task, None)
+            if task not in erledigt_menge:
+                s.erledigt_ids.append(task)
+                erledigt_menge.add(task)
+        s.fertig.clear()
         if len(s.rufe) > 600:
             s.rufe = dict(list(s.rufe.items())[-200:])
 
@@ -108,7 +128,10 @@ def ausgaben():
     for o in glob.glob(TMP + '*/*/tasks/'):
         for e in os.scandir(o):
             if e.name.endswith('.output'):
-                s = e.stat()
+                try:
+                    s = e.stat()
+                except OSError:
+                    continue
                 if time.time() - s.st_mtime < 24 * 3600 or time.time() - s.st_ctime < 24 * 3600:
                     d[e.name[:-7]] = (getattr(s, 'st_birthtime', s.st_ctime), e.path, s.st_mtime)
     return d
@@ -184,7 +207,7 @@ def frisch(ordner):                                                 # neueste Da
 
 def laufend():                                                      # Läufe, die gerade einen Rechenplatz haben: {pid: Angaben}; cpu und io meldet rechnen.py für den ganzen Lauf samt Kindern
     d = {}
-    for p in glob.glob(Z + 'sperre/bedarf_*.json'):
+    for p in glob.glob(E['rechnen']['sperre'].rstrip('/') + '/bedarf_*.json'):
         try:
             j = json.load(open(p, encoding='utf-8'))
             if time.time() - j['zeit'] < 40:
@@ -192,6 +215,82 @@ def laufend():                                                      # Läufe, di
         except (OSError, ValueError, KeyError):
             pass
     return d
+
+
+def vorgaenger(bef, A, eigen, jetzt):
+    """Nur eine echte Warteschleife (ein- oder mehrzeilig) und ein lebender oder gerade schreibender Vorgänger zählen."""
+    muster=E['ueberwachung'].get('zugname',r'[\w-]+')
+    for name in set(re.findall(r'\b(?:'+muster+r')\.sh\b',gleich(bef))):
+        if not re.fullmatch(r'[\w-]+\.sh',name): continue
+        try:
+            script = ende(Z + name, 65536)
+        except OSError:
+            continue
+        ohne_komm = '\n'.join(l for l in script.splitlines() if not l.lstrip().startswith('#'))
+        bloecke = [m.group(0) for m in re.finditer(r'\b(?:while|until|for)\b[\s\S]*?\bdone\b', ohne_komm)]
+        kandidaten = [l for l in ohne_komm.splitlines() if SCHLEIFE.search(l)] + [b for b in bloecke if SCHLEIFE.search(b)]
+        for abschnitt in kandidaten:
+            for log in re.findall(r'\b('+muster+r')\.log\b', abschnitt):
+                if not re.fullmatch(r'[\w-]+',log): continue
+                p = Z + log + '.log'
+                try:
+                    if re.search(E['ueberwachung'].get('zugende',r'FERTIG|^HALT'), ende(p,8192), re.M):
+                        continue
+                except OSError:
+                    pass
+                arbeitet = any(i not in eigen and q['name']=='bash.exe' and
+                               re.search(r'(?<![\w-])'+re.escape(log)+r'\.sh\b',gleich(q['bef']))
+                               for i,q in A.items())
+                if arbeitet or 0 <= jetzt-zeit(p) < STILL:
+                    return log
+    return None
+
+
+def kind_aktiv(A, baum):
+    # Nur externe/bekannte Unterprozesse (nicht beliebige hängende Skript-Subprozesse) befreien vor LANGSAM.
+    externe = {'ffmpeg.exe', 'codex.exe', 'agy.exe', 'blender.exe', 'dotnet.exe', 'msbuild.exe', 'cl.exe', 'link.exe', 'dxc.exe', 'robocopy.exe', 'git.exe', 'node.exe'}
+    return any(
+        (A[x]['eltern'] in baum and A[x]['name'] not in ruhig | FREMD
+         and (A[x]['name'] in externe or (A[A[x]['eltern']]['eltern'] in baum and A[A[x]['eltern']]['name'] != 'bash.exe'))
+         and 'rechnen.py' not in A[A[x]['eltern']].get('bef', ''))
+        for x in baum
+    )
+
+
+def projekt_claude_start(A, claude, kinder, huelle, sitz):
+    """Startzeitpunkt des zu diesem Projekt gehörenden Claude-Prozesses (nie durch eine ältere Fremd-Sitzung verdeckt)."""
+    if not claude:
+        return 0
+    if len(claude) == 1:
+        return A[next(iter(claude))]['start']
+    sids = {os.path.basename(q)[:-6].lower() for q in sitz if q.endswith('.jsonl')}
+    pw = gleich(P).rstrip('/')
+    eigen = {A[hi]['eltern'] for hi in huelle.values() if hi in A and A[hi]['eltern'] in claude}
+    for cid in claude:
+        if cid in eigen:
+            continue
+        besucht, stapel = set(), [(cid, 0)]
+        while stapel:
+            pid, tiefe = stapel.pop()
+            if pid in besucht or pid not in A:
+                continue
+            besucht.add(pid)
+            b = gleich(A[pid].get('bef', ''))
+            if (pw and pw in b) or (ZL and ZL in b) or any(sid in b for sid in sids if len(sid) >= 8):
+                eigen.add(cid)
+                break
+            if tiefe < 4:
+                for kpid in kinder.get(pid, ()):
+                    if A[kpid]['start'] >= A[pid]['start'] - 2:
+                        stapel.append((kpid, tiefe + 1))
+    if eigen:
+        return max(A[i]['start'] for i in eigen)
+    haupt_mtime = max((zeit(q) for q in sitz), default=0)
+    if haupt_mtime:
+        passend = [A[i]['start'] for i in claude if A[i]['start'] <= haupt_mtime + 5]
+        if passend:
+            return max(passend)
+    return max(A[i]['start'] for i in claude)
 
 
 class Wacht:
@@ -212,6 +311,21 @@ class Wacht:
         s.marke[k] = (cpu, io, pids, jetzt if ja else a[3], jetzt)
         return max(s.marke[k][3], min(mehr, jetzt))
 
+    def zuglage(s, jetzt, A, lauf, ruhe, marken):                   # ruhig, aber richtig so? Rechnet ein Paket über die Bremse, zählt dessen Messung; sonst die übliche Dauer des Schritts mit Zuschlag, höchstens 30 min
+        try:
+            g = json.load(open(E['ueberwachung']['zugstand'], encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(g, dict) or not g.get('name') or not isinstance(g.get('seit'), (int, float)) or g.get('pid') not in A or not A[g['pid']]['name'].startswith('python'):
+            return None
+        um = {str(p).lower() for p in g.get('pakete', [])}; dran = [p for p, j in lauf.items() if str(j.get('name', '')).lower() in um and p in ruhe]; seit = jetzt - g['seit']
+        if dran:
+            return ('RECHNET', f'Sammelzug: {g["name"]}, der Lauf dahinter rechnet', None) if min(ruhe[p] for p in dran) < STILL else None
+        if um and any(re.search(r'rechnen\.py"?\s+(?:' + '|'.join(map(re.escape, um)) + r')\b', A[p]['bef'], re.I) for p in marken if p in A):
+            return 'SCHLANGE', f'Sammelzug: {g["name"]} wartet auf einen Rechenplatz', None
+        darf = min(1800, max(STILL * 1.6, 1.5 * (g.get('erwartet') or 0) + 90))
+        return ('RECHNET', f'Sammelzug: {g["name"]} seit {seit / 60:.0f} min, üblich {(g.get("erwartet") or 0) / 60:.0f} min', None) if seit < darf else None
+
     def erledigt(s, *k):                                            # Kennungen, um die sich schon jemand gekümmert hat: gilt nur für das, was beim Eintragen schon da war
         L = [s.merk[q] for q in k if q in s.merk]
         return max(L) if L else 0
@@ -223,19 +337,22 @@ class Wacht:
 
         def baum(i, n=0):
             return [i] + [x for k in kinder.get(i, []) if k != i and n < 12 and A[k]['start'] >= A[i]['start'] - 2 for x in baum(k, n + 1)]
-        sitz = [q for q in glob.glob(PROJ + '*.jsonl') if jetzt - os.path.getmtime(q) < FRISCH and glob.glob(q[:-6] + '/subagents/*.jsonl') and gehoert(q)]
-        dat = sitz + [q for z in sitz for q in glob.glob(z[:-6] + '/subagents/**/*.jsonl', recursive=True) if jetzt - os.path.getmtime(q) < FRISCH]
+        sitz = [q for q in glob.glob(PROJ + '*.jsonl') if jetzt - zeit(q) < FRISCH and gehoert(q)]
+        dat = sitz + [q for z in sitz for q in glob.glob(z[:-6] + '/subagents/**/*.jsonl', recursive=True) if jetzt - zeit(q) < FRISCH]
+        s.v = {f:s.v[f] for f in dat if f in s.v}
+        s.schrieb = {k:v for k,v in s.schrieb.items() if k in T}
+        s.gemeldet = {k:t for k,t in s.gemeldet.items() if jetzt-t<WIEDER}
         for f in dat:
             if f not in s.v:
                 s.v[f] = Verlauf(f)
             s.v[f].lies()
         weg = set(open(ERLEDIGT, encoding='utf-8').read().split()) if os.path.exists(ERLEDIGT) else set(); neu = {q: jetzt for q in weg if q not in s.merk}
         if neu or set(s.merk) - weg:
-            s.merk = {q: s.merk.get(q, jetzt) for q in weg}; json.dump(s.merk, open(MERK, 'w', encoding='utf-8'))
-        claude = {i for i, q in A.items() if q['name'] in s.sitzung}; cstart = min([A[i]['start'] for i in claude] or [0])
+            s.merk = {q: s.merk.get(q, jetzt) for q in weg}; atomar(MERK,json.dumps(s.merk))
+        claude = {i for i, q in A.items() if q['name'] in s.sitzung}
         huellen = [i for i, q in A.items() if q['name'] in ('bash.exe', 'pwsh.exe', 'powershell.exe') and q['eltern'] in claude]
         umh = {i for i, q in A.items() if q['name'].startswith('python') and 'rechnen.py' in q['bef']}
-        marken = {int(m[1]) for m in (re.match(r'warte_.*_(\d+)\.txt$', n) for n in (os.listdir(Z + 'sperre') if os.path.isdir(Z + 'sperre') else [])) if m} & umh
+        marken = {int(m[1]) for m in (re.match(r'warte_.*_(\d+)\.txt$', n) for n in (os.listdir(E['rechnen']['sperre']) if os.path.isdir(E['rechnen']['sperre']) else [])) if m} & umh
         lauf = laufend(); B = []; zeilen = []
         # Rechenläufe: rechnen.py misst Rechenzeit und Ein- und Ausgabe des ganzen Laufs selbst, das ist genauer als jede Prozessliste
         ruhe = {}
@@ -249,6 +366,7 @@ class Wacht:
         for _, k, i in paare:
             if k not in huelle and i not in belegt:
                 huelle[k] = i; belegt.add(i)
+        cstart = projekt_claude_start(A, claude, kinder, huelle, sitz)
         eigen = {k: set(baum(i)) for k, i in huelle.items()}; vergeben = {x: k for k, q in eigen.items() for x in q}
         streuner = [i for i, q in A.items() if q['eltern'] not in A and i not in vergeben and q['name'] not in ruhig | FREMD and i != ich and i not in umh]
         editor = [q for q in A.values() if q['name'] == EDITOR]; ed_ruhe = jetzt - s.fortschritt('editor', sum(q['cpu'] for q in editor), 0, len(editor), jetzt) if editor else 1e9
@@ -279,6 +397,10 @@ class Wacht:
             if not dran and nk & marken:
                 return 'SCHLANGE', 'wartet auf einen Rechenplatz', None
             akt = [x for x in nk if A[x]['name'] not in ruhig and x not in umh]; schleife = bool(SCHLEIFE.search(bef)); w = pfade(bef) if schleife else []
+            if not dran and not akt:
+                wartet = vorgaenger(bef+' '+text, A, eigen[k], jetzt)
+                if wartet:
+                    return 'WARTET', 'auf Vorgänger '+wartet, None
             if schleife and not dran and not any(jetzt - A[x]['start'] > 45 or A[x]['cpu'] > 5 for x in akt):
                 return 'SCHLEIFE', w, None                          # wird unten beurteilt, wenn alle anderen Läufe feststehen
             if dran:                                                # genaue Messung vorhanden
@@ -287,6 +409,8 @@ class Wacht:
                 nz = max(geaendert, frisch([Z + o for o in paket]) if paket else 0) if not akt or jetzt - s.marke.get(k, (0, 0, 0, 0))[3] > 90 else geaendert
                 still = jetzt - s.fortschritt(k, sum(A[x]['cpu'] for x in akt), sum(A[x]['io'] for x in akt), tuple(sorted(akt)), jetzt, nz)
             if still < 60:
+                if kind_aktiv(A, nk):
+                    return 'RECHNET', 'Unterprozess aktiv', None
                 return 'RECHNET', '', None
             pause = [int(m[1]) - (jetzt - A[x]['start']) for x in nk for m in [re.search(r'sleep(?:\.exe)?"?\s+(\d+)\s*$', A[x]['bef'])] if m and int(m[1]) >= 60]
             if not schleife and not pause and not akt:               # unter Git-Bash hängt sleep.exe oft nicht mehr am Baum: dann zählt, was im Befehl steht
@@ -294,15 +418,18 @@ class Wacht:
             if pause and max(pause) > -20 and not akt:
                 return 'WARTET', f'feste Pause, noch {max(0, max(pause)):.0f} s', None
             grenze = STILL
-            if re.search(UE_RUF, text):                             # Aufruf an Unreal: der Rufer ruht, während Unreal arbeitet. Steht Unreal selbst oder ist es weg, gilt die kurze Frist
+            if re.search(UE_RUF, text, re.I):                             # Aufruf an Unreal: der Rufer ruht, während Unreal arbeitet. Steht Unreal selbst oder ist es weg, gilt die kurze Frist
                 grenze = STILL_UE if editor and ed_ruhe < 90 else STILL
             elif not dran and not akt:                              # nichts zuzuordnen: arbeitet ein herrenloser Prozess, der danach entstand, gehört er vielleicht dazu
                 fr = [i for i in streuner if A[i]['start'] >= geb - 5]
                 if fr and jetzt - s.fortschritt(('fremd', k), sum(A[i]['cpu'] for i in fr), 0, len(fr), jetzt) < 60:
                     grenze = STILL * 6
+            zug = s.zuglage(jetzt, A, lauf, ruhe, marken) if E["ueberwachung"].get("zugstand") and still > grenze and re.search(E['ueberwachung'].get('sammelaufruf',r'(?!)'), bef + ' ' + text) else None      # Sammelzug: sammel.py meldet selbst, was gerade läuft und wie lange das sonst dauert (Runde 8)
+            if zug:
+                return zug
             if still > grenze:
                 wer = sorted({A[x]['name'] for x in akt}) or ['nur noch die Befehlshülle']
-                return 'STEHT STILL', f'{still / 60:.0f} min ohne Rechenzeit und ohne Ein- oder Ausgabe ({", ".join(wer)[:60]}), wartet vermutlich auf eine Eingabe, ein Fenster oder das Netz' + (', Unreal ist nicht da' if re.search(UE_RUF, text) and not editor else ''), 'STEHT STILL'
+                return 'STEHT STILL', f'{still / 60:.0f} min ohne Rechenzeit und ohne Ein- oder Ausgabe ({", ".join(wer)[:60]}), wartet vermutlich auf eine Eingabe, ein Fenster oder das Netz' + (', Unreal ist nicht da' if re.search(UE_RUF, text, re.I) and not editor else ''), 'STEHT STILL'
             return 'RECHNET', f'gerade ruhig ({still / 60:.0f} min)', None
 
         def schleifenlage(k, v, bef, w):                            # Schreibt noch jemand an dem, worauf die Schleife wartet?
@@ -331,11 +458,11 @@ class Wacht:
         bfl = {k: b[1] for _, k, b in auf}; alle = [(s.v[f], k, b) for f in dat for k, b in s.v[f].offen().items() if k in T or not s.v[f].haupt]
         for v, k, b in alle:
             s.stand[k] = zustand(k, v, b[1])
-            if s.stand[k][0] == 'RECHNET' and k in T and jetzt - T[k][0] > LANGSAM and not re.search(UE_RUF, b[1]) and T[k][0] > s.erledigt('langsam' + k, v.kennung):      # rechnet, kommt aber nichts heraus? (höchstens alle zwei Minuten nachsehen)
+            if s.stand[k][:2] == ('RECHNET', '') and k in T and jetzt - T[k][0] > LANGSAM and not re.search(UE_RUF, b[1], re.I) and T[k][0] > s.erledigt('langsam' + k, v.kennung):      # rechnet, kommt aber nichts heraus? (höchstens alle zwei Minuten nachsehen)
                 g = s.schrieb.get(k, (0, 0))
                 if jetzt - g[0] > 120:
                     o = paketordner(b[1]); g = s.schrieb[k] = (jetzt, max(T[k][2], frisch([Z + q for q in o]) if o else 0, T[k][0]))
-                if jetzt - g[1] > LANGSAM:
+                if jetzt - max(g[1], T[k][2]) > LANGSAM:
                     B.append(('LANGSAM', v.kennung, v.name, f'{v.start[k][0] or k}: rechnet, schreibt aber seit {(jetzt - g[1]) / 60:.0f} min nichts. Ungünstige Zeile? Skript ansehen, eine Aufgabe einzeln messen', 'langsam' + k))
         for v, k, b in alle:
             if s.stand[k][0] == 'SCHLEIFE':
@@ -373,11 +500,12 @@ class Wacht:
         s.leer = (s.leer or jetzt) if marken and steht else None
         if s.leer and (jetzt - s.leer > STILL - 20 or lauf):
             B.append(('SCHLANGE STEHT', '', 'Rechenbremse', f'{len(marken)} warten seit {(jetzt - s.leer) / 60:.0f} min, ' + (f'alle {len(lauf)} belegten Plätze stehen still' if lauf else 'aber kein einziger Lauf rechnet') + grund(), 'schlange'))
-        elif len(marken) > 2 and still > SCHLANGE and lauf and not any(q[0] == 'RECHNET' for q in s.stand.values()):
+        elif len(marken) > 2 and still > SCHLANGE and lauf and steht and not any(q[0] == 'RECHNET' for q in s.stand.values()):
             B.append(('SCHLANGE STEHT', '', 'Rechenbremse', f'{len(marken)} warten, seit {still / 60:.0f} min wurde keiner fertig', 'schlange'))
         try:                                                        # ganzer Rechner: Platten, Speicher, Prozessor, Karte, Engpässe
             import rechnerwacht; B += [(a, '', 'Rechner', x, k) for a, k, x in rechnerwacht.runde(len(marken), A)]
         except Exception as e:
+            B.append(('WACHT GESTÖRT', '', 'Rechnerwacht', repr(e)[:200], 'rechner'))
             print(time.strftime('%d.%m. %H:%M:%S'), 'Rechnerwacht:', repr(e)[:200], flush=True)
         s.schreibe(zeilen, B, len(marken), still); lebt = set(T) | {('platz', p) for p in lauf} | {'editor'}
         for k in [k for k in s.marke if k not in lebt and not (isinstance(k, tuple) and k[0] == 'fremd' and k[1] in T)]:
@@ -392,12 +520,7 @@ class Wacht:
             t += ['## BEFUNDE'] + [f'- **{b[0]}** {b[2]} ({b[1]}): {b[3]}' for b in B] + ['']
         t += ['## Aktive Helfer', '| Helfer | Kennung | Zustand | wartet auf | letztes Zeichen |', '|---|---|---|---|---|'] + [f'| {q[0]} | {q[1]} | {q[3]} | {(q[2] + ": " + q[4]).replace("|", "/")[:260] if q[2] else ""} | vor {q[5] / 60:.0f} min |' for q in sorted(da, key=lambda q: q[3])]
         t += ['', '## Hintergrundläufe der Hauptsitzung'] + [f'- {q[2]} ({q[1]}): {q[3]} {q[4]}' for q in ha] + ['', '## Fertig (letzte 6 Stunden, neueste zuerst)'] + [f'- {q[0]} ({q[1]}), vor {q[5] / 60:.0f} min' for q in fe[:40]]
-        x = AUS + '.neu'; open(x, 'w', encoding='utf-8', newline='\n').write('\n'.join(t) + '\n')
-        for _ in range(5):
-            try:
-                os.replace(x, AUS); break
-            except OSError:
-                time.sleep(.3)
+        atomar(AUS, '\n'.join(t)+'\n')
 
     def melde(s, B):
         jetzt = time.time(); da = {(b[0], b[4]) for b in B}
@@ -408,11 +531,11 @@ class Wacht:
             k = (b[0], b[4]); s.seit.setdefault(k, jetzt)
             if jetzt - s.seit[k] < 25 or jetzt - s.gemeldet.get(k, 0) < WIEDER:                       # erst, wenn der Befund in zwei Durchgängen nacheinander steht
                 continue
-            s.gemeldet[k] = jetzt; alarm(b)
+            alarm(b); s.gemeldet[k] = jetzt
 
 
 def alarm(b):
-    open(ALARM, 'a', encoding='utf-8').write(json.dumps(dict(zeit=time.strftime('%Y%m%d_%H%M%S'), art=b[0], helfer=b[1], name=b[2], text=b[3], lauf=b[4]), ensure_ascii=False) + '\n')
+    alarm_zeile(ALARM, dict(zeit=time.strftime('%Y%m%d_%H%M%S'), art=b[0], helfer=b[1], name=b[2], text=b[3], lauf=b[4]))
 
 
 def grund():                                                        # warum bekommt gerade niemand einen Platz?
@@ -424,24 +547,23 @@ def grund():                                                        # warum beko
 
 if __name__ == '__main__':
     if 'dauer' in sys.argv:
-        k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateMutexW(None, False, SPERRNAME)
-        if ctypes.get_last_error() == 183:
-            print('läuft schon'); sys.exit()
-        w = Wacht(); puls = [time.time()]; fehler = 0
+        schutz = einmal(LEBT)
+        w = Wacht(); puls = [time.monotonic()]; fehler = 0
 
         def waechter():                                             # hängt ein Durchgang über 4 min, beendet sich nur der Agentenmanager selbst; mithoeren.py startet ihn neu
-            while time.time() - puls[0] < 240:
+            while time.monotonic() - puls[0] < 240:
                 time.sleep(5)
             print(time.strftime('%d.%m. %H:%M:%S'), 'Durchgang hängt über 4 min, beende mich zum Neustart', flush=True); os._exit(3)
         threading.Thread(target=waechter, daemon=True).start()
         while True:
             try:
-                L, B = w.runde(); w.melde(B); open(LEBT, 'w').write(f'{int(time.time())} {os.getpid()}'); fehler = 0
+                L, B = w.runde(); w.melde(B); atomar(LEBT, f'{int(time.time())} {os.getpid()}'); fehler = 0
             except Exception as e:
                 fehler += 1; print(time.strftime('%d.%m. %H:%M:%S'), 'Fehler:', repr(e)[:300], flush=True)
                 if fehler in (3, 40):
-                    alarm(('WACHT GESTÖRT', '', 'Agentenmanager', f'{fehler} Durchgänge nacheinander gescheitert: {e!r}'[:300], 'wacht'))
-            puls[0] = time.time(); time.sleep(TAKT)
+                    try: alarm(('WACHT GESTÖRT', '', 'Agentenmanager', f'{fehler} Durchgänge nacheinander gescheitert: {e!r}'[:300], 'wacht'))
+                    except OSError as ae: print('Alarm fehlgeschlagen:', repr(ae)[:200], flush=True)
+            puls[0] = time.monotonic(); time.sleep(TAKT)
     w = Wacht(); w.runde(); time.sleep(20); L, B = w.runde()
     for q in L:
         if q[3] != 'FERTIG':

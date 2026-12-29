@@ -1,0 +1,59 @@
+#!/bin/bash
+# Unreal sichern, beenden, frisch starten, Karte laden (gibt den ueber viele Laeufe belegten Speicher frei). Nach einem Absturz stattdessen absturz_neustart.sh
+set -o pipefail
+cd "$(dirname "$0")" || exit 1
+while [ -f ../Zwischenspeicher/HALT_NEUSTART ]; do sleep 3; done
+if [ -z "$AM_EXKLUSIV" ]; then exec python -X utf8 ue.py exklusiv "./${0##*/}" "$@"; fi
+status(){ powershell.exe -NoProfile -ExecutionPolicy Bypass -File editor_start.ps1 -Status | tr -d '\r'; }
+if [ -f ../Zwischenspeicher/KEIN_NEUSTART ]; then
+    rm -f ../Zwischenspeicher/KEIN_NEUSTART || exit 1
+    echo "Neustart einmal übersprungen"
+    exit 0
+fi
+bash unreal_zu.sh || exit 1
+[ ! -e ../Zwischenspeicher/UE_AUFTRAG_UNKLAR ] || exit 1
+zustand=$(status) || exit 1
+[ "$zustand" = geschlossen ] || exit 1
+python - <<'PY' || exit 1
+import pathlib,re,os                                    # Autosave aus: Skripte sichern selbst (sparte rund 10 Minuten an einem Vormittag)
+c=pathlib.Path('../Projekt/Saved/Config/WindowsEditor/EditorPerProjectUserSettings.ini'); c.parent.mkdir(parents=True,exist_ok=True); s=c.read_text(encoding='utf-8-sig') if c.exists() else ''; k='[/Script/UnrealEd.EditorLoadingSavingSettings]'
+s=re.sub(r'\nbAutoSaveEnable=\w+','',s); s=s.replace(k,k+'\nbAutoSaveEnable=False',1) if k in s else s+'\n'+k+'\nbAutoSaveEnable=False\n'; t=c.with_suffix('.ini.neu'); t.write_text(s,encoding='utf-8'); t.replace(c)
+c=pathlib.Path(os.environ['LOCALAPPDATA'],'UnrealEngine/@@version@@/Saved/Config/WindowsEditor/EditorSettings.ini'); s=c.read_text(encoding='utf-8-sig') if c.exists() else ''
+k='[/Script/UnrealEd.EditorPerformanceSettings]'; c.parent.mkdir(parents=True,exist_ok=True)       # volle Bildrate auch im Hintergrund, sonst 3 Bilder/s: Aufnahmen verwischen, Regler traege
+s=re.sub(r'\nbThrottleCPUWhenNotForeground=\w+','',s); s=s.replace(k,k+'\nbThrottleCPUWhenNotForeground=False',1) if k in s else s+'\n'+k+'\nbThrottleCPUWhenNotForeground=False\n'; t=c.with_suffix('.ini.neu'); t.write_text(s,encoding='utf-8'); t.replace(c)
+PY
+z=../Zwischenspeicher
+if [ -f "$z/BAU_LAEUFT" ] && [ ! -f "$z/BAU_NOETIG" ]; then mv "$z/BAU_LAEUFT" "$z/BAU_NOETIG" || exit 1; fi
+if [ -f "$z/BAU_NOETIG" ]; then
+    python -X utf8 ue_weg.py || exit 1
+    # Einen während des Baus neu angelegten Auftrag niemals mit löschen.
+    mv "$z/BAU_NOETIG" "$z/BAU_LAEUFT" || exit 1
+    if ! python -X utf8 figur_einbauen.py bauen > "$z/bau_neustart.log" 2>&1; then
+        mv -n "$z/BAU_LAEUFT" "$z/BAU_NOETIG"
+        tail -15 "$z/bau_neustart.log" >&2
+        exit 1
+    fi
+    rm -f "$z/BAU_LAEUFT" || exit 1
+fi
+[ ! -f "$z/BAU_NOETIG" ] && [ ! -f "$z/BAU_LAEUFT" ] && [ ! -f "$z/HALT_NEUSTART" ] || { echo "HALT: Bau noch offen"; exit 1; }
+python -X utf8 rettung.py --normal || exit 1
+BEREIT=
+for i in {1..8}; do
+    ausgabe=$(bash bereit.sh) && [[ "$ausgabe" = bereit* ]] && { BEREIT=1; break; }
+    [ "$i" = 8 ] || sleep 5
+done
+[ -n "$BEREIT" ] || { echo "HALT: Unreal meldet sich nicht, kein Zwangsstopp"; exit 1; }
+UE_ZEIT=30 python -X utf8 ue.py py @@sparmodus@@ | tail -1 | cut -c1-80 || exit 1
+voll=
+for i in {1..6}; do
+    if r=$(UE_ZEIT=180 python -X utf8 ue.py py @@dateiliste@@); then
+        echo "$r" | tail -1 | cut -c1-120
+        [[ "$r" = *"@@liste_voll@@"* ]] && { voll=1; break; }
+    fi
+    [ "$i" = 6 ] || sleep 5
+done
+[ "$voll" ] || { echo "HALT: Dateiliste unvollständig"; exit 1; }
+[ -n "$NUR_LEER" ] && { echo "bleibt in der leeren Karte"; exit 0; }
+UE_ZEIT=300 python -X utf8 ue.py py @@laden@@ | cut -c1-80 || exit 1
+python -X utf8 @@regler@@ anwenden | tail -1 || exit 1
+bash @@speicher@@

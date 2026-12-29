@@ -1,0 +1,50 @@
+#!/bin/bash
+# sprich.sh <Nachrichtdatei> [neu]: Nachricht an Astra (Codex CLI, GPT-6.3 Astra, xhigh, OpenLauncher-Codex-Zuhause, Profil Minimal mit Schnellmodus aus AGENTS.md). Antwort steht in antwort_<Datei>
+set -o pipefail
+if [ -z "$AM_PARTNER_SPERRE" ]; then
+    exec python -X utf8 "@@wurzel@@/Werkzeug/partner_schlange.py" _thema "$0" "$@"
+fi
+unset AM_PARTNER_SPERRE
+cd "${ASTRA_ORDNER:-$(dirname "$0")}" || exit 1
+[ -s "$1" ] || exit 1
+CODEX_HOME=$(cygpath -w "@@codexhome@@") || exit 1
+export CODEX_HOME
+N=$(basename "$1" .md); A="antwort_$N.md"
+T=$(mktemp "./antwort.XXXXXXXX") || exit 1
+trap 'rm -f "$T"' EXIT
+for v in $(env | grep -o '^CLAUDE[A-Z_]*\|^NO_COLOR\|^AI_AGENT\|^FORCE_COLOR'); do unset $v; done
+G=(-m @@astramodell@@ -c 'model_reasoning_effort="xhigh"' -c project_doc_max_bytes=1048576 @@astrafreigabe@@ --skip-git-repo-check --json -o "$T")
+if [ "$2" = neu ]; then
+    "@@astracli@@" exec "${G[@]}" -C "$(cygpath -w "$PWD")" - < "$1" > "log_$N.jsonl" 2> "fehler_$N.txt"
+    E=$?
+else
+    [ -s sitzung.txt ] || { echo 'Keine Sitzung' >&2; exit 1; }
+    "@@astracli@@" exec resume "$(cat sitzung.txt)" "${G[@]}" - < "$1" > "log_$N.jsonl" 2> "fehler_$N.txt"
+    E=$?
+fi
+if [ "$E" != 0 ]; then
+    echo "Ende $E $(date +%T)" >&2
+    tail -3 "fehler_$N.txt" >&2
+    exit "$E"
+fi
+python -X utf8 - "log_$N.jsonl" "$T" "$A" "$2" <<'P' || exit 1
+import json,os,sys,pathlib
+log,tmp,ausgabe,art=sys.argv[1:]
+if not pathlib.Path(tmp).read_text(encoding='utf-8-sig').strip(): raise SystemExit('KEINE ANTWORT')
+if art=='neu':
+    with open(log,encoding='utf-8-sig') as f:
+        for zeile in f:
+            try: d=json.loads(zeile)
+            except ValueError: continue
+            if isinstance(d,dict) and d.get('thread_id'):
+                t=pathlib.Path(f'sitzung.{os.getpid()}.tmp')
+                t.write_text(d['thread_id'],encoding='utf-8')
+                t.replace('sitzung.txt')
+                break
+        else: raise SystemExit('Sitzungskennung fehlt')
+os.replace(tmp,ausgabe)
+P
+echo "Ende $E $(date +%T), Sitzung $(cat sitzung.txt)"
+cat "$A"
+tail -3 "fehler_$N.txt" | cut -c1-300
+exit 0

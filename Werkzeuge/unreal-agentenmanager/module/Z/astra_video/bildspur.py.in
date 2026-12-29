@@ -1,0 +1,236 @@
+"""Lokale Messung der tatsächlichen Videobilder, inklusive variabler Zeitabstände."""
+from pathlib import Path
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import threading
+from bisect import bisect_left
+from io import BytesIO
+
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+
+def programm(name):
+    exe = Path(os.environ.get("LOCALAPPDATA", ".")) / "Microsoft/WinGet/Links" / (name + ".exe")
+    path = shutil.which(name + ".exe") or shutil.which(name)
+    if exe.exists():
+        return str(exe)
+    if not path or path.lower().endswith((".cmd", ".bat")):
+        raise RuntimeError(f"{name} fehlt als ausführbares Programm")
+    return path
+
+
+def probe(video):
+    p = subprocess.run([programm("ffprobe"), "-v", "error", "-protocol_whitelist", "file",
+                        "-show_entries", "stream=codec_type,width,height,duration,avg_frame_rate,sample_rate,channels:format=duration",
+                        "-of", "json", str(video)], capture_output=True, check=True)
+    data = json.loads(p.stdout)
+    v = next(s for s in data["streams"] if s["codec_type"] == "video")
+    return dict(v, sekunden=float(v.get("duration", data["format"]["duration"])),
+                ton=[s for s in data["streams"] if s["codec_type"] == "audio"])
+
+
+def ffmpeg(video):
+    return [programm("ffmpeg"), "-nostdin", "-hide_banner", "-nostats", "-xerror",
+            "-threads", "5", "-protocol_whitelist", "file", "-i", str(video),
+            "-map", "0:v:0", "-an", "-sn", "-dn", "-filter_threads", "3"]
+
+
+def messen(video, width=160, bis=None):
+    h = width * 9 // 16
+    cmd = ffmpeg(video)
+    if bis is not None:
+        cmd[cmd.index("-i"):cmd.index("-i")]=["-t",str(bis)]
+    cmd += ["-vf", f"setpts=PTS-STARTPTS,scale={width}:{h}:flags=bilinear,format=gray,showinfo=checksum=0",
+                           "-fps_mode", "passthrough", "-f", "rawvideo", "-"]
+    pts, values, messages = [], [], []
+    def read_times(pipe):
+        pattern = re.compile(rb"\bn:\s*(\d+)\s+pts:\s*-?\d+\s+pts_time:\s*(\S+)")
+        for line in pipe:
+            match = pattern.search(line)
+            if match:
+                pts.append(float(match[2]))
+            elif b"showinfo" not in line:
+                messages.append(line)
+    prev = None
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+        reader = threading.Thread(target=read_times, args=(proc.stderr,), daemon=True)
+        reader.start()
+        try:
+            while raw := proc.stdout.read(width*h):
+                frame = Image.frombytes("L", (width,h), raw)
+                luma = sum(raw) / len(raw)
+                diff = sum(ImageChops.difference(frame, prev).tobytes()) / len(raw) if prev else 255.
+                rows = frame.resize((1,h), Image.Resampling.BOX).tobytes()
+                dark = max((len(x) for x in re.findall(rb"[\x00-\x0c]+", rows[h//10:-h//10])), default=0)
+                values.append((round(luma, 2), round(diff, 3), round(dark/h, 3)))
+                prev = frame
+        except BaseException:
+            proc.kill()
+            raise
+        reader.join()
+        if proc.wait() or not pts or len(pts) != len(values) or any(t < s for s,t in zip(pts,pts[1:])):
+            raise RuntimeError("Fehler beim Lesen der Bildzeiten " + b"".join(messages[-6:]).decode(errors="replace"))
+    return [(t,*row) for t,row in zip(pts,values)]
+
+
+def auffaellig(bilder):
+    """Eingang sind Tupel (PTS, mittleres Grau, mittlere absolute Differenz, Balkenhöhe)."""
+    out = []
+    step = statistics.median([b[0]-a[0] for a,b in zip(bilder,bilder[1:]) if b[0]>a[0]] or [1/30])
+    def add(art, i, j, wert):
+        end = bilder[j][0] if j < len(bilder) else bilder[-1][0]+step
+        out.append(dict(art=art, bild=i, s=round(bilder[i][0],5), bis=round(end,5), wert=round(wert,3)))
+    for i in range(1,len(bilder)):
+        t, y, d, bar = bilder[i]
+        t0, y0, _, bar0 = bilder[i-1]
+        if t-t0 > max(.08, step*2.7):
+            add("Zeitlücke",i-1,i,t-t0)
+        if y <= 5 < y0:
+            j = i+1
+            while j < len(bilder) and bilder[j][1] <= 5:
+                j += 1
+            add("Schwarz",i,j,y)
+        elif bar >= .049 > bar0 and y > 10:
+            j = i+1
+            while j < len(bilder) and bilder[j][3] >= .049:
+                j += 1
+            add("Balken",i,j,bar)
+        if abs(y-y0) >= 24 and min(y0,y) > 5:
+            j = i+1
+            while j < len(bilder) and bilder[j][0]-t < .45 and (bilder[j][1]-y0)/(y-y0) > .4:
+                j += 1
+            rueckkehr = j < len(bilder) and (bilder[j][1]-y0)/(y-y0) <= .4
+            add("Blitz" if rueckkehr else "Sprung",i,j if rueckkehr else i+1,y-y0)
+        # H.264 kann selbst bei identischem Quellbild die Rekonstruktion leicht ändern.
+        if d <= .24 < bilder[i-1][2]:
+            j = i+1
+            while j < len(bilder) and bilder[j][2] <= .24:
+                j += 1
+            end = bilder[j][0] if j < len(bilder) else bilder[-1][0]+step
+            bewegt = max((x[2] for x in bilder[max(1,i-4):i]),default=0) > .6 and max(
+                (x[2] for x in bilder[j:j+4]),default=0) > .6
+            ruhig = sum(x[2] <= .025 for x in bilder[i:j]) >= 3
+            if end-t >= .115 and j-i >= 2 and (bewegt or ruhig):
+                add("Halt",i,j,end-t)
+    return out
+
+
+def plan(bilder, start, ende, hinweise, messungen):
+    """Ein Bildindex pro echtem Frame. Verletzte Raster bei VFR nie durch Kopien auffüllen."""
+    zeiten = [b[0] for b in bilder]
+    auswahl = {}
+    def nimm(i, gross=False):
+        if 0 <= i < len(zeiten) and start <= zeiten[i] < ende:
+            auswahl[i] = gross or auswahl.get(i,False)
+    def nahe(t,gross=False):
+        i = min(len(zeiten)-1,bisect_left(zeiten,t))
+        if i and abs(zeiten[i-1]-t) < abs(zeiten[i]-t):
+            i -= 1
+        nimm(i,gross)
+    t = start
+    while t < ende:
+        nahe(t)
+        t += 2
+    nahe(ende-.06)
+    for zeile in hinweise:
+        s = zeile["s"]
+        # Auch ungewöhnlich formulierte Kritik und Lob erfassen. Der Sprecher reagiert oft verzögert.
+        nahe(s,True)
+        for i in range(-10,9):
+            nahe(s+i/8)
+        t = max(start,s+1.25)
+        while t < min(ende,zeile["bis"]):
+            nahe(t)
+            t += .5
+    for e in messungen:
+        i = e["bild"]
+        nimm(i-1)
+        nimm(i)
+        nimm(i+1)
+        if e["art"] in ("Blitz","Balken","Schwarz","Halt","Zeitlücke"):
+            nahe(e["s"]-.125)
+            nahe(e["bis"])
+            nahe((e["s"]+e["bis"])/2)
+            nahe(e["bis"]+.125)
+    return auswahl
+
+
+def ausdruck(ids):
+    # Binäre Suche im ffmpeg-Filter. Kein linearer Vergleich mit allen Zeitpunkten pro Frame.
+    if len(ids) == 1:
+        return f"eq(n,{ids[0]})"
+    if ids[-1]-ids[0] == len(ids)-1:
+        return f"between(n,{ids[0]},{ids[-1]})"
+    mid = len(ids)//2
+    return f"if(lt(n,{ids[mid]}),{ausdruck(ids[:mid])},{ausdruck(ids[mid:])})"
+
+
+def tafeln(video, bilder, auftraege, basis):
+    """Alle noch fehlenden Abschnitte gemeinsam in einem zweiten Dekodierlauf."""
+    from astra_cli import schreiben
+    ziele = {}
+    font = ImageFont.load_default(size=16)
+    for ziel, auswahl in auftraege:
+        ziel.mkdir(parents=True,exist_ok=True)
+        for i, gross in auswahl.items():
+            ziele.setdefault(i,[]).append((ziel,gross))
+    ids = sorted(ziele)
+    if not ids:
+        return
+    filt = basis/"auswahl.txt"
+    schreiben(filt, "select='"+ausdruck(ids)+"',scale=640:360:flags=bicubic,format=rgb24")
+    cmd = ffmpeg(video) + ["-v","error","-/filter:v",str(filt),"-frames:v",str(len(ids)),
+                           "-fps_mode","passthrough","-f","rawvideo","-"]
+    blaetter, nummern = {}, {}
+    listen = {ziel:[] for ziel,_ in auftraege}
+    letzte = {}
+    for ziel, auswahl in auftraege:
+        letzte.setdefault(max(auswahl),[]).append(ziel)
+    def fertig(key):
+        ziel, gross = key
+        pic, n = blaetter.pop(key)
+        w,h,cols = (640,382,2) if gross else (320,202,4)
+        pic = pic.crop((0,0,w*cols,h*((n+cols-1)//cols)))
+        nr = nummern.get(key,0)
+        nummern[key] = nr+1
+        tmp = BytesIO()
+        pic.save(tmp,format="JPEG",quality=89,subsampling=0)
+        name = ziel/(("detail" if gross else "folge")+f"{nr:04}.jpg")
+        zwischen = name.with_suffix(".teil")
+        zwischen.write_bytes(tmp.getvalue())
+        zwischen.replace(name)
+        listen[ziel].append(name.name)
+    with subprocess.Popen(cmd,stdout=subprocess.PIPE) as p:
+        try:
+            for i in ids:
+                data = p.stdout.read(640*360*3)
+                if len(data)!=640*360*3:
+                    raise RuntimeError(f"Bild {i} fehlt beim Extrahieren")
+                bild = Image.frombytes("RGB",(640,360),data)
+                for ziel, grossbild in ziele[i]:
+                    for gross in ([False,True] if grossbild else [False]):
+                        key = (ziel,gross)
+                        w,h,cols = (640,382,2) if gross else (320,202,4)
+                        if key not in blaetter:
+                            blaetter[key] = Image.new("RGB",(w*cols,h*cols)),0
+                        pic, n = blaetter[key]
+                        x,y = n%cols*w,n//cols*h
+                        pic.paste(bild if gross else bild.resize((320,180), Image.Resampling.LANCZOS),(x,y))
+                        ImageDraw.Draw(pic).text((x+4,y+h-21),f"{bilder[i][0]:.3f} s   #{i}",font=font,fill="white")
+                        blaetter[key] = pic,n+1
+                        if n+1 == cols*cols:
+                            fertig(key)
+                for ziel in letzte.get(i,[]):
+                    for gross in (False,True):
+                        if (ziel,gross) in blaetter:
+                            fertig((ziel,gross))
+                    schreiben(ziel/"tafeln.json",sorted(listen[ziel]))
+            if p.stdout.read(1) or p.wait():
+                raise RuntimeError("Unerwartete Anzahl Videobilder")
+        except BaseException:
+            p.kill()
+            raise

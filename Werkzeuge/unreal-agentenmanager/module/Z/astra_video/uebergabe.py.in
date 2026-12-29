@@ -1,0 +1,167 @@
+"""Windows-Übergabe. Nur der JSONL-Leser des zugehörigen Codex-Prozesses bestätigt den Start."""
+import ctypes
+from ctypes import wintypes as w
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+import uuid
+
+from astra_cli import ROOT, lesen, schreiben
+
+REST = "Wochenrest unter 33 Prozent"
+SPRACHE = Path("@@wurzel@@/Werkzeug/sprache")
+POST = Path("@@wurzel@@/Zwischenspeicher/sprachauftraege/neu.jsonl")
+
+
+def pruefe_rest(verbraucht):
+    if not 0 <= verbraucht <= 100:
+        raise RuntimeError("Wochenkontingent nicht lesbar")
+    if verbraucht > 67:
+        raise RuntimeError(REST)
+
+
+def signalordner():
+    name = os.environ.get("_ASTRA_ANNAHME")
+    if not name:
+        return None
+    d = ROOT/"Uebergaben"/name
+    if not d.resolve().is_relative_to(ROOT/"Uebergaben") or not d.is_dir():
+        raise ValueError("Ungültige Übergabe")
+    return d
+
+
+def abgebrochen():
+    d = signalordner()
+    return bool(d and (d/"abbruch").exists())
+
+
+def gestartet(event):
+    d = signalordner()
+    if d and not (d/"abbruch").exists() and event.get("type")=="thread.started" and event.get("thread_id") and not (d/"start.json").exists():
+        schreiben(d/"start.json",dict(type="thread.started",thread_id=event["thread_id"],
+                                      zeit=time.monotonic(),pid=os.getpid()))
+
+
+def begrenzen():
+    """Zusätzlich zum Speicherjob von rechnen.py vier erlaubte CPUs für den gesamten Unterbaum."""
+    k = ctypes.WinDLL("kernel32",use_last_error=True)
+    mask = ctypes.c_size_t
+    class Grenzen(ctypes.Structure):
+        _fields_ = [("a",ctypes.c_longlong),("b",ctypes.c_longlong),("flags",w.DWORD),
+                    ("min",mask),("max",mask),("count",w.DWORD),("cpus",mask),
+                    ("prioritaet",w.DWORD),("klasse",w.DWORD)]
+    k.CreateJobObjectW.restype = w.HANDLE
+    k.SetInformationJobObject.argtypes = [w.HANDLE,ctypes.c_int,ctypes.c_void_p,w.DWORD]
+    k.AssignProcessToJobObject.argtypes = [w.HANDLE,w.HANDLE]
+    proc = w.HANDLE(-1)
+    erlaubt,system = mask(),mask()
+    if not k.GetProcessAffinityMask(proc,ctypes.byref(erlaubt),ctypes.byref(system)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    bits = [1<<i for i in range(erlaubt.value.bit_length()) if erlaubt.value & (1<<i)]
+    cpus = sum(bits[:4])
+    job = k.CreateJobObjectW(None,None)
+    grenze = Grenzen(flags=0x10|0x20,cpus=cpus,prioritaet=subprocess.IDLE_PRIORITY_CLASS)
+    if not (job and k.SetInformationJobObject(job,2,ctypes.byref(grenze),ctypes.sizeof(grenze))
+            and k.AssignProcessToJobObject(job,proc)):
+        raise OSError("Vier-Kern-Grenze nicht verfügbar. "+str(ctypes.WinError(ctypes.get_last_error())))
+    # Der Handle bleibt bis zum Ende dieses Prozesses offen.
+    if not k.GetProcessAffinityMask(proc,ctypes.byref(erlaubt),ctypes.byref(system)) or (
+        erlaubt.value.bit_count()>4 or k.GetPriorityClass(proc)!=subprocess.IDLE_PRIORITY_CLASS):
+        raise RuntimeError("Prozessbegrenzung fehlgeschlagen")
+    print("Leerlaufpriorität, CPU-Maske",hex(erlaubt.value),flush=True)
+
+
+def begrenze_steuerung(prozess):
+    # Auch der wartende Rechner-Controller erhält höchstens vier CPUs.
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    proc=w.HANDLE(int(prozess._handle))
+    maske,system=ctypes.c_size_t(),ctypes.c_size_t()
+    if not k.GetProcessAffinityMask(proc,ctypes.byref(maske),ctypes.byref(system)):
+        raise OSError("CPU-Zuteilung für den Hintergrundstart fehlgeschlagen")
+    vier=sum([1<<i for i in range(maske.value.bit_length()) if maske.value & (1<<i)][:4])
+    if not k.SetProcessAffinityMask(proc,ctypes.c_size_t(vier)):
+        raise OSError("CPU-Begrenzung für den Hintergrundstart fehlgeschlagen")
+
+
+def mitschreiben(pfad,arbeitsordner):
+    if abgebrochen():
+        raise RuntimeError("Übergabe wurde abgebrochen")
+    if (pfad/"WORTE.txt").exists():
+        return
+    if not (pfad/"stimme.wav").is_file():
+        raise ValueError("WORTE.txt und stimme.wav fehlen")
+    env = dict(os.environ,TEMP=str(arbeitsordner),TMP=str(arbeitsordner),HF_HUB_OFFLINE="1",
+               PYTHONDONTWRITEBYTECODE="1",PYTHONUTF8="1")
+    print("Erzeuge WORTE.txt",flush=True)
+    result = subprocess.run([str(SPRACHE/".venv/Scripts/python.exe"),str(SPRACHE/"mitschreiben.py"),str(pfad)],
+                            cwd=ROOT,env=env,stdout=subprocess.DEVNULL)
+    if result.returncode or not (pfad/"WORTE.txt").is_file():
+        raise RuntimeError("Mitschrift fehlgeschlagen")
+
+
+def annehmen(befehl,env,deadline):
+    name = uuid.uuid4().hex
+    d = ROOT/"Uebergaben"/name
+    d.mkdir(parents=True)
+    env = dict(env,_ASTRA_ANNAHME=name)
+    # DETACHED_PROCESS, neue Prozessgruppe, IDLE_PRIORITY_CLASS. Eigene Logdatei statt geerbter Pipes.
+    flags = 0x8|subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.IDLE_PRIORITY_CLASS
+    with (d/"lauf.log").open("xb") as log:
+        def starten(extra):
+            return subprocess.Popen(befehl,env=env,cwd=ROOT,stdin=subprocess.DEVNULL,
+                                    stdout=log,stderr=subprocess.STDOUT,creationflags=flags|extra,
+                                    close_fds=True)
+        try:
+            prozess = starten(subprocess.CREATE_BREAKAWAY_FROM_JOB)
+        except PermissionError:
+            prozess = starten(0)
+    ok = False
+    try:
+        begrenze_steuerung(prozess)
+        while time.monotonic()<deadline:
+            ende = prozess.poll()
+            if (d/"start.json").is_file():
+                signal = lesen(d/"start.json")
+                if signal.get("type")=="thread.started" and signal.get("thread_id") and signal["zeit"]<=deadline:
+                    ok = True
+                    print("UEBERGEBEN",flush=True)
+                    return 0
+            if ende is not None:
+                if (d/"fehler.json").is_file():
+                    raise RuntimeError(lesen(d/"fehler.json")["grund"])
+                if ende==0:
+                    raise RuntimeError("Aufnahme bereits ausgewertet. Keine neue Codex-Sitzung.")
+                raise RuntimeError("Hintergrundprozess endete vor dem Codex-Start")
+            time.sleep(.1)
+        raise RuntimeError("Keine Codex-Sitzung innerhalb von 240 Sekunden gestartet")
+    finally:
+        # Kein hartes kill() auf rechnen.py ohne Nachkommen-Signal: Abbruchmarke stoppt den Kindbaum sauber.
+        if not ok:
+            try: schreiben(d/"abbruch", dict(zeit=time.monotonic()))
+            except OSError: pass
+            if prozess.poll() is None:
+                try: prozess.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    prozess.kill()
+
+
+def benachrichtigen(pfad,job,anzahl):
+    # Unterhalb des Arbeitsordners laufen ausschließlich Proben. Keine echte Warteschlange dafür.
+    test = pfad.resolve().is_relative_to(ROOT)
+    ziel = ROOT/"ProbePost"/"neu.jsonl" if test else POST
+    quittung = job/"gemeldet.json"
+    eintrag = dict(zeit=pfad.name,satz=f"[ASTRA] {anzahl} Punkte aus der Aufnahme, Liste liegt bereit",
+                   ordner=str(pfad),quelle="astra")
+    if quittung.is_file() and lesen(quittung)==eintrag:
+        return
+    ziel.parent.mkdir(parents=True,exist_ok=True)
+    if ziel.is_symlink() or ziel.resolve()!=ziel or (ziel.exists() and ziel.stat().st_nlink!=1):
+        raise ValueError("Unzulässiges Nachrichtenziel")
+    zeile = (json.dumps(eintrag,ensure_ascii=False,separators=(",",":"))+"\n").encode()
+    with ziel.open("ab",buffering=0) as f:
+        if f.write(zeile)!=len(zeile):
+            raise OSError("Übergabezeile konnte nicht vollständig geschrieben werden")
+        os.fsync(f.fileno())
+    schreiben(quittung,eintrag)

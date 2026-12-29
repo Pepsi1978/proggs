@@ -1,0 +1,38 @@
+"""Ist @@nutzer@@ gerade im Editor? Fenster des Unreal-Editors vorn UND letzte Eingabe jünger als 90 s. Rückgabe 1 = ja, 0 = nein.
+@@eingabe@@            nur prüfen
+@@eingabe@@ warten     warten, bis @@nutzer@@ fertig ist (Fenster gewechselt oder 90 s keine Eingabe); für Abläufe, die im Editor setzen oder ihn schließen. TROTZDEM=1 übergeht das Warten."""
+import ctypes,ctypes.wintypes as wt,os,sys,time
+U=ctypes.windll.user32; K=ctypes.WinDLL('kernel32', use_last_error=True); U.GetForegroundWindow.restype=wt.HWND; U.GetWindowThreadProcessId.argtypes=[wt.HWND,ctypes.POINTER(wt.DWORD)]; K.OpenProcess.restype=wt.HANDLE; K.CloseHandle.argtypes=[wt.HANDLE]; K.QueryFullProcessImageNameW.argtypes=[wt.HANDLE,wt.DWORD,wt.LPWSTR,ctypes.POINTER(wt.DWORD)]
+class LII(ctypes.Structure): _fields_=[('cbSize',wt.UINT),('dwTime',wt.DWORD)]
+def ruhe():
+    l=LII(); l.cbSize=ctypes.sizeof(l)
+    if not U.GetLastInputInfo(ctypes.byref(l)): raise OSError('Letzte Eingabe unbekannt')
+    return ((K.GetTickCount()&0xffffffff)-l.dwTime&0xffffffff)/1000
+def drin(s=90):
+    if os.path.exists('@@wurzel@@/Zwischenspeicher/@@anwesenheit@@') and ruhe()<1200: return True      # Schalter „Ich bin da“ im Sprachfenster; nach 20 min ohne Maus und Tastatur zählt er nicht mehr
+    h=U.GetForegroundWindow()
+    if not h: return False      # Sperrbildschirm oder kein aktives Fenster: niemand im Editor
+    p=wt.DWORD(); U.GetWindowThreadProcessId(h,ctypes.byref(p))
+    if not p.value: return False
+    g=K.OpenProcess(0x1000,False,p.value)
+    if not g:
+        err=ctypes.get_last_error()
+        if err in (5, 87): return False      # Erhöhtes Admin-Fremdfenster oder beendeter Prozess: nicht der normale Editor
+        raise OSError(f'Vordergrundprozess unbekannt ({err})')
+    try:
+        b=ctypes.create_unicode_buffer(600); n=wt.DWORD(600)
+        if not K.QueryFullProcessImageNameW(wt.HANDLE(g),0,b,ctypes.byref(n)) or not b.value:
+            return False
+    finally:
+        K.CloseHandle(g)
+    if not b.value.lower().endswith('@@editor:lower@@'): return False
+    l=LII(); l.cbSize=ctypes.sizeof(l)
+    if not U.GetLastInputInfo(ctypes.byref(l)): raise OSError('Letzte Eingabe unbekannt')
+    return ((K.GetTickCount()&0xffffffff)-l.dwTime&0xffffffff)/1000<s
+if __name__=='__main__':
+    if len(sys.argv)>1 and sys.argv[1]=='warten':
+        t=time.time(); g=False
+        while not os.environ.get('TROTZDEM') and drin(): g=g or print(time.strftime('[%H:%M:%S]'),'@@nutzer@@ ist im Editor, warte',flush=True) or True; time.sleep(3)
+        if g: print(time.strftime('[%H:%M:%S]'),f'weiter nach {time.time()-t:.0f} s',flush=True)
+        sys.exit(0)
+    d=drin(); print('@@nutzer@@ ist im Editor' if d else 'nicht im Editor'); sys.exit(int(d))

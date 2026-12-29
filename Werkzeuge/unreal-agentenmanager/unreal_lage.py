@@ -14,15 +14,23 @@ def prozesse():
     if s in(None,C.c_void_p(-1).value): raise OSError('Prozessliste nicht lesbar')
     try:
         ok=K.Process32FirstW(s,C.byref(e))
+        if not ok:
+            raise OSError('Prozessliste unvollständig')
         while ok:
             if e.exe.lower()==NAME.lower(): aus.append(e.pid)
             ok=K.Process32NextW(s,C.byref(e))
+        if C.get_last_error()!=18:
+            raise OSError('Prozessliste unterbrochen')
     finally: K.CloseHandle(s)
     return aus
 def zeile(h):
     n=W.ULONG(); b=C.create_string_buffer(66000)
     if N.NtQueryInformationProcess(h,60,b,66000,C.byref(n)): return None
-    l=int.from_bytes(b.raw[:2],'little'); p=int.from_bytes(b.raw[8:16],'little'); return C.string_at(p,l).decode('utf-16-le','replace')
+    l=int.from_bytes(b.raw[:2],'little')
+    p=int.from_bytes(b.raw[8:16],'little')
+    start=p-C.addressof(b)
+    if not l or l%2 or start<0 or start+l>len(b): return None
+    return b.raw[start:start+l].decode('utf-16-le','replace')
 def editoren():
     """[(pid, zugesagt GB, belegt GB, Befehlszeile)]"""
     aus=[]

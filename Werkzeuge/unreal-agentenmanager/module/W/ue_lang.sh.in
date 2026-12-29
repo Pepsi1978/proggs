@@ -1,0 +1,44 @@
+#!/bin/bash
+# Langes Skript sicher ausfuehren: wartet, bis Unreal frei ist, und liefert die volle Ausgabe. bash ue_lang.sh bau/xx.py [Name]
+set -o pipefail
+cd "$(dirname "$0")" || exit 1
+export PYTHONUTF8=1 UE_ZEIT=${UE_ZEIT:-1800}
+while [ -f ../Zwischenspeicher/@@pausendatei@@ ] && [ -z "$TROTZDEM" ]; do sleep 3; done
+if [ -z "$AM_EXKLUSIV" ]; then
+    for i in {1..300}; do
+        python -X utf8 ue.py exklusiv ./ue_lang.sh "$@"
+        rc=$?
+        [ "$rc" = 75 ] || exit "$rc"
+        [ "$i" = 300 ] || sleep 4
+    done
+    exit 75
+fi
+python -X utf8 "@@eingabe@@" warten >&2 || exit 1
+[ -r "$1" ] || exit 1
+if [ -z "$GROSS" ] && grep -q '^# SCHWER_LEERE_KARTE' "$1"; then
+    k=$(UE_ZEIT=60 python ue.py py @@karte_pruefen@@ | tr -d '\r'); rc=$?
+    [ "$rc" = 0 ] || exit "$rc"
+    [ -n "$k" ] && [ "$k" != None ] || exit 1
+    if [[ "$k" == *@@kartenname@@* ]]; then
+        [ -f ../Zwischenspeicher/LEER_ERLAUBT ] || { echo "HALT: große Karte offen"; exit 1; }
+        UE_ZEIT=600 python ue.py py bau/04_leere_karte.py; rc=$?
+        [ "$rc" = 0 ] || exit "$rc"
+        k=$(UE_ZEIT=60 python ue.py py @@karte_pruefen@@ | tr -d '\r'); rc=$?
+        [ "$rc" = 0 ] || exit "$rc"
+        [[ -n "$k" && "$k" != None && "$k" != *@@kartenname@@* ]] || exit 1
+    fi
+fi
+bek(){ if [ -n "$BEKANNT_STILL" ]; then python -X utf8 "@@wurzel@@/Zwischenspeicher/@@langfilter@@" still "$1"; else cat; fi; }      # Runde 7: In Ketten des Sammelzugs kommen bekannte Hinweise als „(bekannter Hinweis)“ an, EINE Liste: tempo/hinweise_bekannt.json
+# Nur vor dem Senden erneut verbinden. Nach einem Timeout kann der Auftrag noch laufen.
+f=$(mktemp -p ../Zwischenspeicher uewacht_XXXXXX) || exit 1
+trap 'rm -f "$f"' EXIT
+python ue.py py "$1" >"$f" 2>&1
+rc=$?
+[ "$rc" = 75 ] && exit 75
+if [ "$rc" != 0 ]; then
+    echo "[$(date +%T)] ${2:-$1} FEHLER ($rc)" >&2
+    tail -20 "$f" >&2
+    exit "$rc"
+fi
+printf '[%s] %s ' "$(date +%T)" "${2:-$1}"
+if [ -n "$ZEILEN" ]; then tail -n "$ZEILEN" "$f"; else cat "$f"; fi | bek "$2" 

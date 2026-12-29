@@ -1,4 +1,6 @@
 einstellungen.json
-unreal_projekte.json
-blender_skripte/
+stand.json
+messungen*.jsonl
+*.lck
+sicherung/
 __pycache__/

@@ -2,7 +2,7 @@
 Meldet als FEHLER nur, was sicher scheitert: Syntax (bash und Python), fehlendes Skript, fehlendes Modul, Name, der nirgends im Skript entsteht. Alles Unsichere ist nur ein Hinweis. Ändert nichts, führt nichts aus."""
 import ast,builtins,json,os,re,subprocess,sys,time
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from einstellungen import E as EIN,P as Q,Z,hier
-BASH=EIN['programme']['bash']; MERK=Z+'suchpfade.json'
+BASH=EIN['programme']['bash']; MERK=Z+EIN['rechnen'].get('suchpfade','suchpfade.json')
 norm=lambda p:p.replace('\\','/')
 def win(p):      # /e/… wie in Git Bash
     p=norm(p); m=re.match(r'^/([a-zA-Z])/(.*)',p); return f'{m[1].upper()}:/{m[2]}' if m else p
@@ -28,12 +28,16 @@ def da_modul(n,ordner):
     return False
 _L={}; _O=[]
 def _ordner():
-    if not _O: _O.extend([hier.rstrip('/'),*(q.path for q in os.scandir(Z) if q.is_dir())])
+    if not _O: _O.extend([hier.rstrip('/'),hier+'bau',*(q.path for q in os.scandir(Z) if q.is_dir())])
     return _O
 def _liste(o):
     if o not in _L: _L[o]=os.listdir(o)
     return _L[o]
-def baum(s,p): return compile(s,p,'exec',ast.PyCF_ONLY_AST|(ast.PyCF_ALLOW_TOP_LEVEL_AWAIT if 'unreal' in s else 0),dont_inherit=True)
+def baum(s,p):
+    flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT if 'unreal' in s else 0
+    b=compile(s,p,'exec',ast.PyCF_ONLY_AST|flags,dont_inherit=True)
+    compile(b,p,'exec',flags,dont_inherit=True)
+    return b
 def namen_fehlen(b,s):      # geladene Namen, die nirgends im Skript entstehen
     if re.search(r'\b(exec|eval|globals|locals|vars|setattr)\s*\(|import \*|__builtins__',s): return []
     geb=set(dir(builtins))|{'__file__','__name__','__doc__','__builtins__','__spec__','__loader__','__package__','__class__','WindowsError','reveal_type'}
@@ -46,7 +50,7 @@ def namen_fehlen(b,s):      # geladene Namen, die nirgends im Skript entstehen
         elif isinstance(k,(ast.Global,ast.Nonlocal)): geb|=set(k.names)
         elif isinstance(k,(ast.MatchAs,ast.MatchStar)) and k.name: geb.add(k.name)
         elif isinstance(k,ast.MatchMapping) and k.rest: geb.add(k.rest)
-        elif isinstance(k,ast.TypeVar): geb.add(k.name)
+        elif isinstance(k,getattr(ast,'TypeVar',())): geb.add(k.name)
     ab={}      # wird mit „if 'NAME' in globals()“ oder try/except NameError gefragt? dann kein Befund
     for k in ast.walk(b):
         if isinstance(k,ast.Try) and any('NameError' in ast.dump(h.type) if h.type else True for h in k.handlers):
@@ -73,7 +77,7 @@ def module(b,s,p,py,extra=()):      # (sicher fehlend, vielleicht fehlend)
     return ([],[q for q in f if not eigen(q[0])]) if frei else ([q for q in f if not eigen(q[0])],[q for q in f if eigen(q[0])])
 def pruefe_py(p,py=None,extra=()):
     s=lies(p); kurz=norm(p).replace(Q,'')
-    if '\0' in s: return [],[]
+    if '\0' in s: return [f'{kurz}: Nullbyte im Python-Skript'],[]
     try:
         import warnings
         with warnings.catch_warnings(): warnings.simplefilter('ignore'); b=baum(s,p)

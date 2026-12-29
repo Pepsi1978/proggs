@@ -1,0 +1,122 @@
+# Misst laufend die Fensterobjekte des Unreal-Editors: python fensterwacht.py <sekunden> [abstand]
+# Windows-Grenze je Programm: 10000 USER-Objekte, danach stuerzt der Editor ab ("Window Creation Failed 1158")
+import ctypes as c, ctypes.wintypes as w, subprocess, sys, time, collections, csv
+from wachhilfe import atomar, einmal, alarm_zeile
+u=c.windll.user32; k=c.windll.kernel32; k.OpenProcess.restype=w.HANDLE; u.GetGuiResources.argtypes=[w.HANDLE,w.DWORD]
+u.FindWindowExW.restype=w.HWND; u.FindWindowExW.argtypes=[w.HWND,w.HWND,w.LPCWSTR,w.LPCWSTR]
+k.CloseHandle.argtypes=[w.HANDLE]
+k.WaitForSingleObject.argtypes=[w.HANDLE,w.DWORD]
+k.WaitForSingleObject.restype=w.DWORD
+u.GetForegroundWindow.restype=w.HWND
+LEBT='@@wurzel@@/Zwischenspeicher/fensterwacht_lebt.txt'
+
+def pid():
+    from prozesse import bild
+    treffer=[p['pid'] for p in bild('@@editor@@')[1]
+             if p['pfad'].casefold() in ('@@uproject@@'.casefold(),'@@projektlaufwerk@@/@@kennung@@.uproject'.casefold())]
+    if len(treffer)==1: return treffer[0]
+    if len(treffer)>1: print('Mehrere passende Editoren, keine eindeutige Messung')
+    return 0
+def fenster(p):
+    z=collections.Counter(); b=c.create_unicode_buffer(128); q=w.DWORD()
+    def eins(h,art):
+        u.GetWindowThreadProcessId(w.HWND(h),c.byref(q))
+        if q.value==p: u.GetClassNameW(w.HWND(h),b,128); z[art+b.value]+=1
+    @c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+    def f(h,l): eins(h,''); return True
+    u.EnumWindows(f,0); h=None
+    for _ in range(20000):
+        h=u.FindWindowExW(w.HWND(-3),h,None,None)
+        if not h: break
+        eins(h,'nachricht:')
+    return z
+def zeile():
+    try:
+        with open(r'@@wurzel@@/Projekt/Saved/Logs/@@kennung@@.log','rb') as fh: fh.seek(0,2); fh.seek(max(0,fh.tell()-400)); return fh.read().decode('utf-8','replace').splitlines()[-1][:150]
+    except Exception as e: return str(e)
+def stufe(n,g):
+    return 2 if n>=g.get('kritisch',6000) else int(n>=g.get('warnen',3000))
+
+
+def alarm(p,n,st):
+    from pathlib import Path
+    art='FENSTER KRITISCH' if st==2 else 'FENSTER WARNUNG'
+    a=dict(zeit=time.strftime('%d.%m.%Y %H:%M:%S'),art=art,name='Editor',helfer='Fensterwacht',
+           text=f'{n} USER-Objekte in PID {p}. Fenster und Last prüfen.')
+    alarm_zeile(Path(LEBT).with_name('helferwacht_alarm.jsonl'), a)
+
+
+def dialogpruefung(p):
+    # Der Editorbaustein wird im letzten Schritt hinzugefügt. Nur bei vorhandenem
+    # Baustein und im Dauerbetrieb den eigenen Editor auf modale Dialoge prüfen.
+    from pathlib import Path
+    if not Path(__file__).with_name('rettung.py').is_file(): return
+    import rettung
+    if rettung.wache.arbeit: return
+    dialoge=rettung.fenster(p) if p else []
+    if not p or rettung.wache.key or any(rettung.unbekannt(d) for d in dialoge):
+        rettung.wache.takt(p,hintergrund=True)
+    elif any(rettung.erlaubt('editor',titel,modal) for _,titel,modal in dialoge) and not rettung.belegt():
+        rettung.dialoge(nur_bekannt=True)
+
+
+def beobachten(dauer,sekunden,abstand):
+    if dauer:
+        import os
+        from einstellungen import E
+        for schluessel in ('AM_EXKLUSIV','AM_WURZEL','AM_DIALOG_RETTUNG','TROTZDEM'):
+            os.environ.pop(schluessel,None)
+    if abstand<=0: raise ValueError('Abstand muss positiv sein')
+    sperre=einmal(LEBT) if dauer else None
+    ende=float('inf') if dauer else time.monotonic()+sekunden
+    naechste=0
+    H=None; q=w.DWORD()
+    try:
+        while time.monotonic()<ende:
+            if dauer and time.monotonic()>=naechste:
+                try: atomar(LEBT,str(int(time.time())))
+                except OSError as e: print('Lebenszeichen fehlgeschlagen:',e)
+                naechste=time.monotonic()+10
+            if not H:
+                p=pid()
+                if not p:
+                    if not dauer: print('Editor läuft nicht'); break
+                    time.sleep(2); continue
+                H=k.OpenProcess(0x0400|0x100000,False,p)
+                if not H:
+                    print('Editor nicht zugänglich',p)
+                    if not dauer: break
+                    time.sleep(10); continue
+                alt=-1; gemeldet=0
+                print(time.strftime('%d.%m. %H:%M:%S'),'Editor',p)
+            # WAIT_TIMEOUT = 258. Ein lebender Editor kann beim Start 0 USER/GDI-Objekte besitzen.
+            status=k.WaitForSingleObject(H,0)
+            if status!=258:
+                print(time.strftime('%H:%M:%S'),'Editor beendet' if status==0 else 'Handle nicht lesbar')
+                if dauer: dialogpruefung(0)
+                k.CloseHandle(H); H=None
+                time.sleep(min(2,abstand))
+                continue
+            if dauer:
+                try: dialogpruefung(p)
+                except Exception as exc: print('Dialogüberwachung gestört',repr(exc))
+            n=u.GetGuiResources(H,1)
+            st=stufe(n,E['fenster']) if dauer else 0
+            if dauer and st>gemeldet:
+                try: alarm(p,n,st)
+                except OSError as exc: print('Alarm nicht geschrieben',exc)
+                else: gemeldet=st
+            if dauer and n<E['fenster'].get('warnen',3000)*.9: gemeldet=0
+            if abs(n-alt)>=max(40 if dauer else 20,alt*.05):
+                u.GetWindowThreadProcessId(w.HWND(u.GetForegroundWindow() or 0),c.byref(q))
+                print(time.strftime('%H:%M:%S'),'USER',n,'GDI',u.GetGuiResources(H,0),
+                      'vorn' if q.value==p else 'hinten',dict(fenster(p).most_common(4)),'|',zeile())
+                alt=n
+            time.sleep(abstand)
+    finally:
+        if H: k.CloseHandle(H)
+
+if __name__=='__main__':
+    sys.stdout.reconfigure(encoding='utf-8',line_buffering=True)
+    dauer=sys.argv[1]=='dauer'
+    beobachten(dauer,0 if dauer else float(sys.argv[1]),float(sys.argv[2]) if len(sys.argv)>2 else 1)

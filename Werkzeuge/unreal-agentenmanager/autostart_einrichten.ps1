@@ -1,4 +1,4 @@
-# Nur nach ausdrücklichem Ja des Nutzers ausführen. Autostart für diesen Benutzer, ohne Adminrechte: Verknüpfung im Autostart-Ordner, die alles_starten.ps1 unsichtbar ausführt.  Einrichten: autostart_einrichten.ps1   Entfernen: autostart_einrichten.ps1 weg
+﻿# Nur nach ausdrücklichem Ja des Nutzers ausführen. Autostart für diesen Benutzer, ohne Adminrechte: Verknüpfung im Autostart-Ordner, die alles_starten.ps1 unsichtbar ausführt.  Einrichten: autostart_einrichten.ps1   Entfernen: autostart_einrichten.ps1 weg
 param([string]$Was='an')
 $n=(Get-Content -Raw -Encoding utf8 "$PSScriptRoot/einstellungen.json" | ConvertFrom-Json).projekt
 $z=Join-Path ([Environment]::GetFolderPath('Startup')) "Unreal-Agentenmanager $n.lnk"

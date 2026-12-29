@@ -1,0 +1,128 @@
+"""Spielmodul in das Projekt einbauen. NUR bei geschlossenem Unreal-Editor:
+  python figur_einbauen.py            alles: Daten ausgeben, Einstellungen eintragen, übersetzen
+  python figur_einbauen.py pruefen    nur zeigen, was sich ändern würde
+  python figur_einbauen.py bauen      nur übersetzen (nach Änderungen am Quellcode)
+  python figur_einbauen.py zurueck    Modul und Spielmodus wieder austragen (Quellcode bleibt liegen)
+Ändert @@kennung@@.uproject, Config/DefaultEngine.ini und Config/DefaultGame.ini; Sicherung in Zwischenspeicher/figur_sicherung. Mehrfach ausführbar."""
+import datetime, json, os, re, shutil, subprocess, sys, time
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')
+W = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); P = os.path.normpath(W + '/../Projekt').replace('\\', '/')
+ENGINE = '@@engine@@'; MSVC = '@@msvc@@'                  # bevorzugte Fassung laut Windows_SDK.json; 14.52 aus VS 2026 ist es nicht
+# Immer mit -NoUBA: der Unreal Build Accelerator blockiert sich mit einem laufenden Editor und öffnet ein Firewall-Fenster (25.12.2026, 15:44)
+SICHER = os.path.normpath(W + '/../Zwischenspeicher/figur_sicherung').replace('\\', '/')
+DATEIEN = ('@@kennung@@.uproject', 'Config/DefaultEngine.ini', 'Config/DefaultGame.ini'); MODUL = '@@spielmodul@@'
+
+def lies(p): return open(p, encoding='utf-8-sig', newline='').read()
+def schreib(p, t): open(p + '.neu', 'w', encoding='utf-8', newline='').write(t); os.replace(p + '.neu', p)
+def editor_laeuft():
+    """Spiel, Live Coding und laufender UBT-Bau sperren jeden Bau. Separate Editorproben benutzen eigene DLLs."""
+    r = subprocess.run(['powershell.exe', '-NoProfile', '-Command', "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter \"Name like 'UnrealEditor%' or Name='LiveCodingConsole.exe' or Name='UnrealBuildTool.exe' or (Name='dotnet.exe' and CommandLine like '%UnrealBuildTool.dll%') or Name='@@kennung@@.exe' or Name like '@@kennung@@-Win64-%'\" | % { $_.Name + '|' + $_.CommandLine }; 'WACHT_OK'"], capture_output=True,check=True,timeout=30).stdout.decode('utf-8', 'replace').splitlines()
+    if not r or r[-1]!='WACHT_OK': return ['Prozessabfrage unvollständig']
+    return blockierer(r[:-1])
+
+
+def blockierer(zeilen):
+    eigene={'@@uproject@@'.casefold(),'@@projektlaufwerk@@/@@kennung@@.uproject'.casefold()}
+    block=set()
+    for z in zeilen:
+        name,_,cmd=z.partition('|')
+        treffer=re.findall(r'(?:^|\s)(?:"([^"]+\.uproject)"|([^\s"]+\.uproject))(?=\s|$)',cmd.replace('\\','/'),re.I)
+        if (not name.lower().startswith('unrealeditor') or re.search(r'(?:^|\s)"?-game"?(?:\s|$)',cmd,re.I)
+                or len(treffer)!=1 or ''.join(treffer[0]).casefold() in eigene|{'@@spielordner@@/@@kennung@@.uproject'.casefold()}):
+            block.add(name or 'unbekannt')
+    return sorted(block)
+
+def sichere():
+    z = f'{SICHER}/{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}'; os.makedirs(z)
+    for n in DATEIEN: shutil.copy2(f'{P}/{n}', f'{z}/{os.path.basename(n)}')
+    return z
+
+def eindeutig(paare):
+    j=dict(paare)
+    if len(j)!=len(paare):
+        raise ValueError('Doppelter JSON-Schlüssel in der Projektdatei, bitte zuerst zusammenführen')
+    return j
+
+
+def uproject(t):
+    j = json.loads(t,object_pairs_hook=eindeutig)
+    if any(m['Name'] == MODUL for m in j.get('Modules', [])) and (not '@@plugin@@' or any(p.get('Name')=='@@plugin@@' and p.get('Enabled') for p in j.get('Plugins',[]))): return t
+    if not any(m['Name'] == MODUL for m in j.get('Modules', [])):
+        j.setdefault('Modules', []).append(dict(Name=MODUL, Type='Runtime', LoadingPhase='Default'))
+        nl = '\r\n' if '\r\n' in t else '\n'
+        t = (json.dumps(j, ensure_ascii=False, indent='\t')+'\n').replace('\n',nl)
+    j = json.loads(t,object_pairs_hook=eindeutig); assert any(m['Name'] == MODUL for m in j.get('Modules', [])), 'Modul ließ sich nicht eintragen'
+    if not (not '@@plugin@@' or any(p.get('Name')=='@@plugin@@' and p.get('Enabled') for p in j.get('Plugins',[]))): raise SystemExit('ABBRUCH: Plugin @@plugin@@ ist im Projekt nicht eingeschaltet, das Spielmodul braucht es.')
+    return t
+
+def setze(t, abschnitt, schluessel, wert):
+    """Schlüssel in einem Abschnitt setzen oder anlegen. Schlüssel mit + werden nur ergänzt, wenn genau diese Zeile fehlt"""
+    nl = '\r\n' if '\r\n' in t else '\n'; zeile = f'{schluessel}={wert}'; kopf = f'[{abschnitt}]'; z = t.split(nl)
+    if kopf not in z: return t.rstrip() + nl + nl + kopf + nl + zeile + nl
+    a = z.index(kopf); e = next((i for i in range(a + 1, len(z)) if z[i].startswith('[')), len(z))
+    if schluessel.startswith('+'):
+        if zeile in z[a:e]: return t
+        while e > a + 1 and not z[e - 1].strip(): e -= 1
+        z.insert(e, zeile); return nl.join(z)
+    treffer = [i for i in range(a + 1, e) if z[i].split('=')[0].strip() == schluessel]
+    if treffer: z[treffer[0]] = zeile
+    else: z.insert(a + 1, zeile)
+    return nl.join(z)
+
+def engine_ini(t):
+    return setze(t, '/Script/EngineSettings.GameMapsSettings', 'GlobalDefaultGameMode', f'/Script/{MODUL}.@@spielmodus@@')
+def game_ini(t):
+    for typ,werte in [('@@spielmodus@@',@@moduswerte:json@@),('@@figur@@',@@figurwerte:json@@)]:
+        abschnitt=f'/Script/{MODUL}.{typ}'
+        if f'[{abschnitt}]' not in t:
+            for k,v in werte.items(): t=setze(t,abschnitt,k,v)
+    return setze(t,'/Script/UnrealEd.ProjectPackagingSettings','+DirectoriesToAlwaysStageAsUFS','(Path="@@spieldaten@@")')
+AENDERN = dict(zip(DATEIEN, (uproject, engine_ini, game_ini)))
+
+def bauen(kerne=@@bau_parallel@@,protokoll='figur_bau.log'):
+    for ordner in ('Source/@@kennung@@.Target.cs', 'Source/@@kennung@@Editor.Target.cs', f'Source/{MODUL}/{MODUL}.Build.cs'):
+        if not os.path.exists(f'{P}/{ordner}'): raise SystemExit('ABBRUCH: Quellcode fehlt: ' + ordner)
+    log = os.path.normpath(W + '/../Zwischenspeicher/'+protokoll); t0 = time.time(); print('Übersetze (erster Bau dauert mehrere Minuten), Protokoll:', log, flush=True)
+    eigen = os.path.normpath(W + '/../Zwischenspeicher/bautemp'); os.makedirs(eigen, exist_ok=True); umgebung = dict(os.environ, TMP=eigen, TEMP=eigen)      # eigener Temp-Ordner: Build.bat sperrt sonst gegen die Probebauten der Helfer (Wartezeit bis 5 Minuten)
+    with open(log, 'w', encoding='utf-8') as f:
+        r = subprocess.run([ENGINE + '/Engine/Build/BatchFiles/Build.bat', '@@kennung@@Editor', 'Win64', 'Development', '-Project=' + os.path.normpath(P + '/@@kennung@@.uproject'), '-WaitMutex', '-NoUBA', *(['-CompilerVersion=' + MSVC] if MSVC else []), '-MaxParallelActions='+str(kerne), '-NoHotReloadFromIDE'], stdout=f, env=umgebung, stderr=subprocess.STDOUT)
+    zeilen = open(log, encoding='utf-8', errors='replace').read().splitlines()
+    if r.returncode: print('\n'.join(z for z in zeilen if 'error' in z.lower())[:3000] or '\n'.join(zeilen[-15:])); raise SystemExit(f'FEHLER beim Übersetzen ({r.returncode}). Rückweg: python figur_einbauen.py zurueck')
+    print(f'Übersetzt in {time.time() - t0:.0f} s:', next((z for z in zeilen if 'Result:' in z), zeilen[-1] if zeilen else 'Erfolg ohne Logausgabe'))
+
+def main():
+    art = sys.argv[1] if len(sys.argv) > 1 else 'alles'
+    if art not in ('alles', 'pruefen', 'bauen', 'zurueck'): raise SystemExit(__doc__)
+    if art == 'pruefen':
+        import difflib
+        for n, f in AENDERN.items():
+            alt = lies(f'{P}/{n}'); neu = f(alt); d = list(difflib.unified_diff(alt.splitlines(), neu.splitlines(), n, n + ' (neu)', n=0, lineterm='')); print('\n'.join(d) if d else f'{n}: schon eingetragen')
+        return
+    if e := editor_laeuft(): raise SystemExit(f'ABBRUCH: {", ".join(e)} läuft noch. Bitte Unreal erst schließen (vorher speichern).')
+    if art == 'zurueck':
+        # nur die eigenen Einträge zurücknehmen, spätere Änderungen an denselben Dateien bleiben
+        sichere(); t = lies(f'{P}/@@kennung@@.uproject'); j = json.loads(t,object_pairs_hook=eindeutig)
+        if 'Modules' in j:
+            j['Modules'] = [m for m in j['Modules'] if m.get('Name') != MODUL]
+            if not j['Modules']: del j['Modules']
+            t = (json.dumps(j, ensure_ascii=False, indent='\t')+'\n').replace('\n', '\r\n' if '\r\n' in t else '\n')
+        schreib(f'{P}/@@kennung@@.uproject', t)
+        schreib(f'{P}/{DATEIEN[1]}', setze(lies(f'{P}/{DATEIEN[1]}'), '/Script/EngineSettings.GameMapsSettings', 'GlobalDefaultGameMode', '@@spielvorlage@@'))
+        print('Zurückgenommen: Modul und Spielmodus sind ausgetragen, es gilt wieder die Vorlage. Quellcode, @@spieldaten@@ und DefaultGame.ini bleiben liegen, sie stören nicht.'); return
+    if art == 'alles':
+        py = W + '/.venv/Scripts/python.exe'
+        if subprocess.run([py, W + '/@@datenprogramm@@']).returncode: raise SystemExit('ABBRUCH: @@datenprogramm@@ ist fehlgeschlagen, nichts eingetragen.')
+        neu = {n: f(lies(f'{P}/{n}')) for n, f in AENDERN.items()}                                       # erst alles rechnen, dann schreiben
+        if any(neu[n] != lies(f'{P}/{n}') for n in DATEIEN):
+            z = sichere()
+            for n in DATEIEN: schreib(f'{P}/{n}', neu[n])
+            print('Eingetragen, Sicherung in', z)
+        else: print('Einstellungen sind schon eingetragen.')
+    bauen(); print('Fertig. Unreal wie gewohnt starten und auf Spielen drücken. Prüfliste: @@hilfe@@')
+if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == 'pruefen':
+        main()
+    else:
+        from ue import exklusiv
+        from schreibrecht import quellfrei
+        with exklusiv(), quellfrei(): main()

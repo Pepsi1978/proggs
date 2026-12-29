@@ -1,0 +1,54 @@
+param([switch]$Status,[switch]$Warten)
+if ($Warten -and !$Status) { throw "Warten nur im Statusmodus" }
+$ErrorActionPreference='Stop'
+$lock=$null
+try {
+    if (!$env:AM_EXKLUSIV -and !$Status) {
+        $lock=[IO.File]::Open('@@wurzel:win@@\Zwischenspeicher\editor.lock','OpenOrCreate','ReadWrite','ReadWrite')
+        $lock.Lock(0,1)
+    }
+    $editor=@(Get-CimInstance Win32_Process -Filter "Name='UnrealEditor.exe' OR Name='UnrealEditor-Cmd.exe' OR Name='UnrealBuildTool.exe' OR Name='LiveCodingConsole.exe' OR Name='@@kennung@@.exe' OR Name LIKE '@@kennung@@-Win64-%' OR (Name='dotnet.exe' AND (CommandLine LIKE '%UnrealBuildTool.dll%' OR CommandLine LIKE '%AutomationTool.dll%'))" -ErrorAction Stop)
+    $eigene=@($editor | Where-Object {
+        $_.Name -eq 'UnrealEditor.exe' -and $_.CommandLine -notmatch '(?i)\s-game\b' -and
+        ($_.CommandLine -replace '\\','/') -match '(?i)(?:^|[\s"])(?:@@uproject:regex@@|@@projektlaufwerk:regex@@/@@kennung:regex@@\.uproject)(?=$|[\s"])'
+    })
+    if ($editor.Count -ne $eigene.Count -or $eigene.Count -gt 1) {
+        throw 'Fremder, nicht lesbarer oder weiterer Editor, Spiel oder Bau aktiv'
+    }
+    if ($Warten -and $eigene.Count -eq 1) {
+        $p=Get-Process -Id $eigene[0].ProcessId -ErrorAction SilentlyContinue
+        if ($null -ne $p) {
+            try {
+                if ([Math]::Abs(($p.StartTime.ToUniversalTime()-$eigene[0].CreationDate.ToUniversalTime()).TotalSeconds) -gt 0.1) { throw 'Prozessnummer neu vergeben' }
+                if (!$p.WaitForExit(200000)) { throw 'Zeitlimit beim regulären Schließen' }
+            } finally { $p.Dispose() }
+        }
+        # Der Aufrufer prüft vor jeder Freigabe den kompletten Zustand erneut.
+        exit 0
+    }
+    if ($eigene.Count -eq 1) { 'laeuft schon'; exit 0 }
+    if ($Status) { 'geschlossen'; exit 0 }
+    foreach ($marke in 'BAU_LAEUFT','BAU_NOETIG','HALT_NEUSTART','UE_AUFTRAG_UNKLAR') {
+        if (Test-Path -LiteralPath "$PSScriptRoot\..\Zwischenspeicher\$marke") { throw "Start gesperrt: $marke" }
+    }
+    # Der Editor und seine Kinder dürfen das Schloss des aufrufenden Skripts nicht erben.
+    Remove-Item Env:AM_EXKLUSIV -ErrorAction SilentlyContinue
+$env:UE_LocalDataCachePath='@@ddc:win@@'
+$tt='@@wurzel:win@@\Zwischenspeicher\starttemp'; New-Item -ItemType Directory -Force $tt | Out-Null; [Environment]::SetEnvironmentVariable('TMP',$tt,'Process'); [Environment]::SetEnvironmentVariable('TEMP',$tt,'Process')      # eigener Temp-Ordner: Unreal ruft beim Start Build.bat auf und wartet sonst auf jeden Bau, der irgendwo laeuft
+[Environment]::SetEnvironmentVariable('UE-LocalDataCachePath','@@ddc:win@@','Process')
+[Environment]::SetEnvironmentVariable('UE-ZenDataPath','@@zen:win@@','Process')
+$argumente=@(if($env:NUR_LEER){'"@@wurzel:win@@\Projekt\@@kennung@@.uproject"','/Engine/Maps/Entry','-NoAssetRegistryCache'}else{'"@@wurzel:win@@\Projekt\@@kennung@@.uproject"','-NoAssetRegistryCache'})       # sonst fehlen nach dem Start Teile der Welt: Unreal traut seinem alten Dateiverzeichnis (gemessen: 57 Waldabschnitte)
+if ($env:AM_RETTUNG -eq '1') { $argumente+='-unattended' }
+$gestartet=Start-Process -PassThru '@@engine:win@@\Engine\Binaries\Win64\UnrealEditor.exe' -ArgumentList $argumente
+'gestartet'
+try {
+    if ($gestartet.WaitForExit(2000)) {throw 'Unreal wurde vorzeitig beendet'}
+    & "$PSScriptRoot\@@prioritaet@@" -EigenerProzess $gestartet | Select-Object -First 1
+} finally { $gestartet.Dispose() }
+# Sonst erbt Unreal den niedrigen Speichervorrang der Hintergrundaufgabe
+
+if (Test-Path "$PSScriptRoot\wacht_start.ps1") { & "$PSScriptRoot\wacht_start.ps1" | Out-Null }
+}
+finally {
+    if ($null -ne $lock) { $lock.Dispose() }
+}

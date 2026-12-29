@@ -1,0 +1,156 @@
+"""Kleines Sprachfenster für @@projekt@@. F9 (oder Knopf) antippen, sprechen, fertig: Pause beendet die Aufnahme.
+Erkennung wie in TVO: Google Transcribe 1, dann Groq mit Whisper Large V3 (whisper.py); fällt beides aus, lokal mit Parakeet (CC-BY 4.0 NVIDIA)."""
+import os,sys,threading,queue,time,ctypes,ctypes.wintypes as wt,tkinter as tk
+os.environ.setdefault('HF_HOME','@@wurzel@@/Zwischenspeicher/hf'); os.environ['HF_HUB_OFFLINE']='1'; sys.path.insert(0,'@@wurzel@@/Werkzeug')
+from wachhilfe import einmal
+_f9=einmal('@@wurzel@@/Zwischenspeicher/sprechen')
+import re,numpy as np, sounddevice as sd, regler; sys.path.insert(0,'@@wurzel@@/Werkzeug/sprache'); import hier,whisper
+ORTSWORT=re.compile(r'\b(hier\w*|da|dort|dies\w*|dahinten|davor|drüben|vor mir|neben mir|mitte|schau\w*|guck\w*|sieh\w*|diese stelle|das ding)\b',re.I); stelle=None
+Z='@@wurzel@@/Zwischenspeicher/'; DA=Z+'@@anwesenheit@@'; HOERT=Z+'claude_hoert.txt'
+def ereignis(text):
+    import json
+    with open(Z+'sprachauftraege/neu.jsonl','a',encoding='utf-8') as d: d.write(json.dumps(dict(zeit=time.strftime('%Y%m%d_%H%M%S'),satz=text,quelle='schalter'),ensure_ascii=False)+'\n')
+def schalte(an=None):
+    war=os.path.exists(DA); an=(not war) if an is None else an
+    if an==war: return
+    if an: open(DA,'w').write(time.strftime('%d.%m.%Y %H:%M:%S'))
+    else: os.remove(DA)
+    ereignis('[SCHALTER] Ich bin da, bitte nichts umbauen.' if an else '[SCHALTER] Ich bin fertig, du kannst bauen.'); zeige()
+def zeige():
+    an=os.path.exists(DA); da.config(text='●  Ich bin da' if an else 'Ich bin da',bg='#2f7d57' if an else '#26382f',fg='white' if an else '#8fa79b'); weg.config(text='Ich bin weg' if an else '●  Ich bin weg',bg='#26382f' if an else '#8a5a2b',fg='#8fa79b' if an else 'white')
+    try: alt=time.time()-os.path.getmtime(HOERT)
+    except OSError: alt=9e9
+    ohr.config(text='Claude hört zu' if alt<20 else 'Claude hört gerade nicht zu. Deine Meldung wird gespeichert.',fg='#7be0a9' if alt<20 else '#e8b26a')
+def uhr(): zeige(); f.after(2000,uhr)
+RATE=16000; auftrag=queue.Queue(); anzeige=queue.Queue(); modell=None; laeuft=threading.Event()
+def melde(art,text):
+    anzeige.put((art,text))
+    if art in ('hoeren','satz','fertig','fehler'):
+        try: open(Z+'sprach_zustand.txt','w',encoding='utf-8').write(f"{time.time():.1f};{art};"+(f'Verstanden: {text}' if art=='satz' else str(text)).replace(';',',').replace('\n',' ')[:160])
+        except OSError: pass
+def gedrueckt(): return bool(ctypes.windll.user32.GetAsyncKeyState(0x78)&0x8000)      # F9 noch unten?
+class Fernton:
+    """Sprachkanal der lokalen Fernsteuerung."""
+    def __init__(s,v,q): s.v=v; s.q=q
+    def __enter__(s): threading.Thread(target=s.lies,daemon=True).start(); return s
+    def __exit__(s,*_): s.v.close()
+    def lies(s):
+        rest=b''; n=RATE//20*2
+        try:
+            while d:=s.v.recv(8192):
+                rest+=d
+                while len(rest)>=n: s.q.put(np.frombuffer(rest[:n],np.int16).astype(np.float32)/32768); rest=rest[n:]
+        except OSError: pass
+        s.q.put(None)      # Verbindung weg: das Gesagte bis hierhin auswerten
+def mikrofon(q):
+    import socket
+    try:
+        v=socket.create_connection(('127.0.0.1',@@sprache_port@@),.5); v.settimeout(4)      # antwortet erst, wenn dort wirklich Ton kommt
+        if v.recv(1)==b'\x01': v.settimeout(None); return Fernton(v,q)
+        v.close()
+    except OSError: pass
+    return sd.InputStream(samplerate=RATE,channels=1,dtype='float32',blocksize=RATE//20,callback=lambda d,n,t,s:q.put(d[:,0].copy()))
+def aufnehmen():
+    """F9 halten: nimmt auf, bis losgelassen wird (höchstens 90 s). Kurz antippen: endet nach 1,1 s Ruhe. None, wenn nichts gesagt wurde"""
+    puffer=[]; rausch=[]; gesprochen=0.; ruhe=0.; t0=time.time(); q=queue.Queue(); halten=False
+    with mikrofon(q):
+        while time.time()-t0<90:
+            try: b=q.get(timeout=5)
+            except queue.Empty: raise RuntimeError('Vom Mikrofon kommt kein Ton.')
+            if b is None: break
+            puffer.append(b); p=float(np.sqrt((b*b).mean())); unten=gedrueckt(); dauer=time.time()-t0
+            if len(rausch)<5: rausch.append(p)
+            grenze=max(.006,min(.02,2.6*float(np.median(rausch)))); melde('pegel',min(1,p/.12))
+            if p>grenze: gesprochen+=.05; ruhe=0
+            else: ruhe+=.05
+            if unten and dauer>.4 and not halten: halten=True; melde('hoeren','Ich höre zu … loslassen beendet')
+            if halten:
+                if not unten:
+                    try:
+                        for _ in range(5):      # letzte Silbe mitnehmen
+                            if (b:=q.get(timeout=.1)) is None: break
+                            puffer.append(b)
+                    except queue.Empty: pass
+                    break
+                continue
+            if gesprochen>.2 and ruhe>1.1: break
+            if gesprochen<=.2 and dauer>6: return None
+    return np.concatenate(puffer) if gesprochen>.15 else None
+start_sperre=threading.Lock()
+def lokal(ton):
+    global modell
+    if modell is None:
+        import onnx_asr
+        modell=onnx_asr.load_model('nemo-parakeet-tdt-0.6b-v3',quantization='int8')
+    return str(modell.recognize(ton,sample_rate=RATE)).strip()
+
+def arbeiter():
+    melde('stand','Bereit. F9 halten und sprechen, loslassen beendet.')
+    while True:
+        a,x=auftrag.get()
+        try:
+            if a=='sprich':
+                melde('hoeren','Ich höre zu …'); ton=aufnehmen(); melde('pegel',0)
+                if ton is None: melde('stand','Ich habe nichts gehört. Halte F9 und sprich noch einmal.'); continue
+                melde('stand','Verstehe …')
+                try: x=whisper.erkenne(ton)
+                except Exception as e: melde('stand','Kein Dienst im Netz antwortet, nehme die lokale Erkennung …'); x=lokal(ton)
+                if not x: melde('stand','Das war nicht zu verstehen. Bitte nochmal.'); continue
+            melde('satz',x); t=time.time()
+            # Ganze Welt verstellen geht sofort selbst; alles, was sich auf die Stelle im Bild bezieht oder nicht als Regler bekannt ist, geht mit Foto und Ort an Claude
+            kennt=regler.ort(x) is None and regler.verstehe(x,regler.zustand())[0] not in('werte','zurueck','vor','sichern','laden')
+            klage=len(x.split())>6 or re.search(r'fehl|weg\b|verschw|flacker|komisch|falsch|schlecht|sieht|sehen|warum|wieder',x.lower())      # ganze Saetze und Klagen sind keine Reglerbefehle (25.12.: „fehlen jetzt alle Baeume“ stellte den Wald auf 0)
+            if a=='sprich' and stelle and (ORTSWORT.search(x) or kennt or klage):
+                melde('stand','Geht mit Bild und Ort an Claude …'); z=stelle.schicke(x); melde('fertig','An Claude geschickt, mit Foto'+(f" und Ort ({z.get('ding') or 'Boden'})" if z.get('auge_cm') else '')+'. Du kannst weitermachen.'); continue
+            melde('stand','Wird umgesetzt …'); r=regler.befehl(x); melde('fertig','\n'.join(r)+f'\n({time.time()-t:.1f} s)')
+        except Exception as e: melde('fehler',f'Hat nicht geklappt: {str(e)[:220]}')
+        finally:
+            if a=='sprich' and stelle: stelle.halt=True
+            laeuft.clear()
+def starte(a='sprich',x=None):
+    global stelle
+    with start_sperre:
+        if laeuft.is_set(): return
+        laeuft.set()
+    if a=='sprich' and not os.path.exists(DA): anzeige.put(('da',''))      # wer spricht, ist da
+    if a=='sprich':                                                  # Foto genau im Moment des Tastendrucks
+        try: stelle=hier.Stelle()
+        except Exception: stelle=None
+    auftrag.put((a,x))
+def taste():
+    u=ctypes.windll.user32
+    if not u.RegisterHotKey(None,1,0x4000,0x78): melde('stand','F9 ist belegt, bitte den Knopf nutzen.'); return
+    m=wt.MSG()
+    while u.GetMessageW(ctypes.byref(m),None,0,0)>0:
+        if m.message==0x0312: starte()
+f=tk.Tk(); f.title('@@projekt@@ – Sprache'); f.attributes('-topmost',True); f.configure(bg='#14211c'); f.geometry(f'430x505+{f.winfo_screenwidth()-460}+60'); S=('Segoe UI',11)
+leiste=tk.Frame(f,bg='#14211c'); leiste.pack(fill='x',padx=14,pady=(12,0)); da=tk.Button(leiste,text='',font=('Segoe UI Semibold',12),fg='white',activebackground='#3a9a6b',activeforeground='white',relief='flat',width=17,command=lambda:schalte(True)); da.pack(side='left',expand=True,fill='x',padx=(0,4)); weg=tk.Button(leiste,text='',font=('Segoe UI Semibold',12),fg='white',activebackground='#a36c37',activeforeground='white',relief='flat',width=17,command=lambda:schalte(False)); weg.pack(side='left',expand=True,fill='x',padx=(4,0)); ohr=tk.Label(f,text='',font=('Segoe UI',10),bg='#14211c',wraplength=400,justify='left'); ohr.pack(anchor='w',padx=16,pady=(6,0))
+# RUNDGANG: springt im Editor zu den neuen Orten, Liste in Zwischenspeicher/rundgang.json (27.12.2026)
+ORT=[-1]
+def springe(d):
+    import json,subprocess
+    try: L=json.load(open('@@wurzel@@/Zwischenspeicher/rundgang.json',encoding='utf-8'))
+    except Exception: ort_text.config(text='Noch keine Orte eingetragen'); return
+    ORT[0]=(ORT[0]+d)%len(L) if ORT[0]>=0 or d>0 else len(L)-1; o=L[ORT[0]]; ort_text.config(text=f"{ORT[0]+1} von {len(L)}: {o['name']}\n{o['text']}")
+    def los():
+        c="import unreal; unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(unreal.Vector(%s,%s,%s),unreal.Rotator(roll=0,pitch=%s,yaw=%s))\n'gesprungen'\n"%tuple(o['k']); q='@@wurzel@@/Zwischenspeicher/rundgang_sprung.py'; open(q,'w',encoding='utf-8').write(c)
+        try: a=subprocess.run(['python','-X','utf8','@@wurzel@@/Werkzeug/ue.py','py',q],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=25,creationflags=0x08000000).stdout or ''
+        except Exception: a=''
+        if 'gesprungen' not in a: f.after(0,lambda:ort_text.config(text='Der Editor ist nicht offen oder gerade beschäftigt'))
+    threading.Thread(target=los,daemon=True).start()
+tour=tk.Frame(f,bg='#14211c'); tour.pack(fill='x',padx=14,pady=(8,0)); K_=dict(font=('Segoe UI Semibold',11),bg='#26382f',fg='white',activebackground='#3a4a42',activeforeground='white',relief='flat'); tk.Button(tour,text='◀  Ort zurück',command=lambda:springe(-1),**K_).pack(side='left',expand=True,fill='x',padx=(0,4)); tk.Button(tour,text='Nächster Ort  ▶',command=lambda:springe(1),**K_).pack(side='left',expand=True,fill='x',padx=(4,0)); ort_text=tk.Label(f,text='Rundgang zu den neuen Orten',font=('Segoe UI',10),fg='#cfe3d8',bg='#14211c',wraplength=400,justify='left',anchor='w'); ort_text.pack(fill='x',padx=16,pady=(4,0))
+knopf=tk.Button(f,text='🎤  F9 halten und sprechen',font=('Segoe UI Semibold',17),bg='#2f7d57',fg='white',activebackground='#3a9a6b',activeforeground='white',relief='flat',command=starte); knopf.pack(fill='x',padx=14,pady=(14,6),ipady=8)
+pegel=tk.Canvas(f,height=6,bg='#22332c',highlightthickness=0); pegel.pack(fill='x',padx=14); satz=tk.Label(f,text='',font=('Segoe UI',14),bg='#14211c',fg='#ffffff',wraplength=400,justify='left'); satz.pack(anchor='w',padx=14,pady=(10,2))
+stand=tk.Label(f,text='Startet …',font=S,bg='#14211c',fg='#a9c7b8',wraplength=400,justify='left'); stand.pack(anchor='w',padx=14)
+r=tk.Frame(f,bg='#14211c'); r.pack(side='bottom',fill='x',padx=14,pady=12)
+for t,b in(('↶ Zurück','rückgängig'),('↷ Vor','wiederherstellen'),('Stand sichern','speichern'),('Alles normal','alles normal')): tk.Button(r,text=t,font=S,bg='#26382f',fg='white',relief='flat',command=lambda b=b:starte('text',b)).pack(side='left',expand=True,fill='x',padx=3,ipady=4)
+hilfe=tk.Label(f,text='F9 fotografiert deine Ansicht. Sag dann zum Beispiel: „hier weniger Gras“, „der Baum da schwebt“ (geht an Claude) oder „etwas Nebel“, „Abend“, „rückgängig“ (sofort).',font=('Segoe UI',9),bg='#14211c',fg='#7f9b8e',wraplength=400,justify='left'); hilfe.pack(side='bottom',anchor='w',padx=14)
+def takt():
+    while not anzeige.empty():
+        a,x=anzeige.get()
+        if a=='pegel': pegel.delete('all'); pegel.create_rectangle(0,0,pegel.winfo_width()*x,6,fill='#7be0a9',width=0)
+        elif a=='da': schalte(True)
+        elif a=='satz': satz.config(text=f'„{x}“')
+        else: stand.config(text=x,fg='#ff9d8a' if a=='fehler' else '#8df0bb' if a=='fertig' else '#ffffff' if a=='hoeren' else '#a9c7b8'); knopf.config(bg='#c0533f' if a=='hoeren' else '#2f7d57')
+    f.after(60,takt)
+uhr(); threading.Thread(target=arbeiter,daemon=True).start(); threading.Thread(target=taste,daemon=True).start(); f.update(); FENSTER=ctypes.windll.user32.GetParent(f.winfo_id()); hier.VERBERGEN=lambda an:ctypes.windll.user32.SetWindowDisplayAffinity(FENSTER,0x11 if an else 0); takt(); f.mainloop()      # nur beim F9-Foto unsichtbar, sonst auch in der Fernansicht zu sehen

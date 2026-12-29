@@ -1,0 +1,43 @@
+"""Akteure wirklich loeschen. Unreal laesst die Datei in __ExternalActors__ liegen und laedt sie beim naechsten Start wieder; solange die Karte offen ist, haelt es sie ausserdem fest.
+Darum: Akteur entfernen, Datei loeschen oder vormerken. `python ue_weg.py` loescht das Vorgemerkte, sobald Unreal zu ist (macht auto_kette.sh)."""
+import os
+W = '@@wurzel@@/Projekt/Content/'; LISTE = '@@wurzel@@/Zwischenspeicher/loeschliste.txt'
+
+def gueltig(f):
+    wurzel=os.path.normcase(os.path.realpath(os.path.join(W, '__ExternalActors__')))
+    ziel=os.path.normcase(os.path.realpath(f))
+    return (ziel.startswith(wurzel+os.sep) and ziel.endswith('.uasset')
+            and ':' not in os.path.splitdrive(ziel)[1] and '..' not in f.replace('\\','/').split('/'))
+
+def _weg(s, a):
+    paket=a.get_package().get_name()
+    f=W+paket[6:]+'.uasset'
+    r=s.destroy_actor(a)
+    if r and paket.startswith('/Game/__ExternalActors__/') and gueltig(f) and os.path.exists(f):
+        try: os.remove(f)
+        except OSError:
+            with open(LISTE,'a',encoding='utf-8') as l: l.write(f+'\n')
+    return r
+
+def aufraeumen():
+    from prozesse import bild
+    try:
+        _, liste, unklar = bild('@@editor@@', alle=True)
+    except (OSError, RuntimeError) as e:
+        raise SystemExit(f'Prozessliste nicht lesbar: {e}')
+    eigene = {'@@uproject@@'.casefold(), '@@projektlaufwerk@@/@@kennung@@.uproject'.casefold()}
+    if unklar or any(p['pfad'].casefold() in eigene for p in liste):
+        raise SystemExit('Eigener Unreal-Editor ist noch offen oder Prozessliste unvollständig')
+    if not os.path.exists(LISTE): return
+    with open(LISTE,encoding='utf-8') as liste:
+        dateien=sorted(set(liste.read().splitlines())-{''})
+    if not all(map(gueltig,dateien)): raise SystemExit('Ungültiger Pfad in der Löschliste')
+    n=0
+    for f in dateien:
+        if os.path.exists(f): os.remove(f); n+=1
+    os.replace(LISTE,LISTE+'.erledigt')
+    print(f'{n} alte Kartendateien geloescht')
+
+if __name__ == '__main__':
+    from ue import exklusiv
+    with exklusiv(): aufraeumen()

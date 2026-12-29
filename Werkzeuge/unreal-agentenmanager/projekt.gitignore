@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+ue_pakete/
+sprache/.venv/
+sprache/modelle/
+*.log
+bau/.lauf*
+*.exe
+*.dll
+*.bin
+*.wav
+einstellungen.json
+unreal_projekte.json
+*.lck
+.wechsel-*

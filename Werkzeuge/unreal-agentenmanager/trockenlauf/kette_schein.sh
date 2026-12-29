@@ -1,5 +1,6 @@
+#!/bin/bash
 # Vorspann für jede bash-Kette der Vorprüfung (kette_umbau.py setzt ihn davor): Schreiben geht in den Schattenordner, Lesen nimmt zuerst den Schatten. SCHATTEN, KHIER (Ordner der Prüfung), KAUF (Liste der Unreal-Aufrufe) kommen aus der Umgebung.
-# Was hier durchrutscht, verhindert Windows (schreibsperre.py) und steht dann als „Permission denied“ in der Ausgabe.
+# Die Schreibsperre allein verhindert keine Prozessstarts. Nur umgebaute Ketten zulassen.
 SPERRPY="$KHIER/sperrpy.sh"
 _p(){ local p=${1//\\//} a=() q; case "$p" in /dev/*) REPLY=$p; return 1;; /[a-zA-Z]/*) p="${p:1:1}:${p:2}";; [a-zA-Z]:/*) ;; /*) REPLY=$p; return 1;; *) p="$PWD/$p"; p="${p:1:1}:${p:2}";; esac
  local IFS=/; set -f; for q in $p; do case "$q" in ''|.) ;; ..) [ ${#a[@]} -gt 1 ] && unset "a[$((${#a[@]}-1))]";; *) a+=("$q");; esac; done; set +f; p="${a[*]}"; REPLY="${p^}"; }
@@ -24,4 +25,7 @@ bash(){ local a=(); while builtin [ $# -gt 0 ]; do case "$1" in -n) command bash
  case "$1" in *ue_lang.sh) shift; ue_schein "$@"; return;; *neustart*.sh) _weg "$1"; return 0;; esac; local f=$1; shift; _umbau "$f" || return 1; command bash "${a[@]}" "$REPLY" "$@"; }      # verschachtelte Skripte: gleich umgebaut, im selben Schatten
 sh(){ bash "$@"; }
 _QUELLE=; _q(){ _umbau "$1"; _QUELLE=$REPLY; }
-for _b in cl.exe cl link.exe msbuild dotnet dxc dxc.exe taskkill powershell pwsh cmd curl git start explorer net sc reg schtasks robocopy xcopy; do eval "$_b(){ _weg $_b; }"; done; unset _b
+for _b in cl.exe cl link.exe msbuild dotnet dxc dxc.exe taskkill powershell pwsh cmd curl git start explorer net sc reg schtasks robocopy xcopy; do
+    eval "$_b(){ _weg $_b; }"
+    case "$_b" in *.exe) ;; *) eval "$_b.exe(){ _weg $_b.exe; }";; esac
+done; unset _b

@@ -2,7 +2,7 @@
 name: unreal-3d-welt
 description: >
   Arbeitsweise für Unreal-Engine-3D-Projekte: richtet ein neues Projekt ein oder nimmt ein laufendes wieder auf, startet und
-  prüft alle Wächter, verteilt Arbeit an Astra (codex) und Neon (agy) in xhigh und nutzt alle Kontingente bis zum
+  prüft alle Wächter, verteilt Arbeit an Astra (codex) und Neon (agy) in xhigh, dazu passende Prüfaufgaben an Kimi (kimi, K3.2 Flash) und nutzt alle Kontingente bis zum
   Zurücksetzen voll aus; Claude leitet. IMMER nutzen bei „Unreal-Projekt“, „neues Spiel in Unreal“, „3D-Welt“, „Unreal starten“,
   „mach weiter mit dem Unreal-Projekt“, nach jedem Start, Resume und jeder Kontextverdichtung in einem Unreal-Projekt, und wenn
   der Arbeitsordner eine .uproject-Datei enthält. NICHT für andere Projekte: keine Apps, keine Webseiten, kein 3D-Druck,
@@ -58,41 +58,45 @@ Windows und Claude Code: nur nach ausdrücklichem Ja des Besitzers.
 | **Claude** | plant, verteilt nach Stärken, prüft jedes Ergebnis selbst, baut ein, entscheidet, spricht mit dem Besitzer | diese Sitzung |
 | **Astra** (OpenAI, `codex`) | feste Partner-KI, immer xhigh | `bash W/partner.sh astra <thema> <nachricht.md> [neu]` |
 | **Neon** (Google, `agy`) | feste Partner-KI, immer xhigh | `bash W/partner.sh neon <thema> <nachricht.md> [neu]` |
+| **Kimi** (Moonshot AI, `kimi`, `kimi-code/k3.2-flash`) | fester Lese-, Prüf- und Recherchehelfer, Denkstufe `high`, **ohne Projektschreibrecht**, nur für Aufgabenarten auf seiner Freigabeliste | `bash W/partner.sh kimi <thema> <nachricht.md> [neu] [--lesen <Ordner>]` |
 | **eigene Helfer** | Aufgaben, die Werkzeuge dieser Sitzung brauchen | Opus, Effort high; je höchstens rund 500.000 Token, höchstens vier neben den Dauerrollen |
-| **eigene Recherche** | nur, was Neon nicht kann | Sonnet, Effort xhigh |
+| **eigene Recherche** | nur, was Neon und Kimi nicht können | Sonnet, Effort xhigh |
 
-- Die Denkstufe der Partner ist fest eingebaut. Keine niedrigere Stufe einstellen, auch nicht zum Sparen: strecken statt absenken.
-- Je Thema ein Ordner `Z/<astra|neon>_<thema>` mit eigenem Gespräch. Immer im Hintergrund starten, mehrere Themen gleichzeitig.
+- Die Denkstufe von Astra und Neon ist fest `xhigh`, bei Kimi fest `high` (`KIMI_MODEL_THINKING_EFFORT=high`, nie `max` wegen 3,4× Verbosity; `~/.kimi-code/config.toml` nie ändern). Keine niedrigere Stufe zum Sparen einstellen: strecken statt absenken.
+- Je Thema ein Ordner `Z/<astra|neon|kimi>_<thema>` mit eigenem Gespräch. Immer im Hintergrund starten, mehrere Themen gleichzeitig (Speicherschutz: `platz()` und Höchstzahl laufender Partner beachten).
 - Ist das Gespräch eines Partners voll: `uebergabe.md` von ihm schreiben lassen, dann mit `neu` weiter.
 - Ein Partner entscheidet nichts und spricht nicht mit dem Besitzer. Sein „fertig“ ist eine Behauptung, bis Claude es geprüft hat.
-- Partner ändern Projektdateien nur über `W/schreibrecht.py` (sperren, sichern, Rückweg). Unreal starten, bauen, Karten ändern, committen,
-  pushen und Prozesse beenden nur im ausdrücklichen Auftrag der Leitung. Claude und eigene Helfer nehmen sich Dateien auf demselben Weg.
+- **Astra und Neon** ändern Projektdateien nur über `W/schreibrecht.py` (sperren, sichern, Rückweg). Unreal starten, bauen, Karten ändern, committen, pushen und Prozesse beenden nur im ausdrücklichen Auftrag der Leitung.
+- **Sonderregeln für Kimi (streng):**
+  - **Kein Schreibrecht am Projekt:** `W/schreibrecht.py` lehnt `kimi` ab. Kimi startet mit eingeschränkter Agentendatei (`--agent-file vorlagen/kimi_agent.md`), gesperrten Schreib-/Shell-Werkzeugen (`KIMI_CODE_TOOLS_DISABLED`), Prüfsummenvergleich von `Source`/`Config`/`Werkzeug` vor und nach jedem Lauf sowie Tool-Call-Lese-Audit auf `stream-json`. Schreibende Arbeit an C++, Shadern und Karten ist gesperrt.
+  - **Freigabeliste (`partner.kimi.aufgabenarten`):** Vorgabe in neuen Projekten sind die in blinden Proben bestandenen Arten `codepruefung`, `datenrechnung`, `recherche` (29.12.2026). `bildkritik` ist nach zwei Proben durchgefallen und gesperrt. Weitere Arten erst nach eigener blinder Probe. Jeder Kimi-Schlangenauftrag muss in der ersten Zeile `ART: <aufgabenart>` tragen; alles andere bleibt liegen und wird gemeldet.
+  - **Leseordner eng halten:** Nur ausdrücklich benötigte Ordner (`LESEN: <Pfad>` / `--lesen`) übergeben; Lesen außerhalb übergebener Ordner wird im `stream-json`-Audit gemeldet.
+  - **Abnahmepflicht & automatische Sperre:** Jedes Kimi-Ergebnis trägt den Stand **ungeprüft**, bis Claude es über `W/partner_schlange.py abnahme ok|durchgefallen <art>` bewertet. Zwei nicht bestandene Abnahmen in einer Aufgabenart nehmen diese Art automatisch von der Freigabeliste (`KIMI ART GESPERRT`).
+  - **Datenschutz (Privat-Abo):** Keine Bilder mit MetaHuman-Figuren und keine Bilder von Personen an Kimi, solange die Trainingsnutzung im Privat-Abo nicht nachweislich abgeschaltet ist (`training_abgeschaltet: true`). Keine Zugangsdaten, Spielstände oder persönlichen Angaben.
 
 **Verteilregel nach Stärken:** `references/staerken.md`.
 
 ## 5. Punktlandung aller Kontingente
 
-Ziel: Claude, Astra und Neon sind zum Zurücksetzen **genau aufgebraucht**. Keine Reserve, aber auch nicht zu früh leer.
-Der Kontingentwächter vergleicht alle fünf Minuten Soll und Ist (`Protokolle/KONTINGENTSTAND.md`) und meldet über den Monitor. Den Stand
-von Claude trägt die Regelprüfung alle 20 Minuten ein, sonst gilt er nach einer Stunde als veraltet:
-`python -X utf8 W/kontingentwacht.py claude <Prozent> "<TT.MM.JJJJ HH:MM>" <laufende Helfer>`.
+Ziel: Claude, Astra und Neon sind zum Zurücksetzen **genau aufgebraucht** (keine Reserve, aber nicht zu früh leer). **Kimi wird NICHT künstlich aufgebraucht:** Es bekommt ausschließlich Aufgaben aus seiner Freigabeliste, die es nachweislich gut kann („nur das an Kimi geben, was Kimi gut kann“).
+
+Der Kontingentwächter vergleicht alle fünf Minuten Soll und Ist (`Protokolle/KONTINGENTSTAND.md`) und meldet über den Monitor. Die Regelprüfung trägt alle 20 Minuten Claude und (solange kein freigegebener CLI-Abruf aktiv ist) Kimi mit echten Rücksetzzeiten ein:
+- Claude: `python -X utf8 W/kontingentwacht.py claude <Prozent> "<TT.MM.JJJJ HH:MM>" <laufende Helfer>`
+- Kimi (Monat + 5 Stunden): `python -X utf8 W/kontingentwacht.py kimi <Monat%> "<TT.MM.JJJJ HH:MM>" <5h%> "<TT.MM.JJJJ HH:MM>"`
 
 | Meldung | Sofort tun |
 |---|---|
-| **zu langsam** | mehr Aufträge: bei Astra und Neon Schlange füllen und Teilaufgaben abgeben; bei Claude einen Helfer mehr, nächsten Fahrplanpunkt vorziehen, Prüfungen vertiefen |
+| **zu langsam** | **Claude, Astra, Neon:** mehr Aufträge (Schlange füllen, Teilaufgaben abgeben, Prüfungen vertiefen). **Kimi:** **nur Hinweis im Stand, KEIN Alarm und NIE Grund für mehr oder andere Arbeit!** |
 | **zu schnell** | laufende Aufträge zu Ende bringen, keine neuen; Arbeit zu der KI mit freiem Kontingent verlagern. Nie Qualität oder Denkstufe senken |
 | **zurückgesetzt** | sofort wieder nach dem neuen Soll arbeiten, gestreckte Aufträge zuerst |
 | **Grenze** | nur noch Meldungen des Besitzers; alles andere zu den anderen KIs; Übergabe aktuell halten |
-| **5-Stunden-Fenster voll** | bis dahin die anderen KIs nehmen; die Wochenmenge ist davon unberührt |
-| **nicht lesbar, veraltet** | Quelle prüfen oder Stand eintragen, bis dahin vorsichtig weiter |
+| **5-Stunden-Fenster voll** | bis zur Rücksetzzeit die anderen KIs nehmen; die Wochen- bzw. Monatsmenge bleibt unberührt |
+| **nicht angemeldet** | **sofortiger Alarm:** Besitzer informieren bzw. Anmeldung (`kimi login` o. Ä.) klären; Kimi-Schlange pausiert |
+| **nicht lesbar, veraltet** | Quelle prüfen oder echten Stand eintragen (nie raten), bis dahin vorsichtig weiter |
 
-Sinnvoll ausschöpfen, nicht verbrennen: Jeder Auftrag muss den Fahrplan, die Realitätstreue oder die Leistung voranbringen. Auch Speicher,
-Prozessor und Grafikkarte begrenzen die Zahl der Läufe.
+Sinnvoll ausschöpfen, nicht verbrennen: Jeder Auftrag muss den Fahrplan, die Realitätstreue oder die Leistung voranbringen. Speicher, Prozessor und Grafikkarte begrenzen die Zahl gleichzeitiger Läufe (`platz()` + `schlange.max_gesamt`).
 
-**Rund um die Uhr:** Realitätsagenten und Recherchen laufen dauernd bei Astra und Neon über die Partner-Schlange:
-`Z/partner_schlange/<neon|astra>/<Rang>_<thema>.md` ablegen, sie startet nach Kontingentlage, legt Fertiges in `fertig/` und meldet es. Themen
-(Landschaft, Wasser, Wetter, Straßen, Gebäude, Menschen, Klang, Leistung, Bildvergleich, beste Anleitungen auf YouTube) stehen in
-`realitaetsagenten.md` im Projekt; `partner_schlange.py fuellen <neon|astra> [Thema …]` reiht die nächste Runde ein. **Die Schlange läuft nie leer.**
+**Rund um die Uhr:** Realitätsagenten und Recherchen laufen dauernd bei **Astra und Neon** über die Partner-Schlange (`Z/partner_schlange/<neon|astra>/<Rang>_<thema>.md`; `partner_schlange.py fuellen <neon|astra>`). **Automatisches Füllen gilt für Kimi nicht** — Kimi erhält nur gezielte, passende Aufträge mit `ART: <aufgabenart>` in `Z/partner_schlange/kimi/`.
 
 ## 6. Ablauf je Punkt
 

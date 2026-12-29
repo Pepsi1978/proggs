@@ -1,0 +1,21 @@
+"""Vorbau teilt die Projekt- und Quellsperre mit dem regulären Bau."""
+import os, sys
+from pathlib import Path
+from ue import exklusiv, ZWISCHEN
+from schreibrecht import quellfrei
+import figur_einbauen as figur
+
+
+def vorbau(kerne):
+    if not 1<=kerne<=@@bau_parallel@@: raise ValueError('Ungültige Kernzahl')
+    with exklusiv(), quellfrei():
+        if figur.editor_laeuft() or any((ZWISCHEN/n).exists() for n in ('@@pausendatei@@','UE_AUFTRAG_UNKLAR','BAU_LAEUFT')):
+            raise SystemExit('HALT: Spiel, Editor oder Bau belegt')
+        marke=ZWISCHEN/'BAU_NOETIG'
+        zeit=marke.stat().st_mtime_ns if marke.exists() else None
+        figur.bauen(kerne,'vorbau.log')
+        if zeit and marke.exists() and marke.stat().st_mtime_ns==zeit: marke.unlink()
+    print('VORBAU GUT')
+
+
+if __name__=='__main__': vorbau(int(sys.argv[1]) if len(sys.argv)>1 else 3)

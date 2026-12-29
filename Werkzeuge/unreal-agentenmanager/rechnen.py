@@ -7,8 +7,8 @@
 # VORPRÜFUNG vor dem Anstellen (rechnen_vorpruefung.py): Syntax von Kette und Python, fehlende Skripte und Module, unbekannte Namen. Befund = sofort Ende 64 statt nach langem Warten. Abschalten: --ohne-pruefung
 # KURZSPUR: Läufe, die gelernt höchstens 60 s und 4 GB brauchen, kommen vor und dürfen einen Platz mehr nutzen.
 # Protokoll je Lauf: rechnen_protokoll.csv (Zeit;Name;Wartezeit s;Dauer s;Spitze GB;Rückgabe;Art;Rechenzeit s;Grenze GB;Vermerk;Wartegrund;Befehl). Obergrenze der Plätze: rechenplaetze.txt
-import sys,os,time,re,json,hashlib,msvcrt,subprocess,ctypes,ctypes.wintypes as w
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from einstellungen import E as EIN,P as Q,Z,hier; Z=Z.rstrip('/'); RE=EIN['rechnen']; KA=EIN['karte']; S=RE['sperre'].rstrip('/'); BASH=EIN['programme']['bash']; os.makedirs(S,exist_ok=True); k=ctypes.WinDLL('kernel32',use_last_error=True); MAX=RE['plaetze_hoechstens']
+import sys,os,stat,time,re,json,hashlib,msvcrt,subprocess,ctypes,ctypes.wintypes as w
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from einstellungen import E as EIN,P as Q,Z,hier; from wachhilfe import atomar as _atomar; Z=Z.rstrip('/'); RE=EIN['rechnen']; KA=EIN['karte']; S=RE['sperre'].rstrip('/'); BASH=EIN['programme']['bash']; os.makedirs(S,exist_ok=True); k=ctypes.WinDLL('kernel32',use_last_error=True); MAX=RE['plaetze_hoechstens']
 HOECHST=float(RE['hoechst_gb']); STUFEN=tuple(q for q in (4,8,12,16,20,24,32,48,64) if q<=HOECHST) or (HOECHST,); RESERVE=float(os.environ.get('RECHNEN_RESERVE',RE['reserve_gb'])); RESERVE_ZUSAGE=float(RE['reserve_zusage_gb']); LUFT=4.      # LUFT: so viel soll ein Lauf bis zu seiner Grenze immer haben
 class M(ctypes.Structure): _fields_=[('l',w.DWORD),('p',w.DWORD)]+[(n,ctypes.c_ulonglong) for n in 'abcdefg']
 def speicher():
@@ -20,7 +20,10 @@ def last():
 def obergrenze():
     try: return max(1,min(MAX,int(open(Z+'/rechenplaetze.txt').read().split()[0])))
     except Exception: return RE['plaetze']
-arg=sys.argv[1:sys.argv.index('--')]; name=arg[0]; GB=min(HOECHST,float(arg[arg.index('--gb')+1])) if '--gb' in arg else 8.
+arg=sys.argv[1:sys.argv.index('--')]; name=arg[0]; GB=float(arg[arg.index('--gb')+1]) if '--gb' in arg else min(8.,HOECHST)
+if not 0 < GB < float('inf') or not 0 < HOECHST < float('inf'):
+    raise SystemExit('Ungültige Speichergrenze')
+GB=min(GB,HOECHST)
 bef=sys.argv[sys.argv.index('--')+1:]; bef[0]=BASH if bef[0] in ('bash','sh') else bef[0]; t0=time.time(); h=None
 
 # ---------------------------------------------------------------- Vorprüfung: scheitert ein Lauf sicher, dann jetzt und nicht nach der Warteschlange
@@ -49,7 +52,12 @@ def gelernt():      # (Bedarf GB, Dauer s, Herkunft); zuerst derselbe Befehl, so
         with open(LERN,'rb') as f: f.seek(0,2); f.seek(max(0,f.tell()-3000000)); L=[q.split(';') for q in f.read().decode('utf-8','replace').splitlines()]
     except OSError: return None,None,'unbekannt'
     if '-' in bef[1:]: return None,None,'unbekannt'      # Programmtext über die Eingabe: jedes Mal ein anderer
-    L=[q for q in L if len(q)==8 and float(q[3])<=HOECHST]      # Anforderungen über der Höchstgrenze sind Fehler im Skript (falsche Form eines Feldes), daraus wird nichts gelernt
+    def gueltig(q):
+        try:
+            return (len(q)==8 and 0<=float(q[3])<=HOECHST and 0<float(q[4])<float('inf')
+                    and q[6] in ('0','1') and 0<=float(q[7])<float('inf'))
+        except ValueError: return False
+    L=[q for q in L if gueltig(q)]      # Anforderungen über der Höchstgrenze sind Fehler im Skript (falsche Form eines Feldes), daraus wird nichts gelernt
     for sp,wert,n,her in((1,GENAU,8,'derselbe Befehl'),(2,GROB,12,'dasselbe Skript')):
         q=[r for r in L if r[sp]==wert][-n:]
         if q:
@@ -72,7 +80,7 @@ def melde_stau(gr):
     global SEIT
     if gr!='Speicher' or ERWARTET<=KLEIN: SEIT=None; return
     SEIT=SEIT or time.time()
-    try: t=f'{S}/stau.{os.getpid()}'; open(t,'w').write(json.dumps(dict(pid=os.getpid(),name=name,braucht=ERWARTET,zeit=time.time(),seit=SEIT))); os.replace(t,S+'/stau.json')
+    try: _atomar(S+'/stau.json', json.dumps(dict(pid=os.getpid(),name=name,braucht=ERWARTET,zeit=time.time(),seit=SEIT)))
     except OSError: pass
 def vorbei():      # ich bin klein, vorn ist Stau: nur einer rückt je Augenblick nach
     if ERWARTET>KLEIN or not stau(): return None
@@ -97,8 +105,42 @@ def offen(ohne=None):      # was laufenden Läufen zugesagt ist, sie aber noch n
         if time.time()-d['zeit']<30: s+=max(0.,d['erwartet']-d['ist'])      # älter als 30 s: der Lauf ist weg
     return s
 def melde(i,erwartet,ist,**mehr):      # mehr: cpu und io des ganzen Laufs samt Kindern, daran erkennt der Agentenmanager Stillstand
-    try: t=bedarfsdatei(i)+f'.{os.getpid()}'; open(t,'w').write(json.dumps(dict(name=name,pid=os.getpid(),erwartet=erwartet,ist=ist,zeit=time.time(),**mehr))); os.replace(t,bedarfsdatei(i))
-    except OSError: pass
+    try: _atomar(bedarfsdatei(i), json.dumps(dict(name=name,pid=os.getpid(),erwartet=erwartet,ist=ist,zeit=time.time(),**mehr)))
+    except OSError as e:
+        print('RECHNEN: Zusage nicht gespeichert:',e,file=sys.stderr,flush=True)
+        return False
+    return True
+
+def zuteilen(grenze):
+    # Vorderster und Nachrücker können nach der Prozessorprobe dasselbe freie RAM sehen.
+    with open(S+'/zuteilung.txt','a+b') as sperre:
+        sperre.seek(0)
+        try: msvcrt.locking(sperre.fileno(),msvcrt.LK_NBLCK,1)
+        except OSError: return None
+        a,b=speicher()
+        da=min(a-RESERVE,b-RESERVE_ZUSAGE)-offen()
+        if da<ERWARTET: return None
+        q=greife()
+        if not q: return None
+        f,i=q
+        if not melde(i,ERWARTET,0.):
+            f.close()
+            return None
+        return f,i,max(ERWARTET,min(grenze,da))
+def erhoehen(ziel,ist,grenze,setzen):
+    with open(S+'/zuteilung.txt','a+b') as sperre:
+        sperre.seek(0)
+        try: msvcrt.locking(sperre.fileno(),msvcrt.LK_NBLCK,1)
+        except OSError: return None
+        a,b=speicher()
+        frei=min(a-RESERVE,b-RESERVE_ZUSAGE)-offen(platz)
+        if frei<ziel-ist or not melde(platz,ziel,ist): return None
+        if not setzen(ziel):
+            melde(platz,grenze,ist)
+            return None
+        return ziel
+
+
 def greife():
     frei=[]; belegt=0
     for i in range(MAX):
@@ -116,8 +158,8 @@ while h is None:
         if da<ERWARTET: gr='Speicher'
         elif last()>=(.97 if KURZ else .9): gr='Prozessor'
         else:
-            q=greife(); gr='Platz'
-            if q: h,platz=q; GRENZE=max(ERWARTET,min(GRENZE,da)); melde(platz,ERWARTET,0.); time.sleep(2)      # dem Nachbarn Zeit lassen, seinen Speicher wirklich zu belegen, bevor der Nächste prüft
+            q=zuteilen(GRENZE); gr='Platz'
+            if q: h,platz,GRENZE=q; time.sleep(2)      # dem Nachbarn Zeit lassen, seinen Speicher wirklich zu belegen, bevor der Nächste prüft
     if vorn: melde_stau(gr)
     if nach: nach.close(); nach=None
     if h is None:
@@ -133,27 +175,25 @@ class X(ctypes.Structure): _fields_=[('b',B),('io',ctypes.c_ulonglong*6),('pm',c
 class C(ctypes.Structure): _fields_=[('key',ctypes.c_void_p),('port',w.HANDLE)]
 KERNE=RE['kerne_je_lauf']; k.CreateJobObjectW.restype=w.HANDLE; k.SetInformationJobObject.argtypes=[w.HANDLE,ctypes.c_int,ctypes.c_void_p,w.DWORD]; k.AssignProcessToJobObject.argtypes=[w.HANDLE,w.HANDLE]; k.QueryInformationJobObject.argtypes=[w.HANDLE,ctypes.c_int,ctypes.c_void_p,w.DWORD,ctypes.c_void_p]
 k.CreateIoCompletionPort.restype=w.HANDLE; k.CreateIoCompletionPort.argtypes=[w.HANDLE,w.HANDLE,ctypes.c_void_p,w.DWORD]; k.GetQueuedCompletionStatus.argtypes=[w.HANDLE,ctypes.POINTER(w.DWORD),ctypes.POINTER(ctypes.c_void_p),ctypes.POINTER(ctypes.c_void_p),w.DWORD]
-k.TerminateJobObject.argtypes=[w.HANDLE,w.UINT]; k.OpenProcess.restype=w.HANDLE; k.OpenProcess.argtypes=[w.DWORD,w.BOOL,w.DWORD]; k.GetExitCodeProcess.argtypes=[w.HANDLE,ctypes.POINTER(w.DWORD)]; k.CloseHandle.argtypes=[w.HANDLE]; nt=ctypes.WinDLL('ntdll'); nt.NtResumeProcess.argtypes=[w.HANDLE]
+k.OpenProcess.restype=w.HANDLE; k.OpenProcess.argtypes=[w.DWORD,w.BOOL,w.DWORD]; k.GetExitCodeProcess.argtypes=[w.HANDLE,ctypes.POINTER(w.DWORD)]; k.CloseHandle.argtypes=[w.HANDLE]; nt=ctypes.WinDLL('ntdll'); nt.NtResumeProcess.argtypes=[w.HANDLE]
 n_=os.cpu_count() or 8; eng=vorrang()<2 and KERNE+4<n_<=64      # höchstens 12 Kerne je Lauf; nur der Einbau („!name“) darf alle
 e=dict(os.environ,**{q+'_NUM_THREADS':str(RE['faeden_je_lauf']) for q in ('OMP','OPENBLAS','MKL','NUMEXPR')},OMP_WAIT_POLICY=os.environ.get('OMP_WAIT_POLICY','PASSIVE'))      # wartende Rechenfäden schlafen: numba startet so viele Fäden, wie der Rechner Kerne hat, auch wenn der Lauf nur wenige bekommt; aktives Warten machte kleine Aufrufe hundertmal langsamer. Ergebnis bitgleich
 # KARTE : Blender-Bilder zeichnet die Grafikkarte, solange niemand spielt und genug Grafikspeicher frei ist. Ein Lauf zugleich; sonst wie bisher Prozessor. Abschalten: Datei KARTE_AUS oder --ohne-karte
 kf=None
 def karte_frei():
-    if '--ohne-karte' in arg or os.path.exists(Z+'/KARTE_AUS') or os.path.exists(Z+'/PAUSE'): return False
-    try:      # in rund 10 ms, siehe unreal_lage.py; der alte Weg darunter bleibt als Ersatz
+    if '--ohne-karte' in arg or os.path.exists(Z+'/KARTE_AUS') or os.path.exists(Z+'/'+EIN.get('pausendatei','PAUSE')): return False
+    try:      # in rund 10 ms, siehe unreal_lage.py; bei ungewisser Lage nur Prozessor
         import unreal_lage as ul; ul.NAME=EIN['unreal']['editor_prozess']; ul.GRENZE_GB=float(KA.get('editor_gb',25)); f=ul.frei_mb()
         if f is not None: return f>=KA['frei_mb'] and not ul.besetzt()
-    except Exception: pass
-    try:
-        if float(subprocess.run(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=8,creationflags=0x08000000).stdout.split()[0])<KA['frei_mb']: return False
-        return 'JA' not in subprocess.run(['powershell.exe','-NoProfile','-Command',"if(Get-CimInstance Win32_Process -Filter \"Name='"+EIN['unreal']['editor_prozess']+"'\" | ? CommandLine -match ' -game'){'JA'}"],capture_output=True,text=True,timeout=20,creationflags=0x08000000).stdout
-    except Exception: return False
+    except Exception as e:
+        print('KARTE: Unreal-Status nicht lesbar, nur Prozessor',e,flush=True)
+    return False
 LEIH=os.path.isdir(hier+'blender_skripte') and ('--ohne-karte' not in arg or os.path.exists(Z+'/KARTE_LEIHEN_ALLE'))      # auch ein einzelner Blender-Lauf nimmt sich die Karte nur je Bild, statt sie beim Laden und Bauen der Szene festzuhalten
 if (bef[0].lower().replace('\\','/').endswith('blender.exe') and not LEIH or '--karte' in arg) and karte_frei():
     kf=open(S+'/karte.txt','a+')
     try: msvcrt.locking(kf.fileno(),msvcrt.LK_NBLCK,1)
     except OSError: kf.close(); kf=None
-if LEIH: e.update(KARTE_LEIHEN='1',BLENDER_SYSTEM_SCRIPTS=hier+'blender_skripte',KARTE_ZWISCHEN=Z+'/',KARTE_SPERRE=S+'/karte_bild.txt',KARTE_FREI_MB=str(KA['frei_mb']),KARTE_ZUGLEICH=str(KA['bilder_zugleich']),KARTE_WARTEN=str(KA['warten_s']),KARTE_EDITOR=EIN['unreal']['editor_prozess'])      # KARTE LEIHEN: Jeder Blender, auch tief in einer bash-Kette und auch mit --karte (dort zeichnete früher der Prozessor), nimmt sich je Bild die Grafikkarte. CUDA nicht sperren, Blender liest die Sperre schon beim Start
+if LEIH: e.update(KARTE_LEIHEN='1',BLENDER_SYSTEM_SCRIPTS=hier+'blender_skripte',KARTE_ZWISCHEN=Z+'/',KARTE_PAUSE=EIN.get('pausendatei','PAUSE'),KARTE_SPERRE=S+'/karte_bild.txt',KARTE_FREI_MB=str(KA['frei_mb']),KARTE_ZUGLEICH=str(KA['bilder_zugleich']),KARTE_WARTEN=str(KA['warten_s']),KARTE_EDITOR=EIN['unreal']['editor_prozess'],KARTE_EDITOR_GB=str(KA.get('editor_gb',25)))      # KARTE LEIHEN: Jeder Blender, auch tief in einer bash-Kette und auch mit --karte (dort zeichnete früher der Prozessor), nimmt sich je Bild die Grafikkarte. CUDA nicht sperren, Blender liest die Sperre schon beim Start
 elif kf is None: e['CUDA_VISIBLE_DEVICES']='-1'
 elif bef[0].lower().endswith('blender.exe'):
     i=next((n for n,q in enumerate(bef) if q in('-P','--python','--python-expr')),len(bef)); bef[i:i]=['-P',hier+'blender_karte.py']
@@ -176,18 +216,47 @@ def text_sagt(stellen):      # True: Speicher, False: anderer Fehler, None: nich
     f=re.findall(r'^(?:[\w.]+\.)?(\w*(?:Error|Exception|Interrupt|Exit))\b.*$',t,re.M)      # letzte Fehlerzeile eines Tracebacks
     if 'Traceback' in t and f: return bool(SPEI.search([q for q in t.splitlines() if re.match(r'^(?:[\w.]+\.)?\w*(?:Error|Exception|Interrupt|Exit)\b',q)][-1]))
     return True if SPEI.search(t) else None
+def stdin_pipe():
+    """True, wenn stdin eine nicht positionierbare Pipe/FIFO/Socket ist (nach einmaligem Lesen erschöpft)."""
+    try:
+        st=os.fstat(0).st_mode
+        if stat.S_ISFIFO(st) or stat.S_ISSOCK(st): return True
+    except OSError: pass
+    try: return k.GetFileType(w.HANDLE(msvcrt.get_osfhandle(0)))==3
+    except (OSError,ValueError): return False
 def eingabe():
     try: return os.lseek(0,0,1)
     except OSError: return None
 
 def lauf(grenze,erwartet):
-    job=k.CreateJobObjectW(None,None); x=X(); x.b.fl=0x200|0x2000|(0x10 if eng else 0); x.b.af=((1<<KERNE)-1)<<(os.getpid()//4*4%(n_-KERNE+1)) if eng else 0
-    def setze(g): x.jm=int(g*2**30); return k.SetInformationJobObject(job,9,ctypes.byref(x),ctypes.sizeof(x))      # Speicher des ganzen Laufs begrenzt, endet mit diesem Prozess
-    setze(grenze); port=k.CreateIoCompletionPort(w.HANDLE(-1),None,None,1); c=C(1,port); k.SetInformationJobObject(job,7,ctypes.byref(c),ctypes.sizeof(c)); st=[datei_von(1),datei_von(2)]; t1=time.time()
+    job=k.CreateJobObjectW(None,None); x=X(); x.b.fl=0x200|(0x10 if eng else 0); x.b.af=((1<<KERNE)-1)<<(os.getpid()//4*4%(n_-KERNE+1)) if eng else 0
+    def setze(g): x.jm=int(g*2**30); return k.SetInformationJobObject(job,9,ctypes.byref(x),ctypes.sizeof(x))      # Speicher des ganzen Laufs begrenzt, keine Zwangsbeendigung beim Schließen des Handles
+    if not job or not setze(grenze):
+        if job: k.CloseHandle(job)
+        raise SystemExit('RECHNEN: Windows-Speichergrenze nicht eingerichtet')
+    port=k.CreateIoCompletionPort(w.HANDLE(-1),None,None,1)
+    c=C(1,port)
+    if not port or not k.SetInformationJobObject(job,7,ctypes.byref(c),ctypes.sizeof(c)):
+        if port: k.CloseHandle(port)
+        k.CloseHandle(job)
+        raise SystemExit('RECHNEN: Windows-Job nicht überwachbar')
+    st=[datei_von(1),datei_von(2)]; t1=time.time()
     try: p=subprocess.Popen(start,env=e,creationflags=0x40|4)      # angehalten starten, damit auch der erste Kindprozess sicher unter der Grenze liegt
-    except OSError as q: print('RECHNEN: Befehl lässt sich nicht starten:',q); sys.exit(127)
-    if not k.AssignProcessToJobObject(job,int(p._handle)): print('RECHNEN: Hinweis, keine Speichergrenze gesetzt')
-    nt.NtResumeProcess(int(p._handle)); kinder={}; kaputt=[]; abgelehnt=0; y=X(); mu=(ctypes.c_ulonglong*2)(); zz=(ctypes.c_ulonglong*12)(); n=0; gehoben=0; hoch=0.
+    except OSError as q:
+        k.CloseHandle(job); k.CloseHandle(port)
+        print('RECHNEN: Befehl lässt sich nicht starten:',q); sys.exit(127)
+    try:
+        if not k.AssignProcessToJobObject(job,int(p._handle)):
+            raise SystemExit('RECHNEN: Windows-Job abgelehnt, Befehl nicht ausgeführt')
+        if nt.NtResumeProcess(int(p._handle)) != 0:
+            raise SystemExit('RECHNEN: Windows konnte den Befehl nicht fortsetzen')
+    except BaseException:
+        p.terminate()  # ausschließlich der eigene, angehalten erzeugte Prozess
+        p.wait(timeout=10)
+        k.CloseHandle(job)
+        k.CloseHandle(port)
+        raise
+    kinder={}; kaputt=[]; abgelehnt=0; y=X(); mu=(ctypes.c_ulonglong*2)(); zz=(ctypes.c_ulonglong*12)(); n=0; gehoben=0; hoch=0.
     def lies():
         nonlocal abgelehnt
         a_=w.DWORD(); b_=ctypes.c_void_p(); c_=ctypes.c_void_p()
@@ -199,18 +268,32 @@ def lauf(grenze,erwartet):
             elif a_.value in(7,8) and c_.value in kinder:
                 q=kinder.pop(c_.value); r=w.DWORD(); k.GetExitCodeProcess(q,ctypes.byref(r)); k.CloseHandle(q)
                 if r.value and abgelehnt: kaputt.append(r.value)      # Kind endet mit Fehler, NACHDEM eine Zuteilung abgelehnt wurde
-    while True:
-        try: rc=p.wait(.25); break
-        except subprocess.TimeoutExpired: pass
-        lies(); n+=1; k.QueryInformationJobObject(job,28,ctypes.byref(mu),16,None); ist=mu[0]/2**30
-        if ist>grenze-LUFT and grenze<HOECHST:      # Grenze wächst mit, solange nach Abzug aller Zusagen genug frei bleibt
-            neu=min(HOECHST,ist+LUFT+2); a,b=speicher(); da=min(a-RESERVE,b-RESERVE_ZUSAGE)-offen(platz)
-            neu=min(neu,ist+max(0.,da))
-            if neu>grenze+.25 and setze(neu): grenze=neu; erwartet=max(erwartet,min(neu,ist+1)); gehoben+=1
-        hoch=max(hoch,ist)
-        if n%8==0: k.QueryInformationJobObject(job,8,ctypes.byref(zz),96,None); melde(platz,min(erwartet,hoch*1.3+1) if BEDARF is None and time.time()-t1>60 else erwartet,ist,cpu=(zz[0]+zz[1])/1e7,io=zz[9]+zz[10])      # nach 60 s zählt für die anderen der gezeigte Bedarf, nicht mehr die Vorgabe von 8 GB
-    lies(); k.QueryInformationJobObject(job,9,ctypes.byref(y),ctypes.sizeof(y),None); sp=y.pj/2**30; ac=(ctypes.c_longlong*6)(); k.QueryInformationJobObject(job,1,ctypes.byref(ac),48,None); cpu=(ac[0]+ac[1])/1e7      # echte Rechenzeit aller Kinder, auch der schon beendeten
-    k.TerminateJobObject(job,1); [k.CloseHandle(q) for q in kinder.values()]; k.CloseHandle(job); k.CloseHandle(port)
+    try:
+        while True:
+            try:
+                rc=p.wait(.25)
+                # Ein fertiges Elternprogramm kann noch schreibende Kinder haben.
+                statistik=(ctypes.c_ulonglong*6)()
+                if not k.QueryInformationJobObject(job,1,ctypes.byref(statistik),48,None):
+                    print('RECHNEN: Aktive Kinder nicht feststellbar, keine Wiederholung',file=sys.stderr,flush=True)
+                    raise SystemExit(74)
+                aktiv=ctypes.c_uint32.from_buffer(statistik,40).value
+                if aktiv==0:
+                    break
+                time.sleep(.25)
+            except subprocess.TimeoutExpired: pass
+            lies(); n+=1; k.QueryInformationJobObject(job,28,ctypes.byref(mu),16,None); ist=mu[0]/2**30
+            if ist>grenze-LUFT and grenze<HOECHST:      # Grenze wächst mit, solange nach Abzug aller Zusagen genug frei bleibt
+                neu=min(HOECHST,ist+LUFT+2)
+                if neu>grenze+.25 and erhoehen(neu,ist,grenze,setze):
+                    grenze=erwartet=neu
+                    gehoben+=1
+            hoch=max(hoch,ist)
+            if n%8==0: k.QueryInformationJobObject(job,8,ctypes.byref(zz),96,None); melde(platz,min(erwartet,hoch*1.3+1) if not gehoben and BEDARF is None and time.time()-t1>60 else erwartet,ist,cpu=(zz[0]+zz[1])/1e7,io=zz[9]+zz[10])      # nach 60 s zählt für die anderen der gezeigte Bedarf, nicht mehr die Vorgabe von 8 GB
+        lies(); k.QueryInformationJobObject(job,9,ctypes.byref(y),ctypes.sizeof(y),None); sp=y.pj/2**30; ac=(ctypes.c_longlong*6)(); k.QueryInformationJobObject(job,1,ctypes.byref(ac),48,None); cpu=(ac[0]+ac[1])/1e7      # echte Rechenzeit aller Kinder, auch der schon beendeten
+    finally:
+        for q in kinder.values(): k.CloseHandle(q)
+        k.CloseHandle(job); k.CloseHandle(port)
     tx=text_sagt(st); mem=bool(tx is not False and (rc and (abgelehnt or tx) or rc==0 and abgelehnt and kaputt))      # Ketten verschlucken den Fehler oft und melden 0: dann zählt das gescheiterte Kind
     if rc&0xffffffff in(0xC0000017,0xC000012D): mem=True      # Windows selbst: kein Speicher, Auslagerung voll
     return rc,sp,time.time()-t1,cpu,grenze,mem,bool(abgelehnt),gehoben
@@ -222,21 +305,35 @@ def protokoll(wart,d,sp,rc,cpu,grenze,ver):
     except OSError: pass
 print('RECHNEN: '+('Grafikkarte' if kf else 'Prozessor'),flush=True)
 wart=time.time()-t0; print(f'RECHNEN {name}: Platz nach {wart:.0f} s, Grenze {GRENZE:.0f} GB'+(f' (gelernt: {BEDARF:.1f} GB, {HERKUNFT})' if BEDARF else ''),flush=True)
-text=' '.join(bef[1:]); WIEDERHOLBAR='--einmal' not in arg and not re.search(r'(?:^|[\s/"\'])(?:dateien|weg|schreiben|--los|--schreiben|--zurueck)\b',text) and '-' not in bef[1:] and len(bef)>1; ein=eingabe()
+def wiederholbar(bef,arg):
+    if '--einmal' in arg or '-' in bef[1:] or len(bef)<2: return False
+    text=' '.join(bef)
+    for pfad in bef:
+        if pfad.lower().endswith(('.sh','.bash')):
+            try:
+                with open(pfad,encoding='utf-8-sig') as f: kette=f.read(1048577)
+            except (OSError,UnicodeError): return False
+            if len(kette)>1048576 or re.search(r'(?:^|[\s;&|])(?:source|bash|sh|eval|\.)\s',kette): return False
+            text+='\n'+kette
+    return not re.search(r'(?<![\w-])(?:dateien|weg|schreiben|--los|--schreiben|--zurueck)\b',text,re.I)
+
+
+text=' '.join(bef[1:]); WIEDERHOLBAR=wiederholbar(bef,arg)
+ein=eingabe(); EIN_PIPE=stdin_pipe()
 rc,sp,d,cpu,gr,mem,abg,geh=lauf(GRENZE,ERWARTET); merke(sp,gr,rc,mem,d); ver='gehoben' if geh and sp>GRENZE else ''
 if mem:
     neu=stufe_ueber(max(gr*1.2,sp+.3));      # die Spitze des Jobs enthält auch die abgelehnte Anforderung (gemessen), sie nennt also den wirklichen Bedarf
     grund='' if gr<HOECHST-.01 else 'die höchste Stufe war schon erreicht, in Blöcken rechnen'
     if not grund and sp>HOECHST: grund=f'der Lauf verlangt {sp:.0f} GB, mehr als die höchste Stufe. In Blöcken rechnen'
     if not grund and not WIEDERHOLBAR: grund='dieser Lauf wird nie von selbst wiederholt (--einmal, schreibender Schritt oder Programmtext über die Eingabe)'
-    if not grund and eingabe()!=ein: grund='der Lauf hat seine Eingabe schon gelesen'
+    if not grund and (EIN_PIPE or eingabe()!=ein): grund='die Eingabe (Pipe oder bereits gelesen) lässt sich nicht wiederholen'
     if not grund:
-        bis=time.time()+120; melde(platz,neu,0.)
-        while True:
-            a,b=speicher(); da=min(a-RESERVE,b-RESERVE_ZUSAGE)-offen(platz)
-            if da>=neu: break
-            if time.time()>bis: grund=f'der Rechner gibt {neu:.0f} GB nicht her (übrig {max(0,da):.0f} GB)'; break
-            time.sleep(2); melde(platz,neu,0.)
+        bis=time.monotonic()+120
+        while not erhoehen(neu,0.,0.,lambda _:True):
+            if time.monotonic()>bis:
+                grund=f'keine bestätigte Zusage für {neu:.0f} GB'
+                break
+            time.sleep(2)
     if grund: ver='SPEICHER, nicht wiederholt'; print(f'RECHNEN {name}: SPEICHER REICHTE NICHT (Grenze {gr:.0f} GB, Spitze {sp:.1f} GB). Kein zweiter Versuch: {grund}.'+(f' Der nächste Start bekommt von selbst {min(HOECHST,neu):.0f} GB.' if sp<HOECHST else ''),flush=True)
     else:
         protokoll(wart,d,sp,rc,cpu,gr,'SPEICHER, wird wiederholt'); print(f'RECHNEN {name}: SPEICHER REICHTE NICHT (Grenze {gr:.0f} GB, Spitze {sp:.1f} GB, Rückgabe {rc}, nach {d:.0f} s). ZWEITER UND LETZTER VERSUCH mit {neu:.0f} GB.',flush=True); wart=0

@@ -80,13 +80,17 @@ def zweitlauf(t):
 KON=re.compile(r'(?:FAutoConsole\w+(?:<\w+>)?\s+\w+\s*[({]|RegisterConsole(?:Command|Variable\w*)\s*\()\s*(?:TEXT\()?"([^"]+)"')
 def konsole_doppelt(ordner=None,ersatz=lambda p:p):
     """derselbe Konsolenbefehl an zwei Stellen: Unreal gibt den ersten frei, beim Beenden greift sein Aufräumer ins Leere, Unreal stürzt still ab und wartet 60 s auf den Absturzmelder"""
-    d={}; ordner=ordner or (PROJEKT+'/Source',PROJEKT+'/Plugins')
+    d={}; gesehen=set(); ordner=ordner or (PROJEKT+'/Source',PROJEKT+'/Plugins')
     for o in ordner:
+        if not o or not os.path.isdir(o): continue
         for w,ds,fs in os.walk(o):
             ds[:]=[x for x in ds if x not in('Intermediate','Binaries','Content','DLSS') and not x.startswith('Streamline')]
             for f in fs:
                 if f.endswith(('.cpp','.h')):
                     p=os.path.join(w,f).replace(os.sep,'/')
+                    echt_p=os.path.realpath(p).replace('\\','/').lower()
+                    if echt_p in gesehen: continue
+                    gesehen.add(echt_p)
                     try: t=open(ersatz(p),encoding='utf-8',errors='replace').read()
                     except OSError: continue
                     for m in KON.finditer(t): d.setdefault(m[1].lower(),[]).append((p,t.count('\n',0,m.start())+1,m[1]))
@@ -139,7 +143,7 @@ def absturz(t):
         elif k.func.attr.startswith('add_simple_collisions') and not re.search('num_source_models|is_mesh_description_valid|get_num_triangles',t): aus.append((k.lineno,'einfache Kollision auf einem Netz ohne Quelldaten bricht den Editor ab. Vorher get_num_triangles(0)>0 prüfen',False))
     return aus
 def syntax(t):
-    try: compile(t,'x','exec',ast.PyCF_ONLY_AST|ast.PyCF_ALLOW_TOP_LEVEL_AWAIT); return []
+    try: compile(t,'x','exec',ast.PyCF_ALLOW_TOP_LEVEL_AWAIT); return []
     except (SyntaxError,ValueError) as e: return [(getattr(e,'lineno',0) or 0,f'Syntax: {e}',True)]
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf-8'); a=sys.argv[1:]; F=0

@@ -1,0 +1,491 @@
+"""Wiederanlauf ohne globale Tasten oder Prozessabbrüche. Nur explizit zugeordnete Fenster."""
+import ctypes as c
+from ctypes import wintypes as w
+import json, os, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+from prozesse import bild
+from ue import exklusiv
+from wachhilfe import sperren, alarm_zeile
+
+W=Path(__file__).resolve().parent
+Z=W.parent/'Zwischenspeicher'
+PROJEKT=Path('@@uproject@@')
+ENGINE=Path('@@engine@@/Engine/Binaries/Win64')
+CRASH=PROJEKT.parent/'Saved/Crashes'
+AUTO=PROJEKT.parent/'Saved/Autosaves'
+CLIENTS=('CrashReportClient.exe','CrashReportClientEditor.exe')
+PS=['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File']
+
+
+def alarm(text,art='WIEDERANLAUF',titel=''):
+    try:
+        alarm_zeile(Z/'helferwacht_alarm.jsonl', dict(zeit=time.strftime('%d.%m.%Y %H:%M:%S'),art=art,titel=titel,
+                   name='Editor',helfer='Wiederanlauf',text=text))
+    except OSError as exc:
+        print(exc,file=sys.stderr)
+        if art=='UNREAL WARTET' and text.startswith('Sicherheitsstopp'): raise
+    print('WACHT:',art,text,flush=True)
+
+
+def zuordnung(p,typ):
+    if Path(p['exe']).resolve()!=(ENGINE/typ).resolve(): return 'fremd'
+    args=p['args'][1:]
+    if typ not in CLIENTS:
+        proj=[Path(x) for x in args if x.lower().endswith('.uproject')]
+        if len(proj)!=1: return 'unklar'
+        if proj[0].resolve()!=PROJEKT.resolve() or '-game' in [x.lower() for x in args]: return 'fremd'
+        return 'editor'
+    # Nur ein exakt benannter Absturzordner dieses Projekts mit eigener Kontextdatei.
+    kandidaten=[Path(x) for x in args if Path(x).is_absolute() and Path(x).name.startswith('UECC-')]
+    if len(kandidaten)!=1: return 'unklar'
+    o=kandidaten[0]
+    if o.parent.resolve()!=CRASH.resolve(): return 'fremd'
+    xml=o/'CrashContext.runtime-xml'
+    if not xml.is_file() or xml.resolve().parent.parent!=CRASH.resolve(): return 'unklar'
+    from xml.etree import ElementTree
+    try:
+        if xml.stat().st_size>4_000_000: return 'unklar'
+        root=ElementTree.parse(xml)
+        if root.findtext('.//GameName') not in ('@@kennung@@','UE-@@kennung@@'): return 'unklar'
+        return 'client'
+    except (OSError,ElementTree.ParseError): return 'unklar'
+
+
+def fenster(pid):
+    u=c.WinDLL('user32')
+    u.GetWindow.restype=w.HWND
+    u.GetWindow.argtypes=[w.HWND,w.UINT]
+    def besitzer(h):
+        p=w.DWORD()
+        u.GetWindowThreadProcessId(w.HWND(h),c.byref(p))
+        return p.value
+    liste=[]
+    @c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+    def eins(h,l):
+        if besitzer(h)==pid and u.IsWindowVisible(w.HWND(h)):
+            titel=c.create_unicode_buffer(512)
+            u.GetWindowTextW(w.HWND(h),titel,len(titel))
+            owner=u.GetWindow(h,4)
+            klasse=c.create_unicode_buffer(128)
+            u.GetClassNameW(w.HWND(h),klasse,len(klasse))
+            modal=bool(owner and besitzer(owner)==pid and not u.IsWindowEnabled(w.HWND(owner)))
+            liste.append((h,titel.value,modal or klasse.value=='#32770'))
+        return True
+    if not u.EnumWindows(eins,0): raise OSError('Fensterabfrage gescheitert')
+    return liste
+
+
+def erlaubt(art,titel,modal):
+    if art=='client': return bool(re.search(r'crash report|absturzbericht',titel,re.I))
+    return art=='editor' and modal and bool(re.fullmatch(
+        r'(?:Unreal Editor - )?(?:Restore Packages|Restore Autosave|Recover Packages|'
+        r'Pakete wiederherstellen|Wiederherstellung|Auto Save Recovery|Restore Assets)',titel,re.I))
+
+
+def identitaet(p):
+    return p['pid'],p['start'],p['exe'],tuple(p['args'])
+
+
+def derselbe(p,liste):
+    return any(identitaet(p)==identitaet(q) for q in liste)
+
+
+def eingabe():
+    class Letzte(c.Structure):
+        _fields_=[('size',w.UINT),('zeit',w.DWORD)]
+    info=Letzte(c.sizeof(Letzte),0)
+    if not c.windll.user32.GetLastInputInfo(c.byref(info)): raise OSError('Eingabe nicht messbar')
+    return info.zeit
+
+
+class Dateien:
+    """Windows meldet Änderungen am Projektbaum. Kein Verzeichnisdurchlauf pro Takt."""
+    def __init__(self):
+        self.k=c.WinDLL('kernel32',use_last_error=True)
+        self.k.FindFirstChangeNotificationW.restype=w.HANDLE
+        self.h=w.HANDLE(self.k.FindFirstChangeNotificationW(str(PROJEKT.parent.resolve()),True,0x1f))
+        if not self.h or self.h.value==w.HANDLE(-1).value: raise c.WinError(c.get_last_error())
+
+    def geaendert(self):
+        rc=self.k.WaitForSingleObject(self.h,0)
+        if rc==258: return False
+        if rc!=0 or not self.k.FindNextChangeNotification(self.h): raise OSError('Dateiwache ausgefallen')
+        return True
+
+    def close(self):
+        self.k.FindCloseChangeNotification(self.h)
+
+
+def foto(hwnd,pid):
+    """WM_PRINT an das Dialogfenster. Kein Desktop, kein Alt-Druck, keine Zwischenablage."""
+    import struct
+    u=c.WinDLL('user32')
+    g=c.WinDLL('gdi32')
+    h=w.HWND(hwnd)
+    r=w.RECT()
+    p=w.DWORD()
+    if not u.GetWindowThreadProcessId(h,c.byref(p)) or p.value!=pid or not u.GetWindowRect(h,c.byref(r)):
+        raise OSError('Dialog nicht mehr vorhanden')
+    x,y=r.right-r.left,r.bottom-r.top
+    if not (0<x<=8192 and 0<y<=8192 and x*y<=16777216): raise OSError('Ungültige Dialoggröße')
+    groesse=x*y*4
+    info=struct.pack('<IiiHHIIiiII',40,x,-y,1,32,0,groesse,0,0,0,0)
+    g.CreateCompatibleDC.restype=g.CreateDIBSection.restype=g.SelectObject.restype=w.HANDLE
+    dc=w.HANDLE(g.CreateCompatibleDC(None))
+    pixel=c.c_void_p()
+    bitmap=alt=None
+    try:
+        if not dc: raise OSError('Kein Bildkontext')
+        bitmap=w.HANDLE(g.CreateDIBSection(dc,info,0,c.byref(pixel),None,0))
+        if not bitmap or not pixel.value: raise OSError('Dialogbild fehlt')
+        alt=w.HANDLE(g.SelectObject(dc,bitmap))
+        if not alt or alt.value==w.HANDLE(-1).value: raise OSError('Dialogbild nicht wählbar')
+        result=c.c_size_t()
+        # Nur bei vollständig sichtbarem Dialog aus dessen eigenem Fensterkontext kopieren.
+        # Bei Überdeckung oder DirectX/Slate-Fenstern erst PrintWindow(PW_RENDERFULLCONTENT), dann WM_PRINT.
+        u.GetWindow.restype=w.HWND
+        u.GetWindow.argtypes=[w.HWND,w.UINT]
+        u.PrintWindow.argtypes=[w.HWND,w.HANDLE,w.UINT]
+        u.PrintWindow.restype=w.BOOL
+        u.SendMessageTimeoutW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM,w.UINT,w.UINT,c.POINTER(c.c_size_t)]
+        u.SendMessageTimeoutW.restype=c.c_ssize_t
+        def frei():
+            if u.IsIconic(h) or not u.IsWindowVisible(h): return False
+            oben=h
+            for _ in range(4096):
+                oben=w.HWND(u.GetWindow(oben,3))
+                if not oben: return True
+                a=w.RECT()
+                if u.IsWindowVisible(oben) and not u.IsIconic(oben):
+                    if not u.GetWindowRect(oben,c.byref(a)): return False
+                    if a.right>r.left and a.left<r.right and a.bottom>r.top and a.top<r.bottom: return False
+            return False
+        def nicht_leer():
+            g.GdiFlush()
+            d=c.string_at(pixel,groesse)
+            return d if d.count(d[:4])!=x*y else None
+        daten=None
+        if frei():
+            u.GetWindowDC.restype=w.HANDLE
+            quelle=w.HANDLE(u.GetWindowDC(h))
+            if quelle:
+                try:
+                    if g.BitBlt(dc,0,0,x,y,quelle,0,0,0x00CC0020) and frei():
+                        daten=nicht_leer()
+                finally: u.ReleaseDC(h,quelle)
+        if daten is None:
+            c.memset(pixel,0,groesse)
+            if u.PrintWindow(h,dc,2):
+                daten=nicht_leer()
+        if daten is None:
+            c.memset(pixel,0,groesse)
+            if not u.SendMessageTimeoutW(h,0x317,dc.value,0x1e,0x22,2000,c.byref(result)):
+                raise OSError('Dialog antwortet nicht auf die Fotoanforderung')
+            daten=nicht_leer()
+        if not u.GetWindowThreadProcessId(h,c.byref(p)) or p.value!=pid: raise OSError('Dialog gewechselt')
+        if daten is None: raise OSError('Dialogbild leer')
+        return struct.pack('<2sIHHI',b'BM',54+groesse,0,0,54)+info+daten
+    finally:
+        if alt: g.SelectObject(dc,alt)
+        if bitmap: g.DeleteObject(bitmap)
+        if dc: g.DeleteDC(dc)
+
+
+def unbekannt(dialog):
+    _,titel,modal=dialog
+    return (modal or bool(re.search('recover|restore|wiederherstell',titel,re.I))) and not erlaubt('editor',titel,modal)
+
+
+def messung(pid):
+    _,liste,fehler=bild('@@editor@@',details=True)
+    if fehler: raise OSError('Editor nicht zweifelsfrei lesbar')
+    eigene=[p for p in liste if p['pid']==pid and zuordnung(p,'@@editor@@')=='editor']
+    if len(eigene)!=1: return None
+    d=next((x for x in fenster(pid) if unbekannt(x)),None)
+    if not d: return None
+    p=eigene[0]
+    return (identitaet(p),d),eingabe(),(p.get('cpu_ticks'),p.get('geschrieben'))
+
+
+def belegt():
+    return any((Z/n).exists() for n in ('UE_ARBEITET','UE_AUFTRAG_UNKLAR','BAU_LAEUFT','BAU_NOETIG',
+                                          'HALT_NEUSTART','@@pausendatei@@'))
+
+
+def auftrag_gilt(text):
+    pid,start,h,titel,letzte=json.loads(text)
+    probe=messung(pid)
+    if not probe or belegt(): return False
+    (ident,d),eing,_=probe
+    return (ident[1],d[0],d[1],eing)==(start,h,titel,letzte)
+
+
+def sicherer_weg(noch_still,probe):
+    # Keine globalen Tasten und kein Erzwingen des Endes. Der Rettungsauftrag nutzt dasselbe
+    # Schloss wie sämtliche Skripte und bricht bei unbestätigter Sicherung vor dem Schließen ab.
+    with exklusiv(1):
+        if belegt() or status()!='laeuft schon' or not noch_still(): return False
+        (ident,d),letzte,_=probe
+        env=dict(os.environ,AM_DIALOG_RETTUNG=json.dumps([ident[0],ident[1],d[0],d[1],letzte]))
+        env.pop('TROTZDEM',None)
+        subprocess.run(['@@bash@@','unreal_zu.sh'],cwd=W,env=env,check=True)
+        if status()!='geschlossen': raise RuntimeError('Kein bestätigtes Editorende')
+        if not vorbereiten(rettung=True): raise RuntimeError('Wiederanlauf nicht bestätigt')
+        return True
+
+
+class Dialogwache:
+    def __init__(self):
+        self.schloss=self.dateien=self.key=self.arbeit=None
+        self.naechste=0
+
+    def ende(self):
+        if self.dateien: self.dateien.close()
+        if self.schloss: self.schloss.close()
+        self.dateien=self.schloss=self.key=None
+
+    def weiter(self,pid):
+        if belegt() or messung(pid)!=self.probe or self.dateien.geaendert():
+            self.still=time.monotonic()
+            return False
+        return True
+
+    def rettung(self,pid):
+        try:
+            if sicherer_weg(lambda:self.weiter(pid),self.probe): self.ende()
+        except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
+            alarm('Sicherer Wiederanlauf blockiert. '+str(exc),'UNREAL WARTET',self.key[1][1])
+        finally:
+            self.still=time.monotonic()
+            self.arbeit=None
+
+    def takt(self,pid,hintergrund=False):
+        if self.arbeit: return
+        try:
+            probe=messung(pid) if pid else None
+            if not probe:
+                self.ende()
+                return
+            key,letzte,werte=probe
+            jetzt=time.monotonic()
+            if key!=self.key:
+                self.ende()
+                try: self.schloss=sperren(Z/'unreal-dialog')
+                except BlockingIOError: return  # Bereits im Wiederanlauf oder in der Fensterwacht betreut.
+                titel=key[1][1]
+                try: alarm('Sicherheitsstopp, unbekannter Dialog: '+(titel or '(ohne Titel)'),'UNREAL WARTET',titel)
+                except OSError:
+                    self.ende()
+                    raise
+                self.key=key
+                self.seit=self.still=jetzt
+                self.bild=False
+                self.probe=probe
+                self.naechste=0
+            if letzte!=self.probe[1]:
+                self.seit=jetzt
+                self.bild=False
+            if not self.dateien:
+                self.dateien=Dateien()
+                self.still=jetzt
+            geaendert=self.dateien.geaendert()
+            if probe!=self.probe or geaendert or None in werte or belegt():
+                self.still=jetzt
+            self.probe=probe
+            if jetzt-self.seit<300 or jetzt<self.naechste: return
+            h,titel,_=key[1]
+            if not self.bild:
+                self.naechste=jetzt+30
+                daten=foto(h,pid)
+                aktuell=messung(pid)
+                if not aktuell or aktuell[:2]!=probe[:2]: return
+                with tempfile.NamedTemporaryFile(dir=Z,prefix=f'dialog_{pid}_',suffix='.bmp',delete=False) as f:
+                    f.write(daten)
+                    f.flush()
+                    os.fsync(f.fileno())
+                self.bild=True
+                print('Dialog gesichert:',f.name,flush=True)
+            if jetzt-self.still<300 or None in werte or not self.weiter(pid): return
+            self.naechste=jetzt+30
+            if hintergrund:
+                from threading import Thread
+                self.arbeit=Thread(target=self.rettung,args=(pid,))
+                try: self.arbeit.start()
+                except RuntimeError as exc:
+                    self.arbeit=None
+                    raise OSError('Rettungsfaden nicht verfügbar') from exc
+            else: self.rettung(pid)
+        except OSError as exc:
+            self.still=time.monotonic()
+            if self.dateien:
+                self.dateien.close()
+                self.dateien=None
+            if time.monotonic()>=getattr(self,'fehler_ab',0):
+                self.fehler_ab=time.monotonic()+60
+                alarm('Keine sichere Freigabe. '+str(exc),'UNREAL WARTET',self.key[1][1] if self.key else '')
+
+
+wache=Dialogwache()
+
+
+def dialoge(nur_bekannt=False):
+    unklar=False
+    betreut=False
+    for typ in (*CLIENTS,'@@editor@@'):
+        _,prozesse,fehler=bild(typ,details=True)
+        unklar|=bool(fehler)
+        for p in prozesse:
+            art=zuordnung(p,typ)
+            if art=='fremd': continue
+            if art=='unklar':
+                unklar=True
+                continue
+            liste=fenster(p['pid'])
+            if art=='editor' and any(unbekannt(d) for d in liste):
+                if not nur_bekannt: wache.takt(p['pid'])
+                betreut=unklar=True
+                continue
+            for h,titel,modal in liste:
+                if not erlaubt(art,titel,modal):
+                    if art=='client' or re.search('recover|restore|wiederherstell',titel,re.I): unklar=True
+                    continue
+                # PID, Erzeugungszeit, Bildpfad, Kommandozeile und Fenster erneut bestätigen.
+                _,frisch,fehler=bild(typ,details=True)
+                if fehler or not derselbe(p,frisch) or (h,titel,modal) not in fenster(p['pid']):
+                    unklar=True
+                    continue
+                if not c.windll.user32.PostMessageW(w.HWND(h),0x10,0,0): unklar=True
+                else: print('Eigenen Dialog geschlossen:',art,flush=True)
+    if not betreut: wache.ende()
+    return unklar
+
+
+def status():
+    return subprocess.check_output(PS+[str(W/'editor_start.ps1'),'-Status'],
+                                   timeout=30,text=True).strip()
+
+
+def sichern(auto,z,geschlossen,pruefen=lambda:True):
+    # Keine laufende Speicherung berühren. Verschieben erst nach vollständiger Sicherung.
+    if not geschlossen: raise RuntimeError('Kein eindeutiger Stillstand')
+    marke=z/'UE_AUFTRAG_UNKLAR'
+    restore=auto/'PackageRestoreData.json'
+    if not restore.exists() and not marke.exists() and not (auto.is_dir() and os.getenv('AM_RETTUNG')): return
+    archiv=Path(tempfile.mkdtemp(dir=z,prefix='rettung_'+time.strftime('%Y%m%d_%H%M%S_')))
+    if auto.is_dir():
+        if auto.is_symlink() or auto.is_junction() or restore.is_symlink():
+            raise ValueError('Umgeleitete Wiederherstellungsdaten')
+        shutil.copytree(auto,archiv/'Autosaves',symlinks=True)
+    if restore.exists():
+        if (archiv/'Autosaves'/restore.name).read_bytes()!=restore.read_bytes():
+            raise RuntimeError('Wiederherstellungsdaten geändert')
+        if not pruefen(): raise RuntimeError('Editor während der Sicherung gestartet')
+        restore.rename(auto/('gesichert_'+archiv.name+'.json'))
+    if marke.exists():
+        if not pruefen(): raise RuntimeError('Editor während der Sicherung gestartet')
+        marke.rename(archiv/marke.name)
+        alarm('Editor beendet. Ausgang des letzten Auftrags prüfen, keine automatische Wiederholung.')
+    print('Wiederherstellungsdaten gesichert:',archiv,flush=True)
+
+
+def vorbereiten(rettung=False):
+    with exklusiv():
+        if status()!='geschlossen': return False
+        for n in ('BAU_LAEUFT','BAU_NOETIG','HALT_NEUSTART','@@pausendatei@@'):
+            if (Z/n).exists(): raise RuntimeError('Start gesperrt durch '+n)
+        sichern(AUTO,Z,True,lambda:status()=='geschlossen')
+        if status()!='geschlossen': raise RuntimeError('Zustand während Sicherung geändert')
+        env = dict(os.environ, AM_RETTUNG='1') if rettung else os.environ.copy()
+        subprocess.run(PS+[str(W/'editor_start.ps1')],env=env,check=True)
+        return True
+
+
+def warten(pruefen,jetzt=time.monotonic,pause=time.sleep):
+    start=jetzt()
+    while pruefen():
+        if jetzt()-start>=300: return False
+        pause(min(3,max(0,300-(jetzt()-start))))
+    return True
+
+
+def gross():
+    _,prozesse,fehler=bild('@@editor@@',details=True)
+    eigene=[p for p in prozesse if zuordnung(p,'@@editor@@')=='editor']
+    if fehler or len(eigene)!=1: raise RuntimeError('Keine eindeutige Projektinstanz')
+    p=eigene[0]
+    for h,titel,modal in fenster(p['pid']):
+        if modal or 'Unreal Editor' not in titel: continue
+        _,frisch,fehler=bild('@@editor@@',details=True)
+        if not fehler and derselbe(p,frisch) and (h,titel,modal) in fenster(p['pid']):
+            c.windll.user32.ShowWindowAsync(w.HWND(h),3)
+            return
+    raise RuntimeError('Editorfenster fehlt')
+
+
+def auffang(grund):
+    alarm(grund+' Sicherer Wiederanlauf in fünf Minuten, sobald Editor und Bau frei sind.')
+    warten(lambda:True)
+    os.environ['AM_RETTUNG']='1'
+
+
+def betreuen():
+    # Die Desktop-Routine richtet Sprache und Hotkeys ein. Sie braucht die Editorsperre selbst.
+    p=subprocess.Popen(PS+[str(W/'@@startprogramm@@')],cwd=W)
+    frist=None
+    while p.poll() is None or wache.key:
+        try: unklar=dialoge()
+        except OSError: unklar=True
+        if wache.key:
+            frist=None
+            time.sleep(2)
+            continue
+        if unklar and frist is None:
+            alarm('Unklarer Dialog beim Hochfahren. In fünf Minuten Zustand erneut prüfen.')
+            frist=time.monotonic()+300
+        if frist is not None and time.monotonic()>=frist:
+            os.environ['AM_RETTUNG']='1'
+            if status()=='geschlossen': vorbereiten()
+            else: dialoge()
+            frist=None
+        time.sleep(2)
+    return p.returncode
+
+
+def start(normal=False):
+    try:
+        zweifel=dialoge()
+        while wache.key and not normal:
+            time.sleep(2)
+            zweifel=dialoge()
+        zweifel=zweifel or bool(wache.key) or (Z/'UE_AUFTRAG_UNKLAR').exists()
+        status()
+    except (OSError,subprocess.SubprocessError):
+        zweifel=True
+    if zweifel:
+        if normal:
+            raise RuntimeError('Zuordnung oder Dialog unklar, kein normaler Neustart unter gehaltener Sperre')
+        auffang('Zuordnung unklar.')
+    for versuch in range(1 if normal else 2):
+        try:
+            if not vorbereiten(rettung=not normal and bool(os.getenv('AM_RETTUNG'))):
+                dialoge()
+                if normal: raise RuntimeError('Unerwartet laufender Editor')
+                if status()=='laeuft schon': return 10
+                raise RuntimeError('Editorstatus unklar')
+            if normal: return 0
+            if betreuen()==0 and status()=='laeuft schon': return 0
+            grund='Start fehlgeschlagen.'
+        except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
+            grund=str(exc)
+        if not versuch and not normal: auffang(grund)
+    raise RuntimeError(grund)
+
+
+if __name__=='__main__':
+    if '--gross' in sys.argv: gross()
+    else:
+        with sperren(Z/'wiederanlauf'):
+            try: sys.exit(start('--normal' in sys.argv))
+            except Exception as exc:
+                alarm('Sicherer Start blockiert: '+str(exc))
+                sys.exit(1)

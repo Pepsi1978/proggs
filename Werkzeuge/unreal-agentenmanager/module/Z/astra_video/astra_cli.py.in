@@ -1,0 +1,145 @@
+"""Astra über die bestehende Codex-Anmeldung von OpenLauncher, ohne Dateizugriff als Werkzeug."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import threading
+
+ROOT = Path(__file__).resolve().parent
+MODEL = "@@astramodell@@"
+
+
+def schreiben(ziel, daten):
+    if not isinstance(daten, str):
+        daten = json.dumps(daten, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    if not ziel.resolve().is_relative_to(ROOT):
+        raise ValueError("Ausgabe außerhalb des Arbeitsordners")
+    tmp = ziel.with_suffix(ziel.suffix+f".{os.getpid()}.tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(daten)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(ziel)
+
+
+def lesen(p):
+    return json.loads(p.read_text(encoding="utf-8-sig"))
+
+
+def cli():
+    env = {k:v for k,v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX_THREAD", "CODEX_SESSION", "CODEX_TOOL"))
+           and k not in ("NO_COLOR", "AI_AGENT", "FORCE_COLOR", "CODEX_CI")}
+    env["CODEX_HOME"] = os.path.expanduser(os.path.expandvars("@@codexpfad@@"))
+    return shutil.which("@@astracli@@") or "@@astracli@@", env
+
+
+def woche():
+    exe, env = cli()
+    with subprocess.Popen([exe,"app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, env=env, cwd=ROOT) as p:
+        timer = threading.Timer(25,p.kill)
+        timer.start()
+        try:
+            def send(msg):
+                p.stdin.write((json.dumps(msg)+"\n").encode())
+                p.stdin.flush()
+            send(dict(id=1,method="initialize",params={"clientInfo":{"name":"filmpruefung","version":"1"}}))
+            for line in p.stdout:
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                if msg.get("id") == 1:
+                    send(dict(method="initialized"))
+                    send(dict(id=2,method="account/rateLimits/read",params={}))
+                if msg.get("id") == 2:
+                    info = msg.get("result",{}).get("rateLimits",{})
+                    for key in ["primary","secondary"]:
+                        lim = info.get(key) or {}
+                        if lim.get("windowDurationMins")==10080:
+                            return (int(lim["resetsAt"]), float(lim["usedPercent"]))
+                    break
+        finally:
+            timer.cancel()
+            p.kill()
+    raise RuntimeError("Wochenkontingent nicht lesbar. Keine weitere Übertragung.")
+
+
+def objekt(**felder):
+    return dict(type="object",properties=felder,required=list(felder),additionalProperties=False)
+
+
+def reihe(items):
+    return dict(type="array",items=items)
+
+
+def wahl(*labels):
+    return dict(type="string",enum=labels)
+
+
+TEXT = dict(type="string")
+ZAHL = dict(type="number")
+INT = dict(type="integer")
+
+
+def frage(ordner, name, prompt, schema, bilder, freigabe):
+    exe, env = cli()
+    form = ordner/(name+".schema.json")
+    schreiben(form,schema)
+    args = [exe,"exec","--ephemeral","--ignore-user-config","--skip-git-repo-check",
+            "-C",str(ordner),"-s","read-only","-m",MODEL,"-c",'model_reasoning_effort="medium"',
+            "-c","project_doc_max_bytes=0","--disable","shell_tool","--disable","apps",
+            "--disable","plugins","--disable","multi_agent","--json","--output-schema",str(form)]
+    for bild in bilder:
+        if not bild.resolve().is_relative_to(ordner.resolve()) or bild.suffix not in (".jpg",".png"):
+            raise ValueError("Unzulässiges Bild")
+        args += ["-i",str(bild)]
+    # Letzte Prüfung direkt vor dem Aufruf, auch bei Wiederaufnahme und bei reinen Textanfragen.
+    freigabe()
+    print("Astra", ordner.name, name, len(bilder), "Bildtafeln", flush=True)
+    from uebergabe import gestartet
+    with (ordner/(name+".stderr")).open("wb") as err, subprocess.Popen(
+            [*args,"-"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,cwd=ordner,env=env) as r:
+        timer = threading.Timer(900,r.kill)
+        timer.start()
+        try:
+            def eingabe():
+                try:
+                    with r.stdin:
+                        r.stdin.write(prompt.encode())
+                except BrokenPipeError:
+                    pass
+            sender = threading.Thread(target=eingabe,daemon=True)
+            sender.start()
+            events = []
+            for line in r.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if event.get("type")=="thread.started":
+                    gestartet(event)
+                events.append(event)
+            r.wait()
+            sender.join()
+        except BaseException:
+            r.kill()
+            raise
+        finally:
+            timer.cancel()
+    messages, errors, usage = [], [], {}
+    for e in events:
+        if e.get("type") == "turn.completed":
+            usage = e["usage"]
+        if e.get("type") in ("error","turn.failed"):
+            errors.append(str(e.get("message",e.get("error"))))
+        item = e.get("item",{})
+        if e.get("type") == "item.completed" and item.get("type") == "agent_message":
+            messages.append(item["text"])
+    if r.returncode or not messages or not usage:
+        raise RuntimeError("Codex abgebrochen. "+" ".join(errors)[-500:])
+    schreiben(ordner/(name+".verbrauch.json"),usage)
+    return json.loads(messages[-1])

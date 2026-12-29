@@ -1,0 +1,3 @@
+#!/bin/bash
+export AM_FAHRT_ART=probe
+exec bash "@@wurzel:bash@@/Werkzeug/vorfuehrung.sh" "$@"

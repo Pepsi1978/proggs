@@ -1,0 +1,109 @@
+"""Protokoll zu einer F10-Aufnahme: Einstellungen beim Start, jede Änderung mit der Sekunde im Video, @@besitz@@ F9-Sätze, Verlauf. Quellen: GameUserSettings.ini (wird beim Ändern im Menü sofort geschrieben)
+und blick.json (vom Spiel zweimal je Sekunde: Ort, Wetter, Bildrate, wirklich geltende Grafikwerte)."""
+import os,re,json,time
+SP='@@spielordner@@/Saved/'; BLICK=SP+'Merkpunkte/blick.json'; INI=SP+'Config/WindowsEditor/GameUserSettings.ini'; NEU='@@wurzel@@/Zwischenspeicher/sprachauftraege/neu.jsonl'
+# schwankt von selbst und ist keine Einstellung: steht im Verlauf
+FLUECHTIG=re.compile(r'(^|\.)(uhr|wetter_genau|bilder_je_s|benutzt_mb|budget_mb|zeilen|kurz|abgestimmt|LastRecommended\w*|Last\w+Benchmark\w*)$')
+KLAR={'Profil':'Grafikprofil (1 Minimal bis 7 Ultra)','Zwischenbilder':'Bildvervielfachung (0 aus, 2 bis 6fach)','DlssStufe':'DLSS-Stufe','Kamera':'Kamera','bArcade':'Fahrgefühl Arcade','Bereiche':'Grafikbereiche einzeln','bUseHDRDisplayOutput':'HDR','FullscreenMode':'Bildschirm (0 echtes Vollbild, 1 Fenster ohne Rand, 2 Fenster)','TageslaengeMinuten':'Länge eines Spieltags in Minuten','grass.CullDistanceScale':'Grasweite','wetter':'Wetter','r.ScreenPercentage':'Berechnete Auflösung in Prozent'}
+def flach(d,vor=''):
+    z={}
+    for k,v in d.items():
+        n=vor+str(k)
+        if isinstance(v,dict): z.update(flach(v,n+'.'))
+        else: z[n]=str(v)
+    return z
+def paare(w):
+    """(("a", 1),("b", 2)) in einzelne Werte zerlegen, damit eine Änderung den Regler nennt und nicht die ganze Zeile"""
+    p=re.findall(r'\(["\']([^"\']+)["\'],\s*([^()]+?)\)',w); return dict(p) if p else None
+def ini():
+    z={}; g=''
+    try: L=open(INI,encoding='utf-8-sig',errors='replace').read().splitlines()
+    except OSError: return z
+    for q in L:
+        if q.startswith('['): g=q.strip('[]').split('.')[-1]
+        elif '=' in q and not q.startswith(';'):
+            k,v=q.split('=',1); p=paare(v)
+            if p: z.update({f'{g}.{k}.{a}':b.strip() for a,b in p.items()})
+            else: z[f'{g}.{k}']=v
+    return {k:v for k,v in z.items() if not FLUECHTIG.search(k)}
+def spiel(j):
+    z={}
+    for k,v in flach(j.get('spiel',{})).items():
+        p=paare(v)
+        if p: z.update({f'{k}.{a}':b.strip() for a,b in p.items()})
+        else: z[k]=v
+    return {k:v for k,v in z.items() if not FLUECHTIG.search(k)}
+def zahl(w):
+    try: return f'{float(w):g}'
+    except ValueError: return w
+def name(k): e=k.split('.')[-1]; r=re.search(r'((?:r|fx|sg|grass|foliage)\..+)$',k); return KLAR.get(r.group(1) if r else e) or KLAR.get(e) or (r.group(1) if r else k)
+def mmss(s): s=max(0,s); return f'{int(s//60):02d}:{s%60:04.1f}'
+class Protokoll:
+    def __init__(s,ordner,n,null):
+        s.d=ordner; s.n=n; s.null=null; s.beginn=time.strftime('%d.%m.%Y, %H:%M:%S'); s.am=s.bm=0; s.ini=ini(); s.sp={}; s.j={}; s.aend=[]; s.verlauf=[]; s.worte=[]; s.naechst=0; s.start_ini=dict(s.ini); s.start_sp=None; s.eile=0
+        try: s.am=os.path.getmtime(INI)
+        except OSError: pass
+        try: s.pos=os.path.getsize(NEU)
+        except OSError: s.pos=0
+        s.f=open(ordner+'aenderungen_laufend.txt','w',encoding='utf-8')
+    def melde(s,alt,neu,art,um):
+        for k in sorted(set(alt)|set(neu)):
+            a,b=zahl(alt.get(k,'(nicht gesetzt)')),zahl(neu.get(k,'(nicht gesetzt)'))
+            if a==b: continue
+            e=k.split('.')[-1]; t=um-s.null()
+            if any(x['neu']==b and x['schluessel'].split('.')[-1].lower()==e.lower() and abs(x['s']-t)<4 for x in s.aend): continue      # dieselbe Änderung über die zweite Quelle
+            z=dict(s=round(max(0,t),1),zeit=mmss(t),uhr=time.strftime('%H:%M:%S',time.localtime(um)),name=name(k),schluessel=k,alt=a,neu=b,art=art); s.aend.append(z); s.f.write(f"{z['zeit']}  {z['name']}: {a} -> {b}\n"); s.f.flush()
+    def schau(s):
+        try:
+            m=os.path.getmtime(INI)
+            if m!=s.am: s.am=m; n=ini(); (s.melde(s.ini,n,'Einstellung',m),setattr(s,'ini',n)) if n else None
+        except OSError: pass
+        try:
+            m=os.path.getmtime(BLICK)
+            if m!=s.bm and time.time()-m<4:
+                j=json.load(open(BLICK,encoding='utf-8')); s.bm=m; n=spiel(j)
+                if s.start_sp is None: s.start_sp=dict(n)
+                elif s.sp: s.melde(s.sp,n,'wirksamer Wert',m)
+                s.sp=n; s.j=j; t=m-s.null()
+                if t>=s.naechst:
+                    q=j.get('spiel',{}); s.naechst=(int(t//10)+1)*10; s.verlauf.append(dict(s=round(max(0,t),1),zeit=mmss(t),ort=[round(x/100,1) for x in j.get('auge_cm',[])],blick=j.get('blick'),spieluhr=q.get('uhr'),wetter=q.get('wetter'),genau=q.get('wetter_genau'),bilder_je_s=q.get('bilder_je_s'),speicher_mb=q.get('profil',{}).get('benutzt_mb')))
+        except (OSError,ValueError): pass
+        s.meldungen()
+
+    def meldungen(s):
+        try:
+            groesse=os.path.getsize(NEU)
+            if groesse<s.pos: s.pos=0
+            if groesse>s.pos:
+                with open(NEU,'rb') as f: f.seek(s.pos); b=f.read()
+                e=b.rfind(b'\n')+1
+                for q in b[:e].split(b'\n')[:-1]:
+                    try:
+                        w=json.loads(q)
+                        if w.get('quelle') not in ('spiel','editor','unbekannt'): continue
+                        text=w.get('satz')
+                        if not isinstance(text,str) or not text.strip() or text.startswith('[VIDEO]'): continue
+                        t=time.mktime(time.strptime(w['zeit'],'%Y%m%d_%H%M%S'))-s.null()
+                        if t>-2:
+                            s.worte.append(dict(s=round(max(0,t),1),zeit=mmss(t),satz=text,ding=w.get('ding',''),quelle='F9'))
+                    except (ValueError,TypeError,AttributeError,KeyError,OverflowError,OSError) as exc:
+                        s.f.write(f'F9-Zeile übersprungen: {exc}\n')
+                s.pos+=e
+        except OSError: pass
+    def fertig(s,dauer):
+        # Nach dem Umrechnen nur verspätet erkannte Sätze nachtragen.
+        s.meldungen(); s.f.close()
+        s.worte=[x for x in s.worte if x['s']<=dauer]
+        try: os.remove(s.d+'aenderungen_laufend.txt')
+        except OSError: pass
+        s.aend.sort(key=lambda x:x['s']); sp=s.start_sp or {}; Z=[]
+        Z+=['PROTOKOLL ZUR BILDSCHIRMAUFNAHME „@@projekt@@“',f'Aufnahme begonnen: {s.beginn} Uhr · Länge: {mmss(dauer)} Minuten · Video: video.mp4 (3840 x 2160, 60 Bilder je Sekunde), video_klein.mp4 (1920 x 1080)','Alle Zeiten sind Minuten:Sekunden ab dem ersten Bild des Videos. Die Tonspur ist die Stimme des Spielers.','','Hinweis zum Bild: Aufgenommen wird, was auf dem Bildschirm steht, mit 60 Bildern je Sekunde. Der Bildschirm selbst zeigt bis zu 144.','']
+        Z+=['1. WAS DER SPIELER SAGT (Taste F9)',*([f"{x['zeit']}  „{x['satz']}“"+(f"  (sieht an: {x['ding']})" if x['ding'] else '') for x in s.worte] or ['keine F9-Meldung; gesprochene Hinweise stehen in der Tonspur']),'']
+        Z+=[f'2. GEÄNDERTE EINSTELLUNGEN WÄHREND DER AUFNAHME ({len(s.aend)})',*([f"{x['zeit']}  {x['name']}: {x['alt']} -> {x['neu']}   [{x['schluessel']}; {x['art']}]" for x in s.aend] or ['keine']),'']
+        Z+=['3. VERLAUF ALLE 10 SEKUNDEN',*([f"{x['zeit']}  {x['bilder_je_s']} Bilder/s, Grafikspeicher {x['speicher_mb']} MB, Spielzeit {x['spieluhr']}, Wetter {x['wetter']}, Ort {x['ort']} m, Blick {x['blick']}  ({x['genau']})" for x in s.verlauf] or ['Das Spiel hat während der Aufnahme keine Daten geliefert']),'']
+        Z+=['4. ALLE EINSTELLUNGEN BEIM START DER AUFNAHME','4a. Gewählt im Menü',*[f'{name(k)}: {zahl(v)}   [{k}]' if name(k)!=k else f'{k}: {zahl(v)}' for k,v in sorted(s.start_ini.items())],'','4b. Wirklich geltende Werte im laufenden Spiel',*([f'{k}: {zahl(v)}' for k,v in sorted(sp.items())] or ['keine Daten vom Spiel']),'']
+        open(s.d+'PROTOKOLL.txt','w',encoding='utf-8-sig').write('\n'.join(Z))
+        json.dump(dict(aufnahme=s.n,beginn=s.beginn,dauer_s=round(dauer,1),aenderungen=s.aend,worte=s.worte,verlauf=s.verlauf,anfang_menue=s.start_ini,anfang_wirksam=sp,ende_menue=s.ini,ende_wirksam=s.sp),open(s.d+'protokoll.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+        m={a:b for a,b in s.j.items() if a not in ('name','spiel')} if s.start_sp is not None else {}
+        if m: m['quelle']='spiel'
+        return dict(aenderungen=len(s.aend),protokoll=s.d+'PROTOKOLL.txt',**m)

@@ -1,0 +1,4 @@
+# Kein Schließen mit Änderungen, die nach der letzten Sicherung entstanden sind.
+if unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages() or unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages():
+    raise RuntimeError('Ungesicherte Änderungen, Editor bleibt offen')
+unreal.SystemLibrary.quit_editor()

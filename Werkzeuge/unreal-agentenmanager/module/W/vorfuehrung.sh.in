@@ -1,0 +1,17 @@
+#!/bin/bash
+grep -q '^def exklusiv(' "@@wurzel:bash@@/Werkzeug/ue.py" || { echo "HALT: Editorbaustein fehlt" >&2; exit 75; }
+# Fahren, Biken, Angeln im echten Spiel vorführen und Bilder machen: bash vorfuehrung.sh <Zeitliste> <Bildordner> [Höchstdauer s=900]. Editor muss zu sein. Zeitliste siehe vorfuehrung_spiel.py
+set -o pipefail
+export MSYS_NO_PATHCONV=1      # sonst wird /Game/… zu C:/Program Files/Git/Game/…
+[ "$#" -ge 2 ] || exit 64
+L=$(cygpath -am "$1") || exit 1; mkdir -p "$2" || exit 1; D=$(cygpath -am "$2") || exit 1; M=${3:-900}; TON=-nosound; [ -n "${MIT_TON:-}" ] && TON="-ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0"      # MIT_TON=1: Klang auch ohne sichtbares Fenster (für Aufnahme)
+[[ "$M" =~ ^[1-9][0-9]*$ ]] || exit 64
+[ -n "$AM_EXKLUSIV" ] || exec python -X utf8 "@@wurzel@@/Werkzeug/ue.py" exklusiv "$0" "$@"
+status=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "@@wurzel@@/Werkzeug/editor_start.ps1" -Status | tr -d '\r') || exit 1
+[ "$status" = geschlossen ] || exit 1
+for merk in BAU_LAEUFT BAU_NOETIG HALT_NEUSTART UE_AUFTRAG_UNKLAR; do
+    [ ! -e "@@wurzel:bash@@/Zwischenspeicher/$merk" ] || exit 1
+done
+X=1920; Y=1080
+[ "$4" = 4k ] && { X=3840; Y=2160; }
+python -X utf8 "@@wurzel@@/Werkzeug/fahrt_warten.py" "$L" "$D" "$M" "${AM_FAHRT_ART:-fahrt}" 'UE-LocalDataCachePath=@@ddc:win@@' 'UE-ZenDataPath=@@zen:win@@' 'TMP=@@wurzel:win@@\Zwischenspeicher\starttemp' 'TEMP=@@wurzel:win@@\Zwischenspeicher\starttemp' "@@engine@@/Engine/Binaries/Win64/UnrealEditor.exe" "@@projektlaufwerk@@/@@kennung@@.uproject" "@@karte@@" -game -RenderOffscreen -windowed -ForceRes -ResX=$X -ResY=$Y $TON -unattended -nosplash -culture=de -NoAssetRegistryCache -log=Vorfuehrung.log

@@ -1,0 +1,70 @@
+#!/bin/bash
+# Dauert Sekunden, stoert Unreal nicht. bash notizen_sichern.sh            Dauerlauf: bash notizen_sichern.sh dauer 15   (Minuten)
+set -o pipefail
+shopt -s nullglob
+cd "$(dirname "$0")" || exit 1
+PY=$(cygpath -u "@@pythonpfad@@" 2>/dev/null || printf '%s' "@@pythonpfad@@")
+[ -x "$PY" ] || PY=python
+if [ -z "$AM_NOTIZEN_LOCK" ]; then
+    exec "$PY" -X utf8 - "$@" <<'SPERRE'
+import os,subprocess,sys
+from wachhilfe import einmal
+schutz=einmal('../Zwischenspeicher/notizen_sichern')
+sys.exit(subprocess.call(['@@bash@@','notizen_sichern.sh',*sys.argv[1:]],env=dict(os.environ,AM_NOTIZEN_LOCK='1'),stdin=subprocess.DEVNULL))
+SPERRE
+fi
+unset AM_NOTIZEN_LOCK
+B="@@wurzel:bash@@"; Z="@@sicherung:bash@@"
+kopie(){
+    local ziel=$1; shift
+    local f
+    local -a dateien=()
+    for f in "$@"; do
+        if [ -f "$f" ]; then dateien+=("$f"); fi
+        if (( ${#dateien[@]} >= 48 )); then cp -u -- "${dateien[@]}" "$ziel/" || return 1; dateien=(); fi
+    done
+    if (( ${#dateien[@]} )); then cp -u -- "${dateien[@]}" "$ziel/" || return 1; fi
+}
+version(){
+    local titel=$1; shift
+    git add -A -- "$@" || return 1
+    if git diff --cached --quiet -- "$@"; then return 0; fi
+    git commit -q -m "$titel $(date '+%d.%m.%Y %H:%M')" -- "$@"
+}
+einmal(){
+    local fehler=0
+    if [ -n "@@vornotizen@@" ]; then "$PY" -X utf8 "@@vornotizen@@" 2>&1 | tail -1 || fehler=1; fi
+    mkdir -p "notizen/@@notizfach@@" notizen/Protokolle || return 1
+    kopie "notizen/@@notizfach@@" "$B/@@notizfach@@"/*.txt || fehler=1
+    kopie notizen @@notizquellen:muster@@ || fehler=1
+    cp -ru "$B/Protokolle/." notizen/Protokolle/ || fehler=1
+    version "Notizen und Skripte" . ':(exclude)einstellungen.json' ':(exclude)unreal_projekte.json' ':(exclude).wechsel' ':(exclude).wechsel-*' ':(exclude).*.tmp' || fehler=1
+    (cd ../Projekt && version "Spielcode und Einstellungen" Source Config '*.uproject') || fehler=1
+    if [ ! -d "@@sicherung:mount@@" ]; then echo "$(date +%T) ACHTUNG: @@sicherung:disk@@ fehlt"; return 1; fi
+    mkdir -p "$Z/Notizen/sprachauftraege" || return 1
+    cp -ru notizen/. "$Z/Notizen/" || fehler=1
+    kopie "$Z/Notizen/sprachauftraege" "$B"/Zwischenspeicher/sprachauftraege/* || fehler=1
+    powershell.exe -NoProfile -Command '
+        $ErrorActionPreference="Stop"
+        $z="@@sicherung:win@@"
+        $fehler=0
+        foreach($p in @@zusaetze:psliste@@){
+            robocopy "@@wurzel:win@@\$p" "$z\$p" /E /XO /MT:4 /R:1 /W:1 /XD .venv ue_pakete __pycache__ .git /NFL /NDL /NJH /NJS /NP
+            if ($LASTEXITCODE -ge 8) { $fehler=1 }
+        }
+        robocopy "@@wurzel:win@@\@@geodaten:win@@" "$z\@@geodaten:win@@" *.json *.npz *.csv /E /XO /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
+        if ($LASTEXITCODE -ge 8) { $fehler=1 }
+        exit $fehler' || fehler=1
+    [ "$fehler" = 0 ] || return 1
+    local lebt="$B/Zwischenspeicher/notizen_sichern_lebt.txt"
+    date +%s > "$lebt.$$" && mv "$lebt.$$" "$lebt" || return 1
+    local meldungen=("$Z"/Notizen/sprachauftraege/*)
+    echo "$(date +%T) Notizen gesichert: ${#meldungen[@]} Meldungsdateien auf @@sicherung:disk@@, Stand $(git log --oneline -1 | cut -c1-60)"
+}
+if [ "$1" = dauer ]; then
+    minuten=${2:-@@takt_min@@}
+    [[ "$minuten" =~ ^[1-9][0-9]*$ ]] || exit 64
+    while true; do einmal || echo "$(date +%T) FEHLER: Sicherung unvollständig" >&2; sleep $((minuten * 60)); done
+else
+    einmal || { echo "$(date +%T) FEHLER: Sicherung unvollständig" >&2; exit 1; }
+fi

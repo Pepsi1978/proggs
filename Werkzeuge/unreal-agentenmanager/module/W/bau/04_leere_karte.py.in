@@ -1,0 +1,8 @@
+# Leere Karte erst nach erfolgreicher Sicherung öffnen.
+w=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+vorher=w.get_name()
+if unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages() or unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages():
+    raise RuntimeError('Ungesicherte Änderungen, Karte bleibt offen')
+if not unreal.EditorLoadingAndSavingUtils.new_blank_map(False):
+    raise RuntimeError('Leere Karte konnte nicht geöffnet werden')
+f'{vorher} -> '+unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_name()

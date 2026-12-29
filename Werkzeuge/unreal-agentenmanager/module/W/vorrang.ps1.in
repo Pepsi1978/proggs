@@ -1,0 +1,26 @@
+param([System.Diagnostics.Process]$EigenerProzess)
+$ErrorActionPreference='Stop'
+if (!$EigenerProzess) {
+    $kandidaten=@(Get-CimInstance Win32_Process -Filter "Name='UnrealEditor.exe'" |
+        Where-Object { ($_.CommandLine -replace '\\','/') -match '(?i)(?:^|[\s"])(?:@@uproject:regex@@|@@projektlaufwerk:regex@@/@@kennung:regex@@\.uproject)(?=$|[\s"])' -and $_.CommandLine -notmatch '\s-game\b' })
+    if ($kandidaten.Count -ne 1) {throw 'Kein eindeutiger eigener Editor'}
+    $EigenerProzess=Get-Process -Id $kandidaten[0].ProcessId
+}
+if (!$EigenerProzess -or $EigenerProzess.HasExited -or
+    $EigenerProzess.Path -ne '@@engine:win@@\Engine\Binaries\Win64\UnrealEditor.exe') {
+    throw 'Kein eigener Start'
+}
+$daten=Get-CimInstance Win32_Process -Filter "ProcessId=$($EigenerProzess.Id)"
+if (!$daten -or ($daten.CommandLine -replace '\\','/') -notmatch '(?i)(?:^|[\s"])(?:@@uproject:regex@@|@@projektlaufwerk:regex@@/@@kennung:regex@@\.uproject)(?=$|[\s"])' -or
+    [Math]::Abs(($EigenerProzess.StartTime.ToUniversalTime()-$daten.CreationDate.ToUniversalTime()).TotalSeconds) -gt 0.1) {
+    throw 'Editor nicht eindeutig zugeordnet'
+}
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class Vrg { [StructLayout(LayoutKind.Sequential)] public struct MP{public uint p;} [StructLayout(LayoutKind.Sequential)] public struct PT{public uint v,c,s;}
+[DllImport("kernel32.dll",SetLastError=true)] public static extern bool SetProcessInformation(IntPtr h,int c,ref MP m,uint s);
+[DllImport("kernel32.dll",SetLastError=true)] public static extern bool GetProcessInformation(IntPtr h,int c,ref MP m,uint s);
+[DllImport("kernel32.dll",SetLastError=true,EntryPoint="SetProcessInformation")] public static extern bool SetPT(IntPtr h,int c,ref PT m,uint s); }
+'@
+foreach($p in @($EigenerProzess)){ $m=New-Object Vrg+MP; [void][Vrg]::GetProcessInformation($p.Handle,0,[ref]$m,4); $alt=$m.p; $m.p=5; $ok=[Vrg]::SetProcessInformation($p.Handle,0,[ref]$m,4); $q=New-Object Vrg+PT; $q.v=1; $q.c=5; $q.s=0; [void][Vrg]::SetPT($p.Handle,4,[ref]$q,12); "Unreal $($p.Id): Speichervorrang $alt -> 5 ($ok), RAM {0:N0} GB" -f ($p.WorkingSet64/1GB) }
+$m=New-Object Vrg+MP; [void][Vrg]::GetProcessInformation((Get-Process -Id $PID).Handle,0,[ref]$m,4); "diese Konsole hat Vorrang $($m.p)"

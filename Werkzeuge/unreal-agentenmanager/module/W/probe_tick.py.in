@@ -1,0 +1,25 @@
+"""Läuft nur in der eigenen Spielprobe. Reguläres Beenden im Spielthread."""
+import os, re, sys, time, ctypes, unreal
+from pathlib import Path
+
+
+def schutz(delta):
+    global naechste
+    if time.monotonic()<naechste: return
+    naechste=time.monotonic()+6
+    m=(ctypes.c_ulonglong*8)()
+    m[0]=ctypes.sizeof(m)
+    frei=m[2]/2**30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else -1
+    if frei<30:
+        unreal.log_error(f'VORFUEHRUNG FEHLER Speicherschutz {frei:.1f} GB')
+        unreal.SystemLibrary.execute_console_command(welt(),'quit')
+    with protokoll.open('a',encoding='utf-8') as f: print(time.strftime('%H:%M:%S'),round(frei,1),file=f)
+
+
+quelle=Path('@@wurzel@@/Werkzeug/@@fahrten@@')
+name=os.getenv('AM_PROBE_NAME','einzel')
+if not re.fullmatch(r'[\w-]+',name): raise ValueError('Ungültiger Probenname')
+protokoll=Path('@@wurzel@@/Zwischenspeicher')/f'probe4_{name}_ram.txt'
+naechste=0
+wache=unreal.register_slate_post_tick_callback(schutz)
+exec(compile(quelle.read_bytes(),str(quelle),'exec'),globals())

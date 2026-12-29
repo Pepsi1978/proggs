@@ -1,0 +1,24 @@
+"""Schreibt mit, was @@nutzer@@ in einer F10-Aufnahme sagt: mitschreiben.py <Ordner>. Teilt an Sprechpausen, Erkennung wie bei F9 (whisper.erkenne, sonst lokal Parakeet). Ergebnis WORTE.txt mit Minute:Sekunde im Video"""
+import os,sys,wave,json,numpy as np
+os.environ.setdefault('HF_HOME','@@wurzel@@/Zwischenspeicher/hf'); os.environ['HF_HUB_OFFLINE']='1'; sys.path.insert(0,'@@wurzel@@/Werkzeug/sprache')
+d=sys.argv[1].rstrip('/')+'/'; w=wave.open(d+'stimme.wav'); r=w.getframerate(); a=np.frombuffer(w.readframes(w.getnframes()),np.int16).astype(np.float32)/32768
+a=a[:len(a)//3*3].reshape(-1,3).mean(1) if r==48000 else a; r=16000; n=r//50; p=np.sqrt((a[:len(a)//n*n].reshape(-1,n)**2).mean(1)); g=max(.004,float(np.percentile(p,30))*2.5); laut=p>g
+T=[]; i=0
+while i<len(laut):
+    if not laut[i]: i+=1; continue
+    j=i; still=0
+    while j<len(laut) and still<45 and (j-i)<1250: still=0 if laut[j] else still+1; j+=1
+    if laut[i:j].sum()>12: T.append((max(0,i-10),min(len(laut),j)))
+    i=j
+import whisper; M=None; L=[]
+for x,y in T:
+    t=a[x*n:y*n]
+    try: s=whisper.erkenne(t)
+    except Exception:
+        import onnx_asr
+        M=M or onnx_asr.load_model('nemo-parakeet-tdt-0.6b-v3',quantization='int8'); s=M.recognize(t,sample_rate=r)
+    s=(s or '').strip()
+    if s: L.append(f'{int(x/50//60):02d}:{x/50%60:04.1f}  {s}')
+sys.path.insert(0,'@@wurzel@@/Werkzeug')
+from wachhilfe import atomar
+atomar(d+'WORTE.txt', ('\n'.join(L)+'\n').encode('utf-8-sig')); print(len(T),'Abschnitte, Pegelgrenze',round(g,4)); print('\n'.join(L))

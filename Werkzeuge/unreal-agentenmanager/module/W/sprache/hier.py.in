@@ -1,0 +1,127 @@
+"""Hält fest, was gerade zu sehen ist: Bildschirmfoto, Standort, Blickrichtung und das Ding in der Mitte. Quelle: laufendes Spiel (Saved/Merkpunkte/blick.json) oder Unreal-Editor."""
+import json,os,re,subprocess,time,ctypes,threading
+A='@@wurzel@@/Zwischenspeicher/sprachauftraege/'; SPIELE=('@@spielordner@@/Saved/Merkpunkte/blick.json','@@wurzel@@/Projekt/Saved/Merkpunkte/blick.json'); PY=os.path.expandvars('@@pythonpfad@@')
+FRAGE='''import unreal
+u=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem); w=u.get_game_world() or u.get_editor_world(); l,d=u.get_level_viewport_camera_info(); f=d.get_forward_vector()
+h=unreal.SystemLibrary.line_trace_single(w,l,unreal.Vector(l.x+f.x*300000,l.y+f.y*300000,l.z+f.z*300000),unreal.TraceTypeQuery.ECC_VISIBILITY,True,[],unreal.DrawDebugTrace.NONE,True)
+import json; t=h.to_tuple() if h else None; z=dict(quelle='editor',auge_cm=[round(l.x),round(l.y),round(l.z)],blick=[round(d.pitch,1),round(d.yaw,1)])
+if t:
+    p=t[4] if hasattr(t[4],'x') else t[5]; a=next((x for x in t if isinstance(x,unreal.Actor)),None); c=next((x for x in t if isinstance(x,unreal.PrimitiveComponent)),None)
+    z.update(treffer_cm=[round(p.x),round(p.y),round(p.z)],ding=a.get_actor_label() if a else '',netz=c.static_mesh.get_name() if isinstance(c,unreal.StaticMeshComponent) and c.static_mesh else '')
+'ORT'+json.dumps(z,ensure_ascii=False)
+'''
+VERBERGEN=None      # setzt sprechen.pyw: blendet das Sprachfenster nur für den Augenblick des Fotos aus (28.12.2026: dauerhaft ausgeblendet fehlte es in @@besitz@@ Fernansicht)
+def im_spiel():
+    """Läuft die Spielfassung gerade? Dann steht ihr Blickpunkt frisch in der Datei"""
+    try: return time.time()-os.path.getmtime(SPIELE[0])<3
+    except OSError: return False
+def bild_vollbild(pfad):
+    """Echtes Vollbild und HDR sieht das übliche Bildschirmfoto nicht zuverlässig: ein Bild über die Bildschirmausgabe der Grafikkarte, wie bei F10 (28.12.2026)"""
+    import shutil
+    r=subprocess.run([shutil.which('ffmpeg') or 'ffmpeg','-y','-v','error','-init_hw_device','d3d11va','-filter_complex','ddagrab=output_idx=0:framerate=30:draw_mouse=0,hwdownload,format=bgra','-frames:v','1','-q:v','2',pfad],capture_output=True,timeout=8,creationflags=0x08000000)
+    if r.returncode or not os.path.exists(pfad): raise OSError(r.stderr.decode('utf-8','replace')[:120])
+def bild(pfad):
+    if im_spiel():
+        try: bild_vollbild(pfad); return maus()
+        except Exception: pass      # dann das übliche Foto
+    from PIL import ImageGrab
+    u=ctypes.windll.user32; alt=u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))      # volle Aufloesung trotz Bildschirmvergroesserung
+    try:
+        m=maus()
+        try:
+            if VERBERGEN and VERBERGEN(True): time.sleep(.05)      # drei Bilder, dann ist es aus der Aufnahme verschwunden
+            b=ImageGrab.grab().convert('RGB')
+        finally:
+            if VERBERGEN: VERBERGEN(False)
+        zeichne(b,[m] if m else []); b.save(pfad,quality=90); return [*m,*b.size] if m else None
+    finally: u.SetThreadDpiAwarenessContext(ctypes.c_void_p(alt))
+def maus():
+    """Mauszeiger in echten Bildpunkten (@@nutzer@@, 27.12., 18:47: „genau da, wo der Mauszeiger liegt“; im Foto fehlt er sonst)"""
+    u=ctypes.windll.user32; alt=u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    try:
+        q=(ctypes.c_long*2)(); return [q[0],q[1]] if u.GetCursorPos(ctypes.byref(q)) else None
+    except Exception: return None
+    finally: u.SetThreadDpiAwarenessContext(ctypes.c_void_p(alt))
+def zeichne(b,spur):
+    """Roter Ring am Zeiger beim Sprechbeginn, gelbe Linie für die Spur während des Sprechens"""
+    if not spur: return
+    from PIL import ImageDraw
+    d=ImageDraw.Draw(b); g=max(1.,b.size[1]/2160); x,y=spur[0]; r=38*g
+    if len(spur)>1: d.line([tuple(q) for q in spur],fill=(0,0,0),width=round(11*g),joint='curve'); d.line([tuple(q) for q in spur],fill=(255,214,40),width=round(6*g),joint='curve')
+    for w,f in((14,(255,255,255)),(8,(230,20,20))): d.ellipse((x-r,y-r,x+r,y+r),outline=f,width=round(w*g))
+    d.ellipse((x-5*g,y-5*g,x+5*g,y+5*g),fill=(230,20,20))
+def lebt(s):
+    """TEMPO13: Läuft ein Spiel, das auf Fragen antwortet? Es legt beim Start seine Prozessnummer ab"""
+    try: n=int(open(os.path.dirname(s)+'/blick_an.txt',encoding='utf-8').read())
+    except (OSError,ValueError): return False
+    k=ctypes.windll.kernel32; k.OpenProcess.restype=ctypes.c_void_p; h=k.OpenProcess(0x1000,False,n)
+    if not h: return False
+    c=ctypes.c_ulong(); k.GetExitCodeProcess(ctypes.c_void_p(h),ctypes.byref(c)); k.CloseHandle(ctypes.c_void_p(h)); return c.value==259
+def frage(s):
+    try: open(os.path.dirname(s)+'/blick_frage.txt','w',encoding='utf-8').write(f'{time.time():.3f}')
+    except OSError: pass
+def ort():
+    L=[s for s in SPIELE if lebt(s)]; t=time.time()
+    for s in L: frage(s)
+    while L and time.time()-t<2:      # das Spiel antwortet nach rund 0,15 s; bei ganz niedriger Bildrate später
+        for s in L:
+            try:
+                if os.path.getmtime(s)>=t-.02: return {**json.load(open(s,encoding='utf-8')),'quelle':'spiel'}
+            except Exception: pass      # wird gerade geschrieben
+        time.sleep(.02)
+    for s in SPIELE:
+        try:
+            if time.time()-os.path.getmtime(s)<3: return {**json.load(open(s,encoding='utf-8')),'quelle':'spiel'}
+        except Exception: pass
+    import tempfile
+    with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',suffix='.py',dir=A,delete=False) as f:
+        p=f.name
+        f.write(FRAGE)
+    try:
+        r=subprocess.run([PY,'-X','utf8','@@wurzel@@/Werkzeug/ue.py','py',p],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=20,env={**os.environ,'UE_ZEIT':'15'},creationflags=0x08000000); m=re.search(r'ORT(\{.*\})',r.stdout); return json.loads(m.group(1)) if m else dict(quelle='unbekannt',hinweis=r.stdout[-200:])
+    except Exception as e: return dict(quelle='unbekannt',hinweis=str(e)[:200])
+    finally:
+        try: os.unlink(p)
+        except FileNotFoundError: pass
+def rechner():
+    """Rechnerdaten zur Meldung (@@besitz@@ Vorschlag, 26.12.): Grafikkarte, Speicher, Prozessor. Kostet das Spiel nichts, dauert rund 0,1 s"""
+    z={}
+    try:
+        w=subprocess.run(['nvidia-smi','--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total,clocks.gr,power.draw,pcie.link.gen.current,pcie.link.width.current','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=6,creationflags=0x08000000).stdout.strip().split(',')
+        z.update(karte_prozent=float(w[0]),karte_grad=float(w[1]),karte_mb=float(w[2]),karte_mb_ganz=float(w[3]),karte_mhz=float(w[4]),karte_watt=float(w[5]),steckplatz=f'PCIe {w[6].strip()} x{w[7].strip()}')
+    except Exception: pass
+    try:
+        class M(ctypes.Structure): _fields_=[('l',ctypes.c_ulong),('last',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in('ganz','frei','a','b','c','d','e')]
+        m=M(); m.l=ctypes.sizeof(M); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)); z.update(speicher_frei_gb=round(m.frei/2**30,1),speicher_gb=round(m.ganz/2**30))
+        class F(ctypes.Structure): _fields_=[('n',ctypes.c_ulong),('h',ctypes.c_ulong)]
+        def zeit():
+            a=[F(),F(),F()]; ctypes.windll.kernel32.GetSystemTimes(*[ctypes.byref(x) for x in a]); return [x.h*2**32+x.n for x in a]
+        a=zeit(); time.sleep(.25); b=zeit(); g=(b[1]-a[1])+(b[2]-a[2]); z['prozessor_prozent']=round(100*(1-(b[0]-a[0])/max(g,1)))
+    except Exception: pass
+    return dict(rechner=z)
+class Stelle:
+    """Foto sofort, Ort im Hintergrund, damit das Sprechen gleich beginnt"""
+    def __init__(self):
+        self.name=time.strftime('%Y%m%d_%H%M%S'); self.bild=A+self.name+'.jpg'; self.o={}
+        self.spur=[]; self.halt=False
+        try:
+            m=bild(self.bild)
+            if m: self.o['maus']=m; self.spur=[m[:2]]; threading.Thread(target=self.folge,daemon=True).start()
+        except Exception as e: self.bild=''; self.o={'bildfehler':str(e)[:120]}
+        self.t=threading.Thread(target=lambda:self.o.update(ort()),daemon=True); self.t.start()
+        self.r=threading.Thread(target=lambda:self.o.update(rechner()),daemon=True); self.r.start()
+    def folge(self):
+        for _ in range(240):      # höchstens eine Minute, alle 0,25 s, nur bei Bewegung
+            if self.halt: return
+            time.sleep(.25); m=maus()
+            if m and (abs(m[0]-self.spur[-1][0])+abs(m[1]-self.spur[-1][1]))>25: self.spur.append(m)
+    def schicke(self,satz):
+        self.halt=True
+        if len(self.spur)>2 and self.bild:
+            try:
+                from PIL import Image
+                b=Image.open(self.bild).convert('RGB'); zeichne(b,self.spur); b.thumbnail((1920,1080)); b.save(self.bild[:-4]+'_spur.jpg',quality=85); self.o['maus_spur']=self.spur[:80]      # eigenes Bild, sonst verdeckt die Spur alles
+            except Exception: pass
+        self.t.join(22); self.r.join(8); z=dict(zeit=self.name,satz=satz,bild=self.bild,**self.o)
+        with open(A+'neu.jsonl','a',encoding='utf-8') as f: f.write(json.dumps(z,ensure_ascii=False)+'\n')
+        return z

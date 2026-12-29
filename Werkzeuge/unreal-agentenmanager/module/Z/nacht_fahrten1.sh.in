@@ -1,0 +1,54 @@
+#!/bin/bash
+grep -q '^def exklusiv(' "@@wurzel:bash@@/Werkzeug/ue.py" || { echo "HALT: Editorbaustein fehlt" >&2; exit 75; }
+cd "@@wurzel:bash@@" || exit 1
+if [ -z "$AM_EXKLUSIV" ]; then exec python -X utf8 Werkzeug/ue.py exklusiv Zwischenspeicher/nacht_fahrten1.sh "$@"; fi
+shopt -s nullglob
+p=Zwischenspeicher/rechenplaetze.txt
+alt=$(mktemp Zwischenspeicher/fahrten.XXXXXXXX) || exit 1
+vorhanden=0
+if [ -e "$p" ]; then cp "$p" "$alt" || exit 1; vorhanden=1; fi
+zurueck(){
+    # Eine zwischenzeitliche Änderung eines anderen Nutzers bleibt erhalten.
+    if cmp -s "$p" <(printf '4\n'); then
+        if [ "$vorhanden" = 1 ]; then mv "$alt" "$p" || return 1; else rm -f "$p"; fi
+    fi
+    rm -f "$alt" "$alt.neu"
+}
+trap zurueck EXIT
+trap 'exit 130' INT TERM HUP
+printf '4\n' > "$alt.neu" && mv "$alt.neu" "$p" || exit 1
+for x in "$@"; do
+ IFS== read -r n l s k <<< "$x"
+ [[ "$n" =~ ^[[:alnum:]_.-]+$ && "$n" != . && "$n" != .. ]] || exit 64
+ D="@@wurzel:bash@@"/Zwischenspeicher/nachtfahrt/$n
+ mkdir -p "$D" || exit 1
+ S=Werkzeug/vorfuehrung.sh
+ M=$(date +%s)
+ flog=$(mktemp "$D/fahrt.XXXXXXXX") || exit 1
+ bash "$S" "Zwischenspeicher/$l" "$D" "$s" "$k" >"$flog" 2>&1
+ rc=$?
+ grep -i "HALT\|HÖCHST\|Fatal\|Assertion\|km/h\|radlinie" "$flog" | cut -c1-170 | tail -9
+ if [ "$rc" != 0 ]; then
+    echo "$n gescheitert ($rc):" >&2
+    tail -15 "$flog" >&2
+    rm -f "$flog"
+    exit "$rc"
+ fi
+ rm -f "$flog"
+ cp "@@projektlaufwerk:bash@@"/Saved/Logs/Vorfuehrung.log "$D/" || exit 1
+ for f in "@@projektlaufwerk:bash@@"/Saved/Aufnahmen/*.mp4; do
+    if [ "$(stat -c %Y "$f")" -ge "$M" ] && [ ! -e "$D/${f##*/}" ]; then cp "$f" "$D/" || exit 1; fi
+ done
+ for f in "@@projektlaufwerk:bash@@"/Saved/Screenshots/*/ScreenShot*.png; do
+    if [ "$(stat -c %Y "$f")" -ge "$M" ]; then cp "$f" "$D/ui_${f##*/}" || exit 1; fi
+ done
+ (cd "$D" && ../../../Werkzeug/.venv/Scripts/python.exe -c "
+from PIL import Image;import glob
+L=sorted(glob.glob('*.png'))[:24]; B=Image.new('RGB',(1280,240*((len(L)+2)//3) or 240))
+for i,n in enumerate(L): B.paste(Image.open(n).convert('RGB').resize((426,240)),((i%3)*427,(i//3)*240))
+B.save('_a.jpg',quality=74); print('$n:',[n[:-4] for n in L])") || exit 1
+ grep -a "Ruckelwacht:" "$D/Vorfuehrung.log" | tail -1 | sed 's/.*Ruckelwacht/Ruckelwacht/' | cut -c1-260
+ filme=("$D"/*.mp4)
+ echo "$n fertig $(date +%T), Filme ${#filme[@]}"
+done
+echo "FAHRTEN FERTIG $(date +%T)"

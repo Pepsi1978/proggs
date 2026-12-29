@@ -57,3 +57,23 @@ Projektregeln (CLAUDE.md im Projektordner) verlangen die Startprüfung als erste
 GPU Lightmass mit Lumen, mehr Bauprozesse, Vielecke und Netzbau auf der Karte, kurze Skripte unter 5 s, PCG-GPU für gebackene Inhalte (Recherche vom 26.12.2026).
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitt 31. Verwandt: `best-practices/claude-tooling/kontext.md`, `agents.md`.
+
+## 10. Vierter Partner Kimi: Lese- und Prüfhelfer mit harten Leitplanken` (und Kurzverweis in Abschnitt 2/7).
+
+---
+
+## 10. Vierter Partner Kimi: Lese- und Prüfhelfer mit harten Leitplanken
+
+Stand: 29.12.2026 [E][M] (fünf blinde Proben mit `kimi-code/k3.2-flash`, Denkstufe `high`, CLI 2.11.1; Verbrauch über 7 Läufe: ~6 % des 5-Stunden-Fensters, 0,33 % des Monats).
+
+- **Prinzip:** „Nur das an Kimi geben, was Kimi wirklich gut kann.“ Kimi wird **nicht** als Schreibhelfer und **nicht** zum künstlichen Aufbrauchen des Monatskontingents eingesetzt.
+- **Dreistufige Schreib- und Lesesicherung (ohne OS-Sandkasten im CLI):**
+  1. `schreibrecht.py` lehnt `kimi` immer hart mit Rückgabe `2` ab (auch bei `partner.ohne_rueckfragen = true`).
+  2. Aufruf über `partner.py` / `kimi.sh` mit eingeschränkter Agentendatei (`--agent-file vorlagen/kimi_agent.md` beim Sitzungsstart: nur `Read`, `ReadMediaFile`, `Glob`, `Grep`, `WebSearch`, `FetchURL`) **und** bei jedem Lauf zusätzlich `KIMI_CODE_TOOLS_DISABLED=Bash,Write,Edit,TowerExec,Agent,AgentSwarm,CronCreate,CronDelete,CreateGoal,UpdateGoal,SetGoalBudget` (wirkt auch beim Fortsetzen per `-S`, wo `--agent-file` nicht erneut übergeben werden darf).
+  3. **Prüfsummenvergleich** von `Source`, `Config` und `Werkzeug` unmittelbar vor und nach jedem Lauf (`KIMI SCHREIBVERSTOSS`) **plus Tool-Call-Lese-Audit** auf `stream-json` (`KIMI LESEN AUSSERHALB`), weil Kimis `Read`/`Glob`/`Grep` standardmäßig absolute Pfade außerhalb von `cwd` zulassen (`guardMode: "absolute-outside-allowed"` — in Probe 5 real erlebt [E]).
+- **Freigabeliste & Qualitätsbremse:** Neue Projekte starten mit den bestandenen Arten `codepruefung`, `datenrechnung`, `recherche`. Aufträge an Kimi müssen in Zeile 1 `ART: <aufgabenart>` tragen; alles andere bleibt liegen und meldet `PARTNER GESPERRT`. `bildkritik` ist nach zwei Proben gesperrt. Jedes Ergebnis trägt den Stand `ungeprüft` bis zur Abnahme; **zwei nicht bestandene Abnahmen** in einer Art nehmen diese Art automatisch von der Freigabeliste (`KIMI ART GESPERRT`). Automatisches Füllen der Schlange gilt für Kimi nicht.
+- **Kontingent (5 Stunden + Monat):** Rücksetzzeiten je Fenster kommen ausschließlich aus echten Quellen (nie geraten). Alarme bei `zu schnell`, `GRENZE`, `5-Stunden-Fenster voll`, `nicht lesbar` und `nicht angemeldet`; **`zu langsam` steht bei Kimi nur als Hinweis im Stand und löst nie einen Alarm aus.** Der direkte CLI-Token-Abruf (`/coding/v1/usages`) bleibt abgeschaltet (`kimi_cli_abruf_freigegeben = false`), bis die Leitung ihn ausdrücklich freigibt; Standard-Ersatz ist der Eintrag durch die Regelprüfung wie bei Claude.
+- **Datenschutz im Privat-Abo:** Keine MetaHuman- oder Personenbilder an Kimi (wird vor und nach dem Lauf geprüft, `KIMI DATENSCHUTZ`), solange die Trainingsnutzung im Privat-Abo nicht abgeschaltet ist. Keine Zugangsdaten oder Spielstände.
+- **Speicherschutz bei drei Partnern:** Neben `platz()` begrenzt `schlange.max_gesamt` (Standard 5) die Gesamtzahl gleichzeitiger Partner-CLI-Prozesse über Neon, Astra und Kimi hinweg, damit Unreal stabil RAM und VRAM behält.
+- **Prüfsummen allein erzeugen Fehlalarme:** Die Leitung und andere Partner ändern während eines Laufs selbst Dateien. Ein Verstoß ist es erst, wenn das Werkzeugprotokoll mehr als Lesewerkzeuge zeigt oder fehlt [E].
+- **Neue KI fair erproben:** Aufgaben mit bekannter Lösung an Kopien außerhalb des Projekts geben, sonst findet sie die Lösung im Projekt; getrennt nach Aufgabenart benoten; hohe selbst genannte Sicherheit zählt nicht als Beleg [E].

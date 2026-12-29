@@ -1,0 +1,26 @@
+#!/bin/bash
+# Kein fremdes Absturzfenster beenden, keine Wiederherstellungsdaten überschreiben.
+set -o pipefail
+cd "$(dirname "$0")" || exit 1
+# start.ps1 ruft editor_start.ps1 und ue.py synchron auf. Beide brauchen ihre eigene Sperre.
+[ -z "$AM_EXKLUSIV" ] || { echo "HALT: Neustart aus laufendem Editorauftrag"; exit 1; }
+python -X utf8 rettung.py
+rc=$?
+if [ "$rc" = 10 ]; then bash bereit.sh || exit 1; echo "Eigener Editor läuft bereits, kein zweiter Start"; exit 0; fi
+[ "$rc" = 0 ] || exit "$rc"
+erster=
+ende=$((SECONDS+720))
+while (( SECONDS < ende )); do
+    [ -z "$erster" ] || sleep 3
+    erster=1
+    powershell.exe -NoProfile -Command 'if(Get-Process pythonw -EA SilentlyContinue | Where-Object MainWindowTitle -match "Sprache"){exit 0}else{exit 1}' || continue
+    r=$(UE_ZEIT=20 python -X utf8 ue.py py @@name_pruefen@@) || continue
+    muster="@@kartenname@@', [1-9][0-9][0-9]"
+    [[ "$r" =~ $muster ]] || continue
+    r=$(UE_ZEIT=100 python -X utf8 ue.py py @@laden@@) || exit 1
+    [[ "$r" == *'@@landschaft@@'* ]] || { echo 'NICHT bereit, Gelände unvollständig'; exit 1; }
+    python -X utf8 rettung.py --gross || exit 1
+    echo "bereit $(date +%T)"
+    exit 0
+done
+echo "NICHT bereit nach 12 Minuten"; exit 1

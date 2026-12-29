@@ -1,0 +1,10 @@
+#!/bin/bash
+cd "$(dirname "$0")" || exit 1
+for i in {1..10}; do
+    if r=$(UE_ZEIT=8 python -X utf8 ue.py tool EditorToolset.EditorAppToolset.IsPIERunning '{}' 2>&1); then
+        case "$r" in true|false|True|False|true$'\r'|false$'\r'|True$'\r'|False$'\r') echo "bereit: $r"; exit 0;; esac
+    fi
+    [ "$i" = 10 ] || sleep 4
+done
+echo "noch nicht bereit: $r" >&2
+exit 1

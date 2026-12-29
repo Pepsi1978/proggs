@@ -1,0 +1,21 @@
+# Alles speichern. Vorher die fluechtigen Laufzeitkopien der Materialien durch ihre gespeicherten Instanzen ersetzen (der Wettertakt legt sie danach von selbst neu an)
+P='@@material@@'; al=unreal.EditorAssetLibrary; n=0
+for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+    l=a.get_actor_label()
+    if l in @@objekte:json@@ and al.does_asset_exist(P+'MI_'+l):
+        k=a.static_mesh_component
+        if isinstance(k.get_material(0),unreal.MaterialInstanceDynamic): k.set_material(0,unreal.load_asset(P+'MI_'+l)); n+=1
+try: LS_=sum(1 for p in {a.get_package().get_name() for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a,unreal.LandscapeStreamingProxy)}&{p.get_name() for p in (*unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages(),*unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages())})      # so viele Gelaendestuecke stehen zum Speichern an
+except Exception: LS_=0
+if not unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True,True):
+    raise RuntimeError('Sichern fehlgeschlagen')
+if unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages() or unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages():
+    raise RuntimeError('Nach dem Speichern sind Pakete ungesichert')
+if LS_ and '@@konsole@@': unreal.SystemLibrary.execute_console_command(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world(),'@@konsole@@')
+LS_T=f', {LS_} Gelaendestuecke gespeichert (rund {LS_*.55:.0f} GB bleiben liegen, bis neustart.sh laeuft)' if LS_ else ''
+# Unreal laedt frisch gesetzte Akteure nach dem Speichern aus („Keine geladenen Regionen“). Ohne Nachladen fehlen sie im Bild, und beim naechsten Setzen entstehen Doppelte (26.12., 00:46: 24 Waldabschnitte dreifach)
+import os; W_=unreal.WorldPartitionBlueprintLibrary; d_=W_.get_actor_descs(); d_=(d_[1] if isinstance(d_,tuple) else d_) or [];      # leere Karte: keine Liste
+da_={a.get_name() for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()}
+f_=[x.guid for x in d_ if str(x.name) not in da_ and not x.actor_is_editor_only and os.path.exists(str(x.actor_package).replace('/Game/','@@wurzel@@/Projekt/Content/')+'.uasset')]      # ohne Datei: gerade geloescht
+if f_: W_.load_actors(f_)
+('true' if not f_ else f'true, {len(f_)} ausgelagerte nachgeladen')+LS_T

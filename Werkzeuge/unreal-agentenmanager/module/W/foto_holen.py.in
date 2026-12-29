@@ -1,0 +1,75 @@
+"""@@fotos@@ von Wikimedia Commons einmal holen und behalten (@@besitz@@ Erlaubnis vom 27.12.2026).
+python -I -X utf8 @@wurzel@@/Werkzeug/foto_holen.py <standort> "<Name.jpg>" ["<Name mit … gekürzt.jpg>" ...]     holt, was noch fehlt
+python -I -X utf8 @@wurzel@@/Werkzeug/foto_holen.py liste [Suchwort]                                          zeigt, was schon da ist
+Ablage @@wurzel@@/@@fotos@@/<standort>/, Verzeichnis katalog.json (Lage, Datum, Lizenz, Urheber, Adresse). Nur freie Lizenzen, nur Bilder, höchstens 60 MB je Bild.
+Die Fotos dienen NUR dem Vergleich: nie ins Spiel, nie ins Repo, nie weitergeben, nie als Textur."""
+import json,os,re,sys,time,urllib.error,urllib.parse,urllib.request
+Z='@@wurzel@@/@@fotos@@/'; K=Z+'katalog.json'; API='https://commons.wikimedia.org/w/api.php?'; KOPF={'User-Agent':'Vergleichsfoto-Sammler/1.0 (private use)'}
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from wachhilfe import atomar, sperren
+sys.stdout.reconfigure(encoding='utf-8')
+kat=json.load(open(K,encoding='utf-8')) if os.path.exists(K) else {}
+def holen(u,grenze=60_000_000):
+    for v in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u,headers=KOPF),timeout=40) as r: d=r.read(grenze+1)
+            if len(d)>grenze: raise ValueError('größer als 60 MB')
+            return d
+        except urllib.error.HTTPError as e:
+            if e.code not in(429,503) or v==3: raise
+            w=min(int(e.headers.get('Retry-After') or 0) or 5*(v+1),900); print(f'Wikimedia bittet um Pause: {w} s',flush=True); time.sleep(w+1)
+api=lambda **a:json.loads(holen(API+urllib.parse.urlencode({'format':'json','formatversion':2,'action':'query',**a})))
+nackt=lambda t:re.sub(r'\s+',' ',re.sub('<[^>]+>','',t or '')).strip()
+def voll(n):      # gekürzten Namen auflösen
+    if '…' not in n: return n
+    a,e=n.split('…',1); T=[b['name'].replace('_',' ') for b in api(list='allimages',aiprefix=a.strip().replace(' ','_'),ailimit=60)['query']['allimages']]; T=[t for t in T if t.lower().endswith(e.strip().lower())]
+    if len(T)!=1: raise ValueError(f'{len(T)} Treffer für den gekürzten Namen: {T[:4]}')
+    return T[0]
+def frei(lizenz):
+    # Kurznamen vollständig vergleichen. Zusätze wie NC und ND dürfen nicht durchrutschen.
+    return bool(re.fullmatch(
+        r'(?:cc0|cc[ -]by(?:[ -]sa)?|public domain|pd|fal|gfdl|attribution|no restrictions)'
+        r'(?:[ -]\d+(?:\.\d+)?)?', lizenz.strip(), re.I))
+
+def eins(ort,n):
+    n=voll(n)
+    if n in kat and os.path.exists(Z+kat[n]['datei']):
+        if not frei(kat[n].get('lizenz','')): raise ValueError('Lizenz im Katalog prüfen')
+        return 'schon da',kat[n]
+    s=api(titles='File:'+n,prop='imageinfo|coordinates',iiprop='url|size|mime|extmetadata')['query']['pages'][0]
+    if s.get('missing') or 'imageinfo' not in s: raise ValueError('gibt es dort nicht')
+    i=s['imageinfo'][0]; m={k:nackt(str(v.get('value',''))) for k,v in i['extmetadata'].items()}; L=m.get('LicenseShortName','')
+    if i['mime'] not in('image/jpeg','image/png','image/webp','image/tiff'): raise ValueError('kein Bild: '+i['mime'])
+    if not frei(L): raise ValueError('keine freie Lizenz erkannt: '+(L or 'ohne Angabe'))
+    d=holen(i['url'])
+    if not(d[:3]==b'\xff\xd8\xff' or d[:4] in(b'\x89PNG',b'RIFF',b'II*\0',b'MM\0*')): raise ValueError('Inhalt ist kein Bild')
+    import hashlib
+    name=re.sub(r'[^\w.\-]+','_',n)
+    os.makedirs(Z+ort,exist_ok=True)
+    with sperren(K,frist=15):
+        if os.path.exists(K):
+            with open(K,encoding='utf-8') as f: aktuell=json.load(f)
+            kat.clear(); kat.update(aktuell)
+        if n in kat and os.path.exists(Z+kat[n]['datei']):
+            if not frei(kat[n].get('lizenz','')): raise ValueError('Lizenz im Katalog prüfen')
+            return 'schon da',kat[n]
+        p=f'{ort}/{name}'
+        belegt={v['datei'].casefold() for k,v in kat.items() if k!=n}
+        if os.path.exists(Z+p) or p.casefold() in belegt:
+            stem,ext=os.path.splitext(name)
+            p=f'{ort}/{stem}_{hashlib.sha256(n.encode()).hexdigest()[:16]}{ext}'
+            if os.path.exists(Z+p) or p.casefold() in belegt: raise ValueError('Dateiname bereits belegt')
+        atomar(Z+p,d)
+        c=(s.get('coordinates') or [{}])[0]
+        kat[n]={'datei':p,'standort':ort,'breite':c.get('lat'),'laenge':c.get('lon'),'aufgenommen':m.get('DateTimeOriginal','')[:40],'pixel':[i['width'],i['height']],'lizenz':L,'urheber':m.get('Artist','')[:120],'beschreibung':m.get('ImageDescription','')[:240],'quelle':i['descriptionurl'],'geholt':time.strftime('%d.%m.%Y %H:%M')}
+        atomar(K,json.dumps(kat,ensure_ascii=False,indent=1))
+    time.sleep(6)
+    return 'geholt',kat[n]
+if len(sys.argv)<2: raise SystemExit(__doc__)
+if sys.argv[1]=='liste':
+    w=' '.join(sys.argv[2:]).lower(); [print(v['datei'],'|',v['breite'],v['laenge'],'|',v['aufgenommen'],'|',v['pixel'],'|',v['lizenz']) for n,v in sorted(kat.items(),key=lambda t:t[1]['datei']) if w in (n+json.dumps(v,ensure_ascii=False)).lower()]; raise SystemExit
+ort=re.sub(r'[^\w\-]+','_',sys.argv[1].lower()); f=0
+for n in sys.argv[2:]:
+    try: a,v=eins(ort,n); print(a,'|',v['datei'],'|',v['pixel'],'|',v['lizenz'],'|',v['breite'],v['laenge'],flush=True)
+    except Exception as e: f+=1; print('NICHT geholt |',n,'|',type(e).__name__,e,flush=True)
+sys.exit(bool(f))

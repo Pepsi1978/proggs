@@ -1,0 +1,2 @@
+#!/bin/bash
+exec bash "@@wurzel:bash@@/Werkzeug/vorfuehrung.sh" "$1" "$2" "$3" 4k

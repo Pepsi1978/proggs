@@ -1,45 +1,159 @@
 {
- "projekt": "MeinProjekt",
- "wurzel": "D:/MeinProjekt",
- "zwischenspeicher": "{wurzel}/Zwischenspeicher",
- "protokolle": "{wurzel}/Protokolle",
- "uebergabe": "{wurzel}/WEITER_HIER.md",
- "unreal": {
-  "version": "5.9",
-  "engine": "D:/UnrealEngine/UE_5.9",
-  "projektordner": "{wurzel}/Projekt",
-  "editor_prozess": "UnrealEditor.exe",
-  "aufruf_muster": "unrealeditor-cmd|runuat|unrealbuildtool"
- },
- "programme": {
-  "python": "python",
-  "pwsh": "pwsh",
-  "bash": "C:/Program Files/Git/bin/bash.exe",
-  "blender": ""
- },
- "claude": {"prozesse": ["claude.exe"], "verlaeufe": "auto", "ausgaben": "auto", "nur_sitzungen_mit_projekt": true},
- "platten": {
-  "C": {"grenze_gb": 40, "wozu": "Windows, Auslagerungsdatei"},
-  "D": {"grenze_gb": 60, "wozu": "Unreal-Projekt, Zwischenspeicher"}
- },
- "rechnen": {"sperre": "{zwischenspeicher}/sperre", "plaetze": 6, "hoechst_gb": 24, "reserve_gb": 10, "reserve_zusage_gb": 30, "kerne_je_lauf": 12, "faeden_je_lauf": 4},
- "karte": {"bilder_zugleich": 2, "frei_mb": 7500, "warten_s": 180, "editor_gb": 25},
- "fristen": {"verlauf_h": 8, "stumm_min": 12, "langsam_min": 25, "stillstand_s": 150, "stillstand_unreal_min": 30, "schlange_min": 12, "alarm_wiederholen_min": 30, "takt_s": 35},
- "ueberwachung": {
-  "kein_paketordner": ["log", "aus", "bilder", "tmp", "probe", "test"],
-  "ordner_meiden": [],
-  "dauerlaeufe": "(?:helferwacht|fensterwacht|kontextwacht|kontingentwacht|partner_schlange)\\.py[\"']?\\s+dauer|mithoeren\\.py"
- },
- "partner": {
-  "ohne_rueckfragen": false,
-  "astra": {"programm": "codex", "modell": "gpt-6.3-astra"},
-  "neon": {"programm": "agy", "modell": "gemini-4-neon"}
- },
- "kontingent": {"quellen": ["claude", "astra", "neon"], "claude_zuruecksetzen": ""},
- "schreibrecht": {"repo": "", "nie": []},
- "schlange": {"an": true, "zeitgrenze_min": 90},
- "rollen": [
-  {"name": "Tempo-Agent", "muster": "Tempo", "auftrag": "Flaschenhälse messen und beseitigen"}
- ],
- "dauerprozesse": []
+  "projekt": "Beispiel",
+  "wurzel": "D:/Projekte/Beispiel",
+  "unreal": {
+    "projektordner": "{wurzel}/Projekt",
+    "version": "5.9",
+    "engine": "D:/Engine",
+    "aufruf_muster": "ue\\.py|ue_lang|unrealeditor-cmd|runuat|unrealbuildtool|vorfuehrung\\.sh|nacht_fahrten\\d*\\.sh|nacht_zug\\d+\\.sh|neustart\\.sh|vorf4k\\.sh|figur_einbauen\\.py"
+  },
+  "programme": {
+    "python": "python",
+    "bash": "C:/Program Files/Git/bin/bash.exe"
+  },
+  "partner": {
+    "ohne_rueckfragen": false,
+    "nachfrist_min": 15,
+    "astra": {
+      "aufgabenarten": null
+    },
+    "neon": {
+      "aufgabenarten": null
+    },
+    "kimi": {
+      "modell": "kimi-code/k3.2-flash",
+      "denkstufe": "high",
+      "ausgabeformat": "stream-json",
+      "schreibrecht": false,
+      "training_abgeschaltet": false,
+      "aufgabenarten": ["codepruefung", "datenrechnung", "recherche"]
+    }
+  },
+  "kontingent": {
+    "quellen": [],
+    "kimi_cli_abruf_freigegeben": false
+  },
+  "schlange": {
+    "an": false,
+    "max_gesamt": 5,
+    "platz": {
+      "ram_frei_gb": 12,
+      "vram_gb": 8,
+      "zusage_prozent": 70,
+      "max_alter_s": 300
+    },
+    "gleichzeitig": {
+      "astra": {
+        "nicht lesbar": 1
+      },
+      "kimi": {
+        "zu langsam": 1,
+        "sammelt noch": 1,
+        "passt": 1,
+        "zu schnell": 0,
+        "nicht lesbar": 0,
+        "nicht angemeldet": 0,
+        "GRENZE": 0
+      }
+    }
+  },
+  "module": [],
+  "details": {
+    "kennung": "Beispiel",
+    "kennzeichen_cvar": "Beispiel.Marke",
+    "spielmodul": "BeispielSpiel",
+    "spielmodus": "Spielmodus",
+    "figur": "Figur",
+    "spieldaten": "Daten",
+    "plugin": "",
+    "msvc": "",
+    "spielordner": "D:/Ausgabe/Spiel",
+    "projektlaufwerk": "D:/Projekte/Beispiel/Projekt",
+    "sicherung": "H:/Archiv/Beispiel",
+    "ddc": "D:/Cache/DDC",
+    "zen": "D:/Cache/Zen",
+    "karte": "/Game/Maps/Start",
+    "material": "/Game/Material/",
+    "objekte": [],
+    "konsole": "",
+    "spieltest": "Spieltest",
+    "landschaft": "Vollständig geladen",
+    "mcp": "http://127.0.0.1:8000/mcp",
+    "sprache_port": 47802,
+    "anwesenheit": "NUTZER_DA",
+    "eingabe": "editor_belegt.py",
+    "aufnahme_mutex": "BeispielVideo",
+    "nutzer": "Nutzer",
+    "besitz": "Eigene",
+    "spielprobe": "standard",
+    "stand": "spielstand_sicherung",
+    "bau_parallel": 4,
+    "ausgabe": "Aufnahmen_Spiel",
+    "fotos": "Vergleichsfotos",
+    "hilfe": "Recherche/figur-stand.md",
+    "fahrten": "vorfuehrung_spiel.py",
+    "langfilter": "tempo/runde5/regeln7.py",
+    "datenprogramm": "figur_daten.py",
+    "zusaetze": [
+      "Werkzeug",
+      "Projekt/Config",
+      "Projekt/Source"
+    ],
+    "geodaten": "Material/Geodaten",
+    "spielvorlage": "/Game/ThirdPerson/Blueprints/BP_ThirdPersonGameMode.BP_ThirdPersonGameMode_C",
+    "moduswerte": {},
+    "figurwerte": {},
+    "vornotizen": "",
+    "notizfach": "Notizen",
+    "notizquellen": [
+      "*.md",
+      "Zwischenspeicher/auftrag_*.md",
+      "Zwischenspeicher/sprachauftraege/*.jsonl"
+    ],
+    "startprogramm": "start.ps1",
+    "name_pruefen": "bau/03_name.py",
+    "laden": "bau/05b_karte.py",
+    "grosse_ansicht": "fenster_gross.py",
+    "sparmodus": "bau/00_takt.py",
+    "dateiliste": "bau/00_dateiliste.py",
+    "karte_pruefen": "bau/00_welche_karte.py",
+    "regler": "regler.py",
+    "prioritaet": "vorrang.ps1",
+    "speicher": "speicher.sh",
+    "spielfassung": "spielfassung.py",
+    "startprobe": "probe4.sh",
+    "liste_voll": "Dateiliste vollständig,",
+    "kartenname": "Start"
+  },
+  "platten": {
+    "C": {
+      "grenze_gb": 40,
+      "wozu": "Windows"
+    }
+  },
+  "schreibrecht": {
+    "repo": "",
+    "verfall_nach_min": 15
+  },
+  "notizen": {
+    "an": false,
+    "takt_min": 15
+  },
+  "fenster": {
+    "an": false,
+    "abstand_s": 0.5,
+    "warnen": 3000,
+    "kritisch": 6000
+  },
+  "rechnen": {
+    "sperre": "%ProgramData%/UnrealAgentenmanager/sperre"
+  },
+  "rechnerwacht": {
+    "karte_voll_prozent": 90,
+    "karte_voll_messungen": 3
+  },
+  "claude": {
+    "verlaeufe": "auto",
+    "ausgaben": "auto"
+  }
 }

@@ -1,0 +1,23 @@
+"""Übergibt eine F10-Aufnahme an Astra (Nachtrag NDBQL6): python -X utf8 astra_uebergabe.py <Ordner>. Ruft Astras Auswertung (Zwischenspeicher/astra_video/auswerten.py --annehmen) auf und meldet erst Erfolg, wenn seine Sitzung wirklich begonnen hat.
+Ergebnis später: Zwischenspeicher/astra_video/Ergebnisse/<Zeit>/LISTE.md und AUFGABEN.json, Meldung „[ASTRA] …“ über sprachauftraege/neu.jsonl"""
+import sys,subprocess,re
+from pathlib import Path
+p=Path(sys.argv[1]).resolve(strict=True)
+if p.parent!=Path('@@wurzel@@/@@ausgabe@@').resolve() or not re.fullmatch(r'\d{8}_\d{6}',p.name):
+    sys.exit('Kein Aufnahmeordner')
+marke=p/'FREIGABE_AUSSTEHEND'
+beleg=p/'KENNZEICHEN_BESTAETIGT'
+frei=p/'FREIGEGEBEN'
+if any(f.is_symlink() or (hasattr(f,'is_junction') and f.is_junction()) for f in (marke,beleg,frei)): sys.exit('Unzulässige Freigabedatei')
+if sys.argv[2:]==['--freigeben']:
+    if marke.is_file(): marke.rename(p/'FREIGEGEBEN')
+    elif not (p/'FREIGEGEBEN').is_file(): sys.exit('Keine ausstehende Freigabe')
+elif marke.exists() or not (frei.is_file() or (beleg.is_file() and beleg.read_bytes()==p.name.encode('ascii'))):
+    sys.exit('Video bleibt lokal. Nach Sichtung Freigeben.cmd öffnen.')
+sys.argv[1]=str(p)
+A='@@wurzel@@/Zwischenspeicher/astra_video/auswerten.py'
+try: r=subprocess.run([str(__import__('pathlib').Path(sys.executable).with_name('python.exe')),'-X','utf8',A,sys.argv[1].rstrip('/\\'),'--annehmen'],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=270,creationflags=0x08000000|0x4000)
+except subprocess.TimeoutExpired: print('Astra hat nicht rechtzeitig geantwortet'); sys.exit(3)
+t=(r.stdout or '').strip()
+if r.returncode==0 and 'UEBERGEBEN' in t: print('UEBERGEBEN'); sys.exit(0)
+print((t or (r.stderr or '').strip() or 'Astra hat die Aufnahme nicht angenommen').splitlines()[-1][:160]); sys.exit(r.returncode or 2)
