@@ -1,0 +1,6 @@
+Regelprüfung alle 20 Minuten:
+1. python -X utf8 {werkzeug}/startpruefung.py regel, TUN-Liste sofort abarbeiten. AGENTENSTAND.md und RECHNERSTAND.md lesen, jeden Befund klären.
+2. KONTINGENT: Wochenverbrauch von Claude und Zeitpunkt des Zurücksetzens ablesen (vorhandenes Werkzeug für Kontingente, sonst /usage) und eintragen: python -X utf8 {werkzeug}/kontingentwacht.py claude <Prozent> "<TT.MM.JJJJ HH:MM>" <laufende Helfer>. Dann KONTINGENTSTAND.md lesen und handeln: „zu langsam“ mehr Aufträge, „zu schnell“ strecken und verlagern.
+3. PARTNER: python -X utf8 {werkzeug}/partner_schlange.py stand. Schlange nie leer. Fertige Ergebnisse prüfen, Brauchbares in den Fahrplan und in den nächsten Bauzug.
+4. KONTEXT: Zwischenspeicher/kontextwacht_lebt.txt; ab 80 % WEITER_HIER.md vollständig neu schreiben.
+Nur Wichtiges melden, sonst nach FAHRPLAN.md weiterarbeiten.

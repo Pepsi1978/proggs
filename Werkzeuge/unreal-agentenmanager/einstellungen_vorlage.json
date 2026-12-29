@@ -28,11 +28,18 @@
  "ueberwachung": {
   "kein_paketordner": ["log", "aus", "bilder", "tmp", "probe", "test"],
   "ordner_meiden": [],
-  "dauerlaeufe": "(?:helferwacht|fensterwacht|kontextwacht)\\.py[\"']?\\s+dauer|mithoeren\\.py"
+  "dauerlaeufe": "(?:helferwacht|fensterwacht|kontextwacht|kontingentwacht|partner_schlange)\\.py[\"']?\\s+dauer|mithoeren\\.py"
  },
+ "partner": {
+  "ohne_rueckfragen": false,
+  "astra": {"programm": "codex", "modell": "gpt-6.3-astra"},
+  "neon": {"programm": "agy", "modell": "gemini-4-neon"}
+ },
+ "kontingent": {"quellen": ["claude", "astra", "neon"], "claude_zuruecksetzen": ""},
+ "schreibrecht": {"repo": "", "nie": []},
+ "schlange": {"an": true, "zeitgrenze_min": 90},
  "rollen": [
-  {"name": "Tempo-Agent", "muster": "Tempo", "auftrag": "Flaschenhälse messen und beseitigen"},
-  {"name": "Realismus-Agent", "muster": "Realismus", "auftrag": "Spielbilder gegen echte Fotos benoten"}
+  {"name": "Tempo-Agent", "muster": "Tempo", "auftrag": "Flaschenhälse messen und beseitigen"}
  ],
  "dauerprozesse": []
 }

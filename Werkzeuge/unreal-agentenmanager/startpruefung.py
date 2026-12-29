@@ -32,10 +32,23 @@ if r >= 300: tun.append('Rechnerwacht steht: helferwacht.log im Zwischenspeicher
 kw = alt(Z + 'kontextwacht_lebt.txt')                                  # Kontextwächter: vor jeder Komprimierung eine Übergabe
 if kw >= 200: start(hier + 'kontextwacht_start.ps1')
 z.append(('Kontextwächter', 'läuft' if kw < 200 else 'NEU GESTARTET', f'Lebenszeichen vor {kw:.0f} s' if kw < 1e8 else 'kontextwacht.py'))
+if E['kontingent']['quellen']:                                       # Kontingentwächter: jede KI zum Zurücksetzen genau aufgebraucht
+    kq = alt(Z + 'kontingentwacht_lebt.txt'); lebte = open(Z + 'kontingentwacht_lebt.txt', encoding='utf-8').read()[:140] if kq < 1e8 else ''
+    if kq >= 900: start(hier + 'kontingentwacht_start.ps1')
+    z.append(('Kontingentwächter', 'NEU GESTARTET' if kq >= 900 else 'GESTÖRT' if 'FEHLER' in lebte else 'läuft', lebte or 'kontingentwacht.py'))
+    if kq < 900 and 'FEHLER' in lebte: tun.append('Kontingentwächter gestört: `python -X utf8 ' + hier + 'kontingentwacht.py einmal` ausführen, Fehler beheben')
+    if 'claude' in E['kontingent']['quellen'] and alt(E['kontingent']['claude_datei']) > 3600: tun.append(f'Verbrauch von Claude eintragen: `python -X utf8 {hier}kontingentwacht.py claude <Prozent> "<TT.MM.JJJJ HH:MM des Zurücksetzens>" <laufende Helfer>`')
+if E['schlange']['an']:                                             # Partner-Schlange: Realitätsagenten und Recherchen rund um die Uhr bei Astra und Neon
+    ps = alt(Z + 'partner_schlange_lebt.txt')
+    if ps >= 300: start(hier + 'partner_schlange_start.ps1')
+    z.append(('Partner-Schlange', 'läuft' if ps < 300 else 'NEU GESTARTET', open(Z + 'partner_schlange_lebt.txt', encoding='utf-8').read()[:140] if ps < 1e8 else 'partner_schlange.py'))
+    for k in ('neon', 'astra'):
+        o = Z + 'partner_schlange/' + k
+        if k in E['kontingent']['quellen'] and not (os.path.isdir(o) and any(f.endswith('.md') for f in os.listdir(o))): tun.append(f'Partner-Schlange für {k} ist leer: Aufträge nach {o} legen oder `python -X utf8 {hier}partner_schlange.py fuellen {k}`')
 h = alt(Z + 'claude_hoert.txt', True); z.append(('Mithören der Alarme', 'läuft' if h < 60 else 'FEHLT', f'Lebenszeichen vor {h:.0f} s' if h < 1e8 else 'nie'))
 if h >= 60: tun.append(f'Werkzeug Monitor starten: `python -u -X utf8 {hier}mithoeren.py`, Beschreibung „Alarme des Agentenmanagers“, timeout_ms 1800000')
 g = alt(REGEL, True); z.append(('Regelprüfung alle 20 min', 'läuft' if g < 45 * 60 else 'FEHLT', f'zuletzt vor {g / 60:.0f} min' if g < 1e8 else 'nie'))
-if g >= 45 * 60: tun.append(f'CronList; fehlt „Regelprüfung“: CronCreate, cron „4,24,44 * * * *“, Text: `python -X utf8 {hier}startpruefung.py regel` ausführen und die TUN-Liste abarbeiten')
+if g >= 45 * 60: tun.append('CronList; fehlt „Regelprüfung“: CronCreate, cron „4,24,44 * * * *“, Text: ' + (f'Inhalt von {Z}regelpruefung.txt' if os.path.exists(Z + 'regelpruefung.txt') else f'`python -X utf8 {hier}startpruefung.py regel` ausführen und die TUN-Liste abarbeiten'))
 if E['dauerprozesse']:
     proz = subprocess.run([PW, '-NoProfile', '-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | ? CommandLine | % { $_.CommandLine -replace '[\\r\\n]+',' ' }"], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60, creationflags=0x08000000).stdout
     for d in E['dauerprozesse']:
