@@ -1,9 +1,9 @@
 {
  "ziel": "hp",
- "version": "1.0.98",
- "versucht": "1.0.98",
+ "version": "1.0.99",
+ "versucht": "1.0.99",
  "ergebnis": "installiert",
- "grund": "gebaut und installiert",
+ "grund": "Stand abgeglichen (nicht über die Verteilung installiert)",
  "host": "Codi",
- "zeit": "2026-12-28T08:59:12+01:00"
+ "zeit": "2026-12-29T06:40:06+01:00"
 }
