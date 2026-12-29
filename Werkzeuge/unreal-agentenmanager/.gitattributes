@@ -1,0 +1,4 @@
+# Vorlagen für Shell und Python müssen auch nach dem Auschecken unter Windows LF behalten, sonst startet Git Bash sie nicht
+* text=auto eol=lf
+*.ps1 text
+*.ps1.in text
