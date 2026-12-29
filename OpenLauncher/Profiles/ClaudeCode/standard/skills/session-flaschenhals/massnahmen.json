@@ -1414,7 +1414,7 @@
       "id": "M72",
       "titel": "WPF-Testprojekt ohne System.IO: CS0103 File/Path",
       "datum": "2026-12-13T19:39",
-      "status": "aktiv",
+      "status": {"windows": "wirkt", "mac": "aktiv", "linux": "aktiv"},
       "beleg": "Sitzung b205e0b7 (JarvisWindows-Portierung): zwei Wegwerf-Konsolen mit UseWPF scheiterten an CS0103 'File'/'Path' (je ein Zusatzbau, ~1 min); das WPF-SDK entfernt System.IO aus den impliziten Usings.",
       "ort": [
         "bugs/desktop/dotnet-csharp-kurzcheck.md (Kurzcheck Nr. 18)"
