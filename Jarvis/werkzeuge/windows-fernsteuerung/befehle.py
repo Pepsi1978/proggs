@@ -12,6 +12,7 @@ import ctypes
 import ctypes.wintypes as wt
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -188,7 +189,68 @@ def _store_app(name: str) -> str:
         return ""
 
 
+advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+user32.GetShellWindow.restype = wt.HWND
+advapi32.OpenProcessToken.argtypes = [wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE)]
+advapi32.DuplicateTokenEx.argtypes = [wt.HANDLE, wt.DWORD, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(wt.HANDLE)]
+advapi32.CreateProcessWithTokenW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPCWSTR, wt.LPWSTR, wt.DWORD, ctypes.c_void_p, wt.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p]
+kernel32.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+kernel32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+
+
+class STARTUPINFOW(ctypes.Structure):
+    _fields_ = [("cb", wt.DWORD), ("lpReserved", wt.LPWSTR), ("lpDesktop", wt.LPWSTR), ("lpTitle", wt.LPWSTR),
+                ("dwX", wt.DWORD), ("dwY", wt.DWORD), ("dwXSize", wt.DWORD), ("dwYSize", wt.DWORD),
+                ("dwXCountChars", wt.DWORD), ("dwYCountChars", wt.DWORD), ("dwFillAttribute", wt.DWORD), ("dwFlags", wt.DWORD),
+                ("wShowWindow", wt.WORD), ("cbReserved2", wt.WORD), ("lpReserved2", ctypes.c_void_p),
+                ("hStdInput", wt.HANDLE), ("hStdOutput", wt.HANDLE), ("hStdError", wt.HANDLE)]
+
+
+class PROCESS_INFORMATION(ctypes.Structure):
+    _fields_ = [("hProcess", wt.HANDLE), ("hThread", wt.HANDLE), ("dwProcessId", wt.DWORD), ("dwThreadId", wt.DWORD)]
+
+
 def _ausfuehren(ziel: str, argumente: str | None = None) -> bool:
+    # Der Dienst läuft am Power-PC mit Adminrechten (einrichten.ps1 -Erhoeht); was er öffnet, soll sie nie erben.
+    if shell32.IsUserAnAdmin():
+        return _ohne_adminrechte(ziel, argumente)
+    return _shell_oeffnen(ziel, argumente)
+
+
+def _ohne_adminrechte(ziel: str, argumente: str | None) -> bool:
+    """Öffnet das Ziel in einem kurzen Hilfsprozess mit den normalen Rechten der Windows-Oberfläche (Explorer). Geht das nicht,
+    wird nichts geöffnet, statt still mit Adminrechten."""
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(user32.GetShellWindow(), ctypes.byref(pid))
+    griffe = []
+    try:
+        prozess = kernel32.OpenProcess(0x1000, False, pid.value) if pid.value else None  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not prozess:
+            return False
+        griffe.append(prozess)
+        quelle, kennung = wt.HANDLE(), wt.HANDLE()
+        if not advapi32.OpenProcessToken(prozess, 0x0002 | 0x0008, ctypes.byref(quelle)):  # TOKEN_DUPLICATE | TOKEN_QUERY
+            return False
+        griffe.append(quelle)
+        # Zuweisen, Verdoppeln, Abfragen, Vorgaben und Sitzung anpassen; 2 = SecurityImpersonation, 1 = TokenPrimary
+        if not advapi32.DuplicateTokenEx(quelle, 0x018B, None, 2, 1, ctypes.byref(kennung)):
+            return False
+        griffe.append(kennung)
+        zeile = ctypes.create_unicode_buffer(subprocess.list2cmdline([sys.executable, os.path.abspath(__file__), "--oeffnen", ziel] + ([argumente] if argumente else [])))
+        start, info = STARTUPINFOW(cb=ctypes.sizeof(STARTUPINFOW)), PROCESS_INFORMATION()
+        if not advapi32.CreateProcessWithTokenW(kennung, 0, None, zeile, OHNE_FENSTER, None, os.path.expanduser("~"), ctypes.byref(start), ctypes.byref(info)):
+            return False
+        griffe += [info.hProcess, info.hThread]
+        ende = wt.DWORD(1)
+        if kernel32.WaitForSingleObject(info.hProcess, 20_000) != 0:
+            return False
+        return bool(kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(ende))) and ende.value == 0
+    finally:
+        for g in griffe:
+            kernel32.CloseHandle(g)
+
+
+def _shell_oeffnen(ziel: str, argumente: str | None = None) -> bool:
     # ShellExecute kennt registrierte Programme (App Paths), Adressen und Dateien, ohne Eingaben durch eine Shell zu schicken.
     # Es verlangt COM im aufrufenden Faden (Dateitypen mit Shell-Erweiterungen), und jeder Befehl hat einen eigenen Faden.
     ole32.CoInitializeEx(None, 0x2 | 0x4)  # COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE
@@ -481,3 +543,7 @@ class Befehle:
                 os.unlink(datei)
             except OSError:
                 pass
+
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "--oeffnen":
+    sys.exit(0 if _shell_oeffnen(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None) else 1)

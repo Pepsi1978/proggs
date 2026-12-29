@@ -1232,6 +1232,7 @@
     {"versionCode": 1223, "versionName": "1.8.1212", "stand": "26.12.2026, 21:15 Uhr", "notiz": "Bestätigung am Rechner zuverlässiger: Update-Läufe vom Handy, Kimi- und Antigravity-Sitzungen melden ihre Rückfragen weiter, eigene Fenster in Unreal, Blender oder PrusaSlicer bleiben still."},
     {"versionCode": 1224, "versionName": "1.8.1213", "stand": "26.12.2026, 21:17 Uhr", "notiz": "Bestätigung am Rechner: Fenster eines Auftrags werden auch dann erkannt, wenn das startende Skript schon beendet ist."},
     {"versionCode": 1225, "versionName": "1.8.1214", "stand": "29.12.2026, 12:57 Uhr", "notiz": "Kontingente: Claude und Gemini zeigen Verbrauch und Rest mit zwei Nachkommastellen, wo der Anbieter genaue Werte liefert, dazu steht jetzt überall, wie viel übrig ist."},
-    {"versionCode": 1226, "versionName": "1.8.1215", "stand": "29.12.2026, 13:11 Uhr", "notiz": "Kontingente: Im Sprachgespräch nennt Jarvis gerundete Werte, sonst stehen überall die genauen, und ein fast leeres Limit heißt nicht mehr schon 100 Prozent genutzt."}
+    {"versionCode": 1226, "versionName": "1.8.1215", "stand": "29.12.2026, 13:11 Uhr", "notiz": "Kontingente: Im Sprachgespräch nennt Jarvis gerundete Werte, sonst stehen überall die genauen, und ein fast leeres Limit heißt nicht mehr schon 100 Prozent genutzt."},
+    {"versionCode": 1227, "versionName": "1.8.1216", "stand": "29.12.2026, 15:51 Uhr", "notiz": "Fernwartung zum Power-PC: Maus und Tastatur wirken jetzt auch, wenn dort ein Programm mit Administratorrechten wie HWiNFO vorn liegt."}
 ]
 }

@@ -1165,7 +1165,8 @@ class Dienst:
             log(f"Port {PORT} belegt ({e}), läuft wohl schon")
             sys.exit(0)
         server.listen(4)
-        log(f"Jarvis-Fernsteuerung lauscht auf Port {PORT}, Bildschirm {bildschirm_groesse()}, Stream {stream_groesse()}")
+        rechte = "mit" if ctypes.windll.shell32.IsUserAnAdmin() else "ohne"
+        log(f"Jarvis-Fernsteuerung lauscht auf Port {PORT}, Bildschirm {bildschirm_groesse()}, Stream {stream_groesse()}, {rechte} Adminrechte")
         while True:
             sock, adresse = server.accept()
             # Nicht protokollieren: Jarvis prüft alle 10 s ohne Anmeldung, ob der Dienst antwortet (Symbol unten rechts).

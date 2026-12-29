@@ -1,6 +1,8 @@
 # Startet Fernsteuerungs-Dienst, Weiterleitung und Dialogwächter unsichtbar, falls sie nicht schon laufen. Die Aufgabe
 # „JarvisFernsteuerung“ (einrichten.ps1) ruft das bei der Anmeldung und danach jede Minute auf; beide Teile
 # erkennen einen zweiten Start selbst am belegten Port und beenden sich dann sofort.
+# -NurDienst: Aufruf der Aufgabe „JarvisFernsteuerungErhoeht“ (einrichten.ps1 -Erhoeht), startet nur den Dienst, mit Adminrechten.
+param([switch]$NurDienst)
 $ErrorActionPreference = 'SilentlyContinue'
 $ordner = $PSScriptRoot
 $logdir = Join-Path $env:LOCALAPPDATA 'JarvisFernsteuerung'
@@ -15,12 +17,16 @@ function Sichern([string[]]$namen) {
     }
 }
 
-if (-not (Lauscht 47801)) {
+# Gibt es die erhöhte Aufgabe, startet nur sie den Dienst: Ohne Adminrechte verwirft Windows still jede Eingabe, sobald ein
+# Programm mit Adminrechten vorn liegt (HWiNFO am Power-PC, 29.12.2026).
+$erhoeht = Get-ScheduledTask -TaskName 'JarvisFernsteuerungErhoeht' | Where-Object State -ne 'Disabled'
+if (($NurDienst -or -not $erhoeht) -and -not (Lauscht 47801)) {
     Sichern 'dienst', 'dienst.out'
     $py = (Get-Command pythonw.exe).Source
     Start-Process -FilePath $py -ArgumentList "`"$ordner\fernsteuerung.py`"" -WindowStyle Hidden `
         -RedirectStandardError (Join-Path $logdir 'dienst.log') -RedirectStandardOutput (Join-Path $logdir 'dienst.out.log')
 }
+if ($NurDienst) { return }
 if (-not (Lauscht 47800)) {
     Sichern 'weiterleitung', 'weiterleitung.out'
     $node = Join-Path $env:ProgramFiles 'nodejs\node.exe'

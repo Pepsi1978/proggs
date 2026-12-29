@@ -3,6 +3,10 @@
 # Ohne Administratorrechte, nur der Treiber für den virtuellen Bildschirm fragt einmal per UAC. Mehrfach ausführbar.
 # Token: derselbe wie am Mac, liegt in ~/SK/Jarvis/fernsteuerung-token.txt (fehlt er, vom Handy holen:
 #   adb -s <IP>:5555 shell "run-as de.frank.jarvis cat files/fernsteuerung-token.txt" > ~/SK/Jarvis/fernsteuerung-token.txt)
+# -Erhoeht (Power-PC): Der Dienst läuft zusätzlich über die Aufgabe „JarvisFernsteuerungErhoeht“ mit Adminrechten (eine UAC-Abfrage).
+#   Nur so kommen Maus und Tastatur auch an, wenn ein Programm mit Adminrechten vorn liegt (HWiNFO, Task-Manager, Installer).
+#   Weiterleitung und Dialogwächter bleiben ohne Adminrechte. Zurück: Unregister-ScheduledTask JarvisFernsteuerungErhoeht (als Admin).
+param([switch]$Erhoeht)
 $ErrorActionPreference = 'Stop'
 $token = Join-Path $HOME 'SK\Jarvis\fernsteuerung-token.txt'
 if (-not (Test-Path $token)) { throw "Token fehlt: $token" }
@@ -26,5 +30,19 @@ $einstellungen = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStop
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $haupt = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName 'JarvisFernsteuerung' -Action $aktion -Trigger @($anmeldung, $waechter) -Settings $einstellungen -Principal $haupt -Force | Out-Null
+if ($Erhoeht) {
+    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $admin) {
+        $p = Start-Process $pwsh -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Erhoeht"
+        if ($p.ExitCode -ne 0) { throw "Erhöhte Aufgabe nicht eingerichtet (Code $($p.ExitCode))" }
+        return
+    }
+    $aktionDienst = New-ScheduledTaskAction -Execute $conhost -Argument "--headless `"$pwsh`" -NoProfile -ExecutionPolicy Bypass -File `"$skript`" -NurDienst"
+    $hauptDienst = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+    Register-ScheduledTask -TaskName 'JarvisFernsteuerungErhoeht' -Action $aktionDienst -Trigger @($anmeldung, $waechter) -Settings $einstellungen -Principal $hauptDienst -Force | Out-Null
+    # Der bisherige Dienst ohne Adminrechte gibt den Port frei, die neue Aufgabe übernimmt ihn sofort.
+    Get-NetTCPConnection -State Listen -LocalPort 47801 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+    Start-ScheduledTask -TaskName 'JarvisFernsteuerungErhoeht'
+}
 Start-ScheduledTask -TaskName 'JarvisFernsteuerung'
 Write-Output 'JarvisFernsteuerung eingerichtet und gestartet. Protokoll: %LOCALAPPDATA%\JarvisFernsteuerung\'
