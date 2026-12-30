@@ -1,0 +1,13 @@
+{
+ "quelle": "a1141cfea3c2bc7973abfd1cc630441126a77ba9",
+ "plattform": "windows",
+ "titel": "Jarvis: erkenne laufendes Claude-Gespräch genauer und halte Weckwörter nicht unnötig stumm",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

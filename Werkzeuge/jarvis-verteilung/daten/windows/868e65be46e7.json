@@ -1,0 +1,13 @@
+{
+ "quelle": "868e65be46e7fed2194e32fde8d9dfd14bfdcf6c",
+ "plattform": "windows",
+ "titel": "Jarvis: schließe Chattexte und vorhandene Eingaben beim Claude-Start aus",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

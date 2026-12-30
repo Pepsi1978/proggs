@@ -1,0 +1,13 @@
+{
+ "quelle": "627506cd2f903429fedfee4dea8aa4c12ed657fa",
+ "plattform": "windows",
+ "titel": "Jarvis: melde einen nicht vorhandenen Eintrag im Langzeitgedächtnis als Auskunft statt als Fehler, Meldungen ohne doppelten Punkt (1.8.1198)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

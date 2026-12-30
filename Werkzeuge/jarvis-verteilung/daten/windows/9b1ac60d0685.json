@@ -1,0 +1,13 @@
+{
+ "quelle": "9b1ac60d068503864d00ca0b2a580e45d5f18723",
+ "plattform": "windows",
+ "titel": "Jarvis: halte fertig gemeldete Fehler auch bei späteren Zwischenschritten und Nachträgen als behoben statt „In Bearbeitung“ (1.8.1199)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

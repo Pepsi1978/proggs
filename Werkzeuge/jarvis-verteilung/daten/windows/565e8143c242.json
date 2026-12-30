@@ -1,0 +1,13 @@
+{
+ "quelle": "565e8143c24250ac337a6a3ea20899ca350265ff",
+ "plattform": "windows",
+ "titel": "Jarvis: sende Fehler aus der Aktivität per Knopf an den Programmierer, sammle Fehler blinkend ganz oben, melde Fehler nur noch mit allgemeinem Hinweis (1.8.1193)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

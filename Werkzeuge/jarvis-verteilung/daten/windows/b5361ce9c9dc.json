@@ -1,0 +1,13 @@
+{
+ "quelle": "b5361ce9c9dce0b48c84928c4828b65e36d8a9a1",
+ "plattform": "windows",
+ "titel": "Jarvis: behebe Review-Befunde der Review-Empfehlung, mehrzeiliger Grund und freie Review-Frage richtig erkannt, Jarvis antwortet nie selbst nach der Empfehlung (1.8.1208)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

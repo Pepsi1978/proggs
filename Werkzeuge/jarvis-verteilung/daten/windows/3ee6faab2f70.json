@@ -1,0 +1,13 @@
+{
+ "quelle": "3ee6faab2f70ebf703077dbd7f870ed10b5d2eb5",
+ "plattform": "windows",
+ "titel": "Jarvis: lass „Hey Claude“ bei laufendem Claude-Gespräch wirkungslos",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

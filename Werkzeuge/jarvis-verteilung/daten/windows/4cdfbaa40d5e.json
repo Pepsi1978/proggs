@@ -1,0 +1,13 @@
+{
+ "quelle": "4cdfbaa40d5e278aca704326a84b0a95bb68afe1",
+ "plattform": "windows",
+ "titel": "Jarvis: mache die Fehlerbenachrichtigungen unter Einstellungen und per Sprache abschaltbar, Erfassung in Logbuch und Aktivität bleibt (1.8.1200)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

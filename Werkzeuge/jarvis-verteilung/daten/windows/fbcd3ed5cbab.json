@@ -1,0 +1,13 @@
+{
+ "quelle": "fbcd3ed5cbab18df3a541740f6977ca88ab63493",
+ "plattform": "windows",
+ "titel": "Jarvis: öffne das Logbuch über einen eigenen Knopf direkt in der Einstellungsübersicht statt über „Aktivität ansehen“ im Bereich Jarvis (1.8.1204)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

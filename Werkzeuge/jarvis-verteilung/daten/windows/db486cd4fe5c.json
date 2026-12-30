@@ -1,0 +1,13 @@
+{
+ "quelle": "db486cd4fe5c5ac0be8038c782754e72c49f05f0",
+ "plattform": "windows",
+ "titel": "Jarvis: review-befunde zum erhöhten fernwartungsdienst behoben, dienst ohne adminrechte wird abgelöst, neue fassung startet von selbst, kein doppeltes öffnen, lange adressen gehen (1.8.1217)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Codi",
+ "zeit": "2026-12-30T06:48:56+01:00"
+}

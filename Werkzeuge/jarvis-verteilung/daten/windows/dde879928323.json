@@ -1,0 +1,13 @@
+{
+ "quelle": "dde8799283235ee06b9fa1a73396aee57f260a4d",
+ "plattform": "windows",
+ "titel": "JarvisMac: höchste Wartezeit des Langzeitgedächtnisses auch beim Abbruch eingehalten, Logbuch nennt den Grund (1.0.120)",
+ "quellen": [
+  "mac"
+ ],
+ "status": "in_arbeit",
+ "host": "Codi",
+ "ziel": "hp",
+ "zeit": "2026-12-30T06:48:56+01:00",
+ "versuch": 1
+}

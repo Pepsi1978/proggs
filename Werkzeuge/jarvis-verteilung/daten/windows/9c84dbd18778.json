@@ -1,0 +1,13 @@
+{
+ "quelle": "9c84dbd18778d34e5024e09efff02ad21f8f3287",
+ "plattform": "windows",
+ "titel": "Jarvis: fernwartungsdienst am power-pc mit adminrechten über eigene aufgabe, maus und tastatur wirken auch bei programmen wie hwinfo, geöffnete programme erben die rechte nicht (1.8.1216)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "nur Versionslog",
+ "automatisch": true,
+ "host": "Codi",
+ "zeit": "2026-12-30T06:48:56+01:00"
+}
