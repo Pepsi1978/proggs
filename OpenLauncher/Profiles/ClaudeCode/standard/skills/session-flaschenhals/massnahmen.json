@@ -2049,6 +2049,20 @@
       "ruecknahme": "BILDDATEN und _nur_lesen in analyse.py entfernen",
       "kosten": "keine",
       "status": "aktiv"
+    },
+    {
+      "id": "M109",
+      "titel": "Suche über das ganze Monorepo mit git grep statt grep -rn",
+      "datum": "2026-12-30T13:37",
+      "beleg": "Sitzung bce73eee: grep -rn über ~/proggs lief ins Zeitlimit von 50 s, git grep mit denselben Dateiendungen 0,2 s",
+      "ort": [
+        "best-practices/claude-tooling/token-effizienz.md"
+      ],
+      "messbar": false,
+      "pruefung": "Kein grep -rn über ~/proggs oder .. mehr unter den langen Werkzeugläufen",
+      "ruecknahme": "Tabellenzeile mit „grep -rn X ~/proggs“ entfernen",
+      "kosten": "1 Zeile, nur bei Bedarf gelesen",
+      "status": "aktiv"
     }
   ]
 }

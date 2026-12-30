@@ -302,6 +302,7 @@ CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE=true
 | Anti-Pattern | Besser |
 |-------------|--------|
 | `grep -r "X" .` + Read jeder Datei | Code-Intelligence-Plugin (einmal Index, schnelle Suche) |
+| `grep -rn X ~/proggs` über das ganze Monorepo (läuft durch Build-Ordner, über 50 s) | `git grep -n X -- '*.cs' '*.kt'` (0,2 s) oder das Grep-Werkzeug |
 | Vage Prompts → Rückfragen → Retries | Spezifischer Prompt mit Kontext |
 | Plan-Mode + Execution in einer Session ohne opusplan | `opusplan` Alias nutzen |
 | Große Log-Dateien ungefiltert an Claude | Hook filtert auf ERROR-Zeilen |
