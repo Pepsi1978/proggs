@@ -209,7 +209,11 @@ public static class VersteckterLeser
 public static class KontingentQuellen
 {
     public sealed class NichtAngemeldet : Exception { public NichtAngemeldet(string t) : base(t) { } }
-    private sealed record Roh(string Name, double Genutzt, long Fenster, long Reset, long Gelesen);
+    /// <summary>Genau: Der Anbieter nennt Bruchteile (auch 0,00 kann genau sein); sonst ist der Wert ganzzahlig gerundet.</summary>
+    private sealed record Roh(string Name, double Genutzt, long Fenster, long Reset, long Gelesen, bool Genau = false);
+
+    /// <summary>Fehlend, negativ oder keine Zahl = null. Über 100 (Überziehung) heißt aufgebraucht: Das Limit darf dann nicht verschwinden.</summary>
+    private static double? Prozentwert(JSONObjekt o, string feld) => o.Zahl(feld) is { } w && double.IsFinite(w) && w >= 0 ? Math.Min(w, 100) : null;
 
     public static readonly (string Id, string Titel)[] Alle = { ("claude", "Claude (Anthropic)"), ("codex", "ChatGPT / Codex (OpenAI)"), ("kimi", "Kimi"), ("gemini", "Gemini / Antigravity (Google)") };
     public const string ClaudeLogin = "https://claude.ai/login";
@@ -244,7 +248,7 @@ public static class KontingentQuellen
         var rechenbar = l.Reset > j && l.Fenster > 0 && l.Genutzt > 0 && vergangen >= l.Fenster / 10;
         double? hoch = rechenbar ? l.Genutzt * l.Fenster / vergangen : null;
         var schnell = l.Genutzt < 100 && (hoch ?? 0) > 100;
-        var satz = l.Reset <= 0 ? "Das Zeitfenster beginnt mit der nächsten Nutzung" : abgelaufen ? "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf" : "Zurückgesetzt: " + ZeitText(l.Reset);
+        var satz = l.Reset <= 0 && l.Genutzt > 0 ? "Zeitpunkt des Zurücksetzens unbekannt" : l.Reset <= 0 ? "Das Zeitfenster beginnt mit der nächsten Nutzung" : abgelaufen ? "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf" : "Zurückgesetzt: " + ZeitText(l.Reset);
         var tempo = "";
         if (l.Reset > 0 && !abgelaufen)
         {
@@ -256,7 +260,7 @@ public static class KontingentQuellen
             }
             else tempo = hoch is { } h ? $"Tempo passt: hochgerechnet etwa {(int)h} % bis zum Zurücksetzen." : "Für eine Hochrechnung ist es noch zu früh.";
         }
-        return new Kontingente.Limit(l.Name, genutzt, satz, l.Reset > 0 ? ZeitIn(l.Reset).ToString("dddd, dd.MM., HH:mm", De) + " Uhr" : "", l.Reset, tempo, schnell);
+        return new Kontingente.Limit(l.Name, genutzt, satz, l.Reset > 0 ? ZeitIn(l.Reset).ToString("dddd, dd.MM., HH:mm", De) + " Uhr" : "", l.Reset, tempo, schnell, l.Genau);
     }
 
     /// <summary>Der letzte Termin um 6 oder 18 Uhr deutscher Zeit: Bis zum nächsten bleibt der gespeicherte Stand, außer Frank fragt ausdrücklich neu.</summary>
@@ -290,7 +294,7 @@ public static class KontingentQuellen
     public static async Task<Kontingente.AnbieterStand> Lies(string id, string titel, bool frisch)
     {
         var alt = Gespeichert().Obj(id);
-        var altLimits = alt?.Objekte("limits").Select(l => new Roh(l.Text("name") ?? "", l.Zahl("genutzt") ?? 0, l.Ganz("fenster") ?? 0, l.Ganz("reset") ?? 0, l.Ganz("gelesen") ?? 0)).ToList() ?? new();
+        var altLimits = alt?.Objekte("limits").Select(l => new Roh(l.Text("name") ?? "", l.Zahl("genutzt") ?? 0, l.Ganz("fenster") ?? 0, l.Ganz("reset") ?? 0, l.Ganz("gelesen") ?? 0, l.Wahr("genau") ?? (l.Zahl("genutzt") ?? 0) % 1 != 0)).ToList() ?? new();
         var altKonto = alt?.Text("konto") ?? "";
         var altGeholt = alt?.Ganz("geholt") ?? 0;
         string Stand(long g) => g <= 0 ? "" : "Stand " + ZeitIn(g).ToString("dd.MM., HH:mm", De) + " Uhr";
@@ -315,7 +319,7 @@ public static class KontingentQuellen
             o[id] = new JSONObjekt
             {
                 ["konto"] = konto, ["geholt"] = geholt,
-                ["limits"] = alle.Select(l => (object?)new JSONObjekt { ["name"] = l.Name, ["genutzt"] = l.Genutzt, ["fenster"] = l.Fenster, ["reset"] = l.Reset, ["gelesen"] = l.Gelesen }).ToList(),
+                ["limits"] = alle.Select(l => (object?)new JSONObjekt { ["name"] = l.Name, ["genutzt"] = l.Genutzt, ["fenster"] = l.Fenster, ["reset"] = l.Reset, ["gelesen"] = l.Gelesen, ["genau"] = l.Genau }).ToList(),
             };
             Vorgaben.Setze(Speicher, JSON.Text(o));
             var erwartet = id == "kimi" ? 2 : 1;
@@ -382,8 +386,11 @@ public static class KontingentQuellen
         foreach (var (feld, name, fenster) in new[] { ("five_hour", "5-Stunden-Limit", Stunden5), ("seven_day", "Wochenlimit", Woche), ("seven_day_opus", "Wochenlimit Opus", Woche), ("seven_day_sonnet", "Wochenlimit Sonnet", Woche) })
         {
             if (j.Obj(feld) is not { } o) continue;
+            // utilization kann aufgerundet sein; utilization_precise trägt die Nachkommastellen (wie am Handy ab 1.8.1214).
+            var genau = Prozentwert(o, "utilization_precise");
+            if ((genau ?? Prozentwert(o, "utilization")) is not { } wert) continue;
             var reset = DateTimeOffset.TryParse(o.Text("resets_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d.ToUnixTimeSeconds() : 0;
-            limits.Add(new Roh(name, o.Zahl("utilization") ?? 0, fenster, reset, Jetzt));
+            limits.Add(new Roh(name, wert, fenster, reset, Jetzt, genau != null || wert % 1 != 0));
         }
         if (limits.Count == 0) throw new InvalidOperationException("claude.ai nennt keine Limits (Schnittstelle geändert?).");
         return ("", limits);
@@ -412,10 +419,11 @@ public static class KontingentQuellen
         var limits = new List<Roh>();
         foreach (var feld in new[] { "primary_window", "secondary_window" })
         {
-            if (rl.Obj(feld) is not { } w) continue;
+            if (rl.Obj(feld) is not { } w || Prozentwert(w, "used_percent") is not { } wert) continue;
             var fenster = w.Ganz("limit_window_seconds") ?? Woche;
+            if (fenster <= 0) continue;
             var grund = fenster == Woche ? "Wochenlimit" : fenster == Stunden5 ? "5-Stunden-Limit" : $"Limit über {fenster / 3600} Stunden";
-            limits.Add(new Roh(limits.Any(l => l.Name == grund) ? grund + " (2)" : grund, w.Zahl("used_percent") ?? 0, fenster, w.Ganz("reset_at") ?? 0, Jetzt));
+            limits.Add(new Roh(limits.Any(l => l.Name == grund) ? grund + " (2)" : grund, wert, fenster, Math.Max(0, w.Ganz("reset_at") ?? 0), Jetzt, wert % 1 != 0));
         }
         if (limits.Count == 0) throw new InvalidOperationException("OpenAI nennt keine Limits (Schnittstelle geändert?).");
         return (string.Join(" · ", new[] { j!.Text("email"), j.Text("plan_type") }.Where(x => !string.IsNullOrWhiteSpace(x))), limits);
@@ -458,7 +466,7 @@ public static class KontingentQuellen
         var ende = new DateTimeOffset(d).ToUnixTimeSeconds();
         // Der Monat ist unterschiedlich lang: Sein Fenster beginnt einen Kalendermonat vor dem Zurücksetzen.
         var f = fenster > 0 ? fenster : ende - new DateTimeOffset(d.AddMonths(-1)).ToUnixTimeSeconds();
-        return new Roh(name, wert, f, ende, Jetzt);
+        return new Roh(name, Math.Clamp(wert, 0, 100), f, ende, Jetzt, wert % 1 != 0);
     }
 
     private static async Task<(string, List<Roh>)> Kimi(bool frisch)
@@ -478,11 +486,48 @@ public static class KontingentQuellen
     private static readonly Regex Fuenf = new(@"(five|5)[ -]?hour");
     private static readonly Dictionary<string, string> Gruppen = new() { ["Gemini Models"] = "Gemini-Modelle", ["Claude and GPT models"] = "Claude und GPT" };
 
-    /// <summary>`agy -p /usage`: eine Zeile je Limit mit Tabulatoren: Gruppe, Art, Rest in Prozent, Zurücksetzen (UTC). Wie OpenLauncherServer/kern/agy_kontingent.py. Es zählt das Abo, nicht der Schlüssel.</summary>
+    /// <summary>`agy usage --json`: `remaining_fraction` ohne Vorab-Rundung (wie OpenLauncherServer/kern/agy_kontingent.py, auswerten_json). Leer = nicht
+    /// vollständig lesbar, dann gilt die Textausgabe: Ein bekanntes Limit ohne lesbaren Rest darf nie still fehlen.</summary>
+    private static List<Roh> GeminiGenau(string ausgabe)
+    {
+        var leer = new List<Roh>();
+        if (JSON.Objekt(ausgabe) is not { } j || j.Text("status") is not (null or "SUCCESS") || j.Obj("command")?.Obj("data") is not { } daten) return leer;
+        var limits = new List<Roh>();
+        foreach (var g in daten.Objekte("groups"))
+        {
+            var gruppe = (g.Text("name") ?? "").Trim();
+            if (gruppe.Length == 0) continue;
+            foreach (var b in g.Objekte("buckets"))
+            {
+                var art = (b.Text("name") ?? "").ToLowerInvariant();
+                var fenster = (b.Text("window") ?? "").ToLowerInvariant();
+                var fuenf = fenster == "5h" || Fuenf.IsMatch(art);
+                // Eine unbekannte Art nicht als Woche ausgeben: Name und Fenster wären falsch.
+                if (!fuenf && fenster != "weekly" && !art.Contains("week")) continue;
+                if (b.Zahl("remaining_fraction") is not { } rest || !double.IsFinite(rest) || rest is < 0 or > 1) return leer;
+                long reset = 0;
+                if (b.Text("reset_time") is { Length: > 0 } zeit)
+                {
+                    if (!DateTimeOffset.TryParse(zeit, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)) return leer;
+                    reset = Math.Max(0, d.ToUnixTimeSeconds());
+                }
+                var kennung = b.Text("id") ?? "";
+                var name = $"{(kennung.Contains("argon", StringComparison.OrdinalIgnoreCase) ? "Gemini 4 Argon" : Gruppen.GetValueOrDefault(gruppe, gruppe))}: {(fuenf ? "5-Stunden-Limit" : "Wochenlimit")}";
+                if (kennung.Length > 0 && limits.Any(l => l.Name == name)) name += $" ({kennung})";
+                limits.Add(new Roh(name, Math.Round((1 - rest) * 100, 6), fuenf ? Stunden5 : Woche, reset, Jetzt, true));
+            }
+        }
+        return limits;
+    }
+
+    /// <summary>Zuerst genau über <see cref="GeminiGenau"/>, sonst `agy -p /usage`: eine Zeile je Limit mit Tabulatoren: Gruppe, Art, Rest in Prozent, Zurücksetzen (UTC). Wie OpenLauncherServer/kern/agy_kontingent.py. Es zählt das Abo, nicht der Schlüssel.</summary>
     private static async Task<(string, List<Roh>)> Gemini()
     {
         var pfad = AgyPfad() ?? throw new InvalidOperationException("Die Antigravity-CLI ist auf diesem Laptop nicht installiert.");
-        var r = await Shell.Prozess(pfad, new[] { "-p", "/usage" }, sekunden: 25, umgebung: new Dictionary<string, string> { ["GEMINI_API_KEY"] = "" });
+        var umgebung = new Dictionary<string, string> { ["GEMINI_API_KEY"] = "" };
+        var genau = await Shell.Prozess(pfad, new[] { "usage", "--json" }, sekunden: 8, umgebung: umgebung);
+        if (genau.Code == 0 && GeminiGenau(genau.Ausgabe) is { Count: > 0 } g) return ("Antigravity-CLI", g);
+        var r = await Shell.Prozess(pfad, new[] { "-p", "/usage" }, sekunden: 25, umgebung: umgebung);
         var limits = new List<Roh>();
         foreach (var zeile in Ansi.Replace(r.Ausgabe, "").Split('\n'))
         {
@@ -493,7 +538,7 @@ public static class KontingentQuellen
             var fuenf = Fuenf.IsMatch(art);
             // Eine unbekannte Art nicht als Woche ausgeben: Name und Fenster wären falsch.
             if (!fuenf && !art.Contains("week")) continue;
-            limits.Add(new Roh($"{Gruppen.GetValueOrDefault(t[0], t[0])}: {(fuenf ? "5-Stunden-Limit" : "Wochenlimit")}", Math.Round(100 - rest, 1), fuenf ? Stunden5 : Woche, reset.ToUnixTimeSeconds(), Jetzt));
+            limits.Add(new Roh($"{Gruppen.GetValueOrDefault(t[0], t[0])}: {(fuenf ? "5-Stunden-Limit" : "Wochenlimit")}", Math.Clamp(Math.Round(100 - rest, 6), 0, 100), fuenf ? Stunden5 : Woche, reset.ToUnixTimeSeconds(), Jetzt, rest % 1 != 0));
         }
         if (limits.Count > 0) return ("Antigravity-CLI", limits);
         var meldung = (r.Ausgabe + r.Fehler).Trim();

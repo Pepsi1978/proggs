@@ -8,8 +8,9 @@ using Forms = System.Windows.Forms;
 namespace JarvisWindows;
 
 /// <summary>
-/// Zeigt Frank jeden Fehler von Jarvis als sichtbare, stille Mitteilung „Jarvis-Fehler: …“ (wie FehlerMelder.kt am Handy): welche
-/// Funktion, welcher Fehler, bekannte Ursache, ob eine Rückfallebene gegriffen hat. Gespeist aus jedem Logbuch-Eintrag der Art
+/// Meldet Frank jeden Fehler von Jarvis als sichtbare, stille Mitteilung „Fehler in Jarvis“ (wie FehlerMelder.kt am Handy ab 1.8.1193): nur der
+/// allgemeine Hinweis; Funktion, Fehler, bekannte Ursache und Rückfallebene stehen unter Aktivität (FehlerUebergabe). Abschaltbar unter Einstellungen →
+/// Aktivität und per Sprache (`meldung_fehler_an`); aus = keine Anzeige, Logbuch und Aktivität erfassen jeden Fehler weiter. Gespeist aus jedem Logbuch-Eintrag der Art
 /// „fehler“ und gezielt aus der Sprachausgabe (auch wenn der Rückfall gelang). Bewusst ohne Ton (NIIF_NOSOUND) und ohne Vorlesen:
 /// Eine Fehlermeldung erzeugt so nie selbst eine Sprachausgabe, und Live-Gespräch und Lautstärken bleiben unberührt.
 /// Schutz vor Schleifen und Flut: eigene Fehler gehen nur ins Debug-Log (nie zurück ins Logbuch); je Funktion, Fehlerart und
@@ -25,7 +26,25 @@ public static class FehlerMelder
     private static readonly object Schloss = new();
     private static readonly Dictionary<string, DateTime> Zuletzt = new();
     private static readonly Dictionary<bool, Queue<DateTime>> JeStunde = new() { [false] = new(), [true] = new() };
+    /// <summary>Unter Aktivität eingetragen, auch ohne Anzeige (Kontingent erschöpft oder Meldung ausgeschaltet); je Fehlerart wieder nach der Sperre. Mit Kennung: Eine spätere
+    /// Anzeige derselben Störung meint denselben Eintrag.</summary>
+    private static readonly Dictionary<string, (DateTime Zeit, string Id)> Erfasst = new();
     private static bool gestartet;
+
+    /// <summary>Franks Schalter „Fehlerbenachrichtigungen“ (wie `meldung_fehler_an` am Handy ab 1.8.1200), Vorgabe an. Ausgeschaltet verschwindet auch eine schon gezeigte Meldung.</summary>
+    public static bool An
+    {
+        get => Vorgaben.Wahr("meldungFehlerAn", true);
+        set
+        {
+            Vorgaben.Setze("meldungFehlerAn", value);
+            Logbuch.Shared.Einstellung("Fehlerbenachrichtigungen", value ? "an" : "aus", "Aktivität");
+            if (!value) FehlerSymbol.Ausblenden();
+        }
+    }
+
+    private const string Titel = "Fehler in Jarvis";
+    private static string Hinweis => $"In Jarvis auf dem {AppInfo.Kurz} ist ein Fehler aufgetreten. Er steht unter Einstellungen → Aktivität. Ein Klick hier bereitet den Reparaturauftrag vor.";
     /// <summary>Reparaturauftrag eines Absturzes: Der Prozess endet gleich nach der Mitteilung, darum öffnet ihn erst der nächste Start.</summary>
     private static readonly string AbsturzDatei = Path.Combine(Pfade.Unterstuetzung, "fehler-absturz.json");
 
@@ -39,6 +58,7 @@ public static class FehlerMelder
             FehlerSymbol.Anlegen();
             Logbuch.Shared.Eintraege.CollectionChanged += NeueEintraege;
             AbsturzNachholen();
+            AeltereNachholen();
         }
         catch (Exception ex) { Debug.WriteLine("FehlerMelder: Start nicht möglich: " + ex); }
     }
@@ -90,8 +110,9 @@ public static class FehlerMelder
             var zeit = DateTime.Now;
             try
             {
-                var auftrag = ReparaturAuftrag(funktion, text, null, null, stelle, zeit, null);
-                File.WriteAllText(AbsturzDatei, JSON.Text(new JSONObjekt { ["funktion"] = funktion, ["fehler"] = text, ["auftrag"] = auftrag, ["zeit"] = zeit.ToString("o") }));
+                var id = FehlerUebergabe.NeueId();
+                var auftrag = ReparaturAuftrag(funktion, text, null, null, stelle, zeit, null, id);
+                File.WriteAllText(AbsturzDatei, JSON.Text(new JSONObjekt { ["id"] = id, ["funktion"] = funktion, ["fehler"] = text, ["auftrag"] = auftrag, ["zeit"] = zeit.ToString("o") }));
             }
             catch (Exception ex) { Debug.WriteLine("FehlerMelder: Absturz nicht gesichert: " + ex.Message); }
             ZeigeWennFaellig(funktion, text, null, null, true, stelle, zeit, null, mitVerlauf: false, ohneKontingent: true);
@@ -110,14 +131,52 @@ public static class FehlerMelder
                 var j = JSON.Objekt(File.ReadAllBytes(AbsturzDatei));
                 File.Delete(AbsturzDatei);
                 if (j?.Text("auftrag") is not { Length: > 0 } auftrag) return;
-                if (DateTime.TryParse(j.Text("zeit"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var zeit) && DateTime.Now - zeit > TimeSpan.FromDays(1)) return;
+                var alt = DateTime.TryParse(j.Text("zeit"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var zeit) && DateTime.Now - zeit > TimeSpan.FromDays(1);
                 var funktion = "Absturz beim letzten Lauf";
                 var fehler = j.Text("fehler") ?? "unbekannt";
-                var text = $"Fehler: {fehler.Replace('\n', ' ').Schnitt(300)}\nUrsache: {Ursache(fehler)}\nRückfallebene: nicht beteiligt oder unbekannt\nKlick: Reparaturauftrag vorbereiten.";
-                if (FehlerSymbol.Zeige($"Jarvis-Fehler: {funktion}", text, auftrag))
+                FehlerUebergabe.Erfasse(funktion, $"{fehler}\nUrsache: {Ursache(fehler)}", auftrag, zeit == default ? DateTime.Now : zeit, j.Text("id") ?? FehlerUebergabe.NeueId());
+                // Unter Aktivität steht jeder Absturz; eine Mitteilung gibt es nur zu einem frischen.
+                if (!alt && An && FehlerSymbol.Zeige(Titel, Hinweis, auftrag))
                     Log("system", "Fehlermeldung angezeigt", ergebnis: $"{funktion} | {fehler.Schnitt(120)} | -");
             }
             catch (Exception ex) { Debug.WriteLine("FehlerMelder: Absturz nicht nachgeholt: " + ex.Message); }
+        });
+    }
+
+    /// <summary>Einmalig beim ersten Start mit der Fehlerliste: Fehler der letzten sieben Tage aus dem Logbuch kommen unter Aktivität, je Fehlerart der jüngste
+    /// (am Handy stehen dort auch ältere). Ohne Mitteilung.</summary>
+    private static void AeltereNachholen()
+    {
+        if (Vorgaben.Wahr("fehlerNachgeholt", false)) return;
+        Vorgaben.Setze("fehlerNachgeholt", true);
+        var jetzt = DateTime.Now;
+        Task.Run(() =>
+        {
+            try
+            {
+                var arten = new HashSet<string>();
+                for (var tage = 0; tage < 7 && arten.Count < 30; tage++)
+                {
+                    var datei = Path.Combine(Logbuch.Ordner, jetzt.AddDays(-tage).ToString("yyyy-MM-dd") + ".jsonl");
+                    if (!File.Exists(datei)) continue;
+                    using var fs = new FileStream(datei, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var r = new StreamReader(fs);
+                    var zeilen = new List<string>();
+                    while (r.ReadLine() is { } z) if (z.Contains("\"art\":\"fehler\"", StringComparison.Ordinal)) zeilen.Add(z);
+                    foreach (var z in Enumerable.Reverse(zeilen))
+                    {
+                        // Was ab diesem Start geschieht, meldet der Fehlermelder selbst.
+                        if (JSON.Objekt(z) is not { } j || j.Text("was") is not { Length: > 0 } was || !DateTime.TryParse(j.Text("zeit"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var zeit) || zeit >= jetzt) continue;
+                        // „App“, „Gehirn“ … setzt das Logbuch selbst ein, wenn kein Ort genannt war: dann gilt der Bereich wie beim Melden.
+                        var funktion = j.Text("wo") is { Length: > 0 } wo && wo is not ("App" or "Gehirn" or "Sprache" or "Werkzeuge") ? wo : Bereich(was);
+                        var fehler = j.Text("fehler") is { Length: > 0 } f && f != was ? $"{was}: {f}" : was;
+                        if (arten.Count >= 30 || !arten.Add(Art(funktion) + "|" + Art(fehler))) continue;
+                        var id = FehlerUebergabe.NeueId();
+                        FehlerUebergabe.Erfasse(funktion, $"{fehler}\nUrsache: {Ursache(fehler)}", ReparaturAuftrag(funktion, fehler, null, null, null, zeit, null, id, j.Text("version")), zeit, id);
+                    }
+                }
+            }
+            catch (Exception ex) { Debug.WriteLine("FehlerMelder: Ältere Fehler nicht nachgeholt: " + ex.Message); }
         });
     }
 
@@ -129,28 +188,34 @@ public static class FehlerMelder
             // Fehlerart ohne Zahlen und Kennungen, auch in der Funktion: Dieselbe Störung meldet so nicht bei jeder Wiederholung neu.
             var schluessel = Art(funktion) + "|" + Art(fehler) + "|" + Art(rueckfall ?? "");
             var jetzt = DateTime.UtcNow;
+            bool zeigen, erfassen;
+            var id = FehlerUebergabe.NeueId();
             lock (Schloss)
             {
                 foreach (var k in Zuletzt.Where(z => z.Value <= jetzt - Sperre).Select(z => z.Key).ToList()) Zuletzt.Remove(k);
+                foreach (var k in Erfasst.Where(z => z.Value.Zeit <= jetzt - Sperre).Select(z => z.Key).ToList()) Erfasst.Remove(k);
                 if (Zuletzt.ContainsKey(schluessel)) return;
                 var liste = JeStunde[vorrang];
                 while (liste.Count > 0 && liste.Peek() <= jetzt - Stunde) liste.Dequeue();
-                if (liste.Count >= HoechstensJeStunde && !ohneKontingent) return;
+                // Ausgeschaltet: weder Sperre noch Kontingent verbrauchen, damit nach dem Einschalten der nächste Fehler sofort meldet.
+                zeigen = An && (liste.Count < HoechstensJeStunde || ohneKontingent);
+                // Einen Absturz trägt erst der nächste Start ein (AbsturzNachholen): Dieser Prozess endet gleich.
+                erfassen = !ohneKontingent && Erfasst.TryAdd(schluessel, (jetzt, id));
+                if (!erfassen && Erfasst.TryGetValue(schluessel, out var schon)) id = schon.Id;
+                if (!zeigen && !erfassen) return;
                 // Vorgemerkt, damit eine gleichzeitige Wiederholung nicht doppelt meldet; scheitert die Anzeige, wird es zurückgenommen.
-                liste.Enqueue(jetzt);
-                Zuletzt[schluessel] = jetzt;
+                if (zeigen) { liste.Enqueue(jetzt); Zuletzt[schluessel] = jetzt; }
             }
-            var text = new StringBuilder();
-            if (stimme != null) text.Append("Stimme: ").Append(stimme).Append('\n');
-            text.Append("Fehler: ").Append(fehler.Replace('\n', ' ').Schnitt(300)).Append('\n');
-            text.Append("Ursache: ").Append(Ursache(fehler)).Append('\n');
-            text.Append("Rückfallebene: ").Append(rueckfall ?? "nicht beteiligt oder unbekannt").Append('\n');
-            text.Append("Einzelheiten: Einstellungen → Logbuch.");
             // Scheitert der Auftrag, bleibt die Meldung wie bisher (Klick öffnet nur Jarvis).
             string? auftrag = null;
-            try { auftrag = ReparaturAuftrag(funktion, fehler, rueckfall, stimme, stelle, zeit, mitVerlauf ? ereignis ?? funktion : null); }
+            try { auftrag = ReparaturAuftrag(funktion, fehler, rueckfall, stimme, stelle, zeit, mitVerlauf ? ereignis ?? funktion : null, id); }
             catch (Exception ex) { Debug.WriteLine("FehlerMelder: Reparaturauftrag nicht möglich: " + ex.Message); }
-            if (!FehlerSymbol.Zeige($"Jarvis-Fehler: {funktion}", text.ToString(), auftrag))
+            // Vor der Meldung: Sie schickt Frank zur Aktivität, dort muss der Fehler stehen.
+            if (erfassen && auftrag != null)
+                FehlerUebergabe.Erfasse(funktion, (stimme != null ? $"Stimme: {stimme}\n" : "") + $"{fehler}\nUrsache: {Ursache(fehler)}" + (rueckfall != null ? $"\nRückfallebene: {rueckfall}" : ""), auftrag, zeit, id);
+            // Hat Frank inzwischen ausgeschaltet, erscheint nichts mehr.
+            if (!zeigen || !An) return;
+            if (!FehlerSymbol.Zeige(Titel, Hinweis, auftrag))
             {
                 lock (Schloss)
                 {
@@ -166,7 +231,7 @@ public static class FehlerMelder
     }
 
     /// <summary>Grobe Fehlerart: ohne Zahlen und Anführungen, damit dieselbe Störung nicht bei jeder Wiederholung neu meldet.</summary>
-    private static string Art(string text)
+    internal static string Art(string text)
         => Regex.Replace(Regex.Replace(text, "„[^“]*“|\"[^\"]*\"|'[^']*'", "…"), "[0-9]+", "#").Schnitt(60);
 
     /// <summary>Bekannte Ursache in Worten; sonst ein Hinweis aufs Logbuch.</summary>
@@ -177,7 +242,9 @@ public static class FehlerMelder
             return "Der Dienst war nicht erreichbar, obwohl das Internet zu diesem Zeitpunkt funktionierte (Störung beim Anbieter oder auf dem Weg dorthin).";
         bool Code(params int[] c) => c.Any(n => Regex.IsMatch(f, $@"(fehler|code|http|status)\s*:?\s*{n}\b") || Regex.IsMatch(f, $@"\b{n}\b(?=\s*\))"));
         bool Hat(params string[] w) => w.Any(x => f.Contains(x, StringComparison.Ordinal));
-        if (Hat("pausiert", "kontingent", "quota", "ratenlimit", "rate limit") || Code(429)) return "Kontingent oder Ratenlimit des Anbieters erschöpft.";
+        if (Hat("pausiert", "quota", "ratenlimit", "rate limit") || Code(429)
+            // „Kontingent kimi nicht abrufbar“ ist kein erschöpftes Kontingent.
+            || (Hat("kontingent") && Hat("erschöpft", "aufgebraucht", "überschritten", "ausgeschöpft", "verbraucht"))) return "Kontingent oder Ratenlimit des Anbieters erschöpft.";
         if (Hat("schlüssel", "api key", "api_key", "apikey") && Hat("fehlt", "kein", "missing")) return "API-Schlüssel fehlt.";
         if (Code(401, 403) || (Hat("abgelehnt") && Hat("schlüssel", "zugang", "region")) || Hat("invalid api key"))
             return "Der Anbieter hat Schlüssel oder Zugang abgelehnt (Schlüssel, Rechte oder Region prüfen).";
@@ -190,12 +257,12 @@ public static class FehlerMelder
     }
 
     /// <summary>Der Reparaturauftrag für den Klick auf die Meldung: alles Bekannte, geschwärzt.</summary>
-    private static string ReparaturAuftrag(string funktion, string fehler, string? rueckfall, string? stimme, string? stelle, DateTime zeit, string? verlaufZu)
+    private static string ReparaturAuftrag(string funktion, string fehler, string? rueckfall, string? stimme, string? stelle, DateTime zeit, string? verlaufZu, string id, string? version = null)
     {
         var verlauf = verlaufZu != null ? LetzteFehler(verlaufZu, 8) : new List<string>();
         var geraet = $"{AppInfo.Geraetename}, {RuntimeInformation.OSDescription}";
         var roh = FehlerAuftrag.Text(new FehlerAuftrag.Diagnose(funktion, fehler, Ursache(fehler), rueckfall, stimme,
-            zeit.ToString("dd.MM.yyyy, HH:mm:ss 'Uhr'"), AppInfo.Version, geraet, stelle, verlauf));
+            zeit.ToString("dd.MM.yyyy, HH:mm:ss 'Uhr'"), version == null || version == AppInfo.Version ? AppInfo.Version : $"{version} beim Fehler, jetzt {AppInfo.Version}", geraet, stelle, verlauf, id));
         return Geheimnisse.Schwaerzen(roh);
     }
 
@@ -236,7 +303,7 @@ public static class FehlerMelder
 }
 
 /// <summary>
-/// Reparaturauftrag aus einer Fehlermeldung (wie FehlerAuftrag.kt am Handy): Ein Klick auf „Jarvis-Fehler: …“ legt diesen Text in die
+/// Reparaturauftrag aus einer Fehlermeldung (wie FehlerAuftrag.kt am Handy): Ein Klick auf „Fehler in Jarvis“ legt diesen Text in die
 /// Eingabeblase eines neuen Gesprächs, mit dem Einstieg Opus 5.6 vorn; gesendet wird nur von Frank. Fehlertexte und Logbuch-Zeilen gehen
 /// geschwärzt und klar als Daten markiert hinein.
 /// </summary>
@@ -244,7 +311,7 @@ public static class FehlerAuftrag
 {
     /// <summary>Was zur Meldung bekannt ist; zeit und verlauf schon lesbar aufbereitet.</summary>
     public sealed record Diagnose(string Funktion, string Fehler, string Ursache, string? Rueckfall, string? Stimme, string Zeit,
-        string Version, string Geraet, string? Stelle = null, IReadOnlyList<string>? Verlauf = null);
+        string Version, string Geraet, string? Stelle = null, IReadOnlyList<string>? Verlauf = null, string? Id = null);
 
     /// <summary>Einstieg Opus 5.6, verbindlich: kein Favorit und keine Modellfrage.</summary>
     public static string Einstieg => ProgrammierVorspann.Modelle[0].Vorspann;
@@ -257,7 +324,7 @@ public static class FehlerAuftrag
         var b = new StringBuilder();
         b.Append(Einstieg).Append('\n');
         b.Append($"App: {AppInfo.Name} (JarvisWindows). Behebe den folgenden Fehler, den {AppInfo.Name} am ").Append(d.Zeit)
-            .Append(" selbst als Mitteilung „Jarvis-Fehler: ").Append(Daten(Einzeilig(d.Funktion)).Schnitt(80)).Append("“ gemeldet hat.\n\n");
+            .Append(" selbst im Bereich „").Append(Daten(Einzeilig(d.Funktion)).Schnitt(80)).Append("“ gemeldet hat.").Append(d.Id == null ? "" : $" ({FehlerUebergabe.KennungZeile(d.Id)})").Append("\n\n");
         b.Append(DatenBeginn).Append('\n');
         b.Append("Funktionsbereich: ").Append(Daten(Einzeilig(d.Funktion)).Schnitt(200)).Append('\n');
         b.Append("Zeitpunkt: ").Append(d.Zeit).Append('\n');
@@ -439,6 +506,9 @@ internal sealed class FehlerSymbol : Forms.NativeWindow
 
     /// <summary>So lange bleibt das Symbol „Jarvis-Fehler“ nach der letzten Meldung im Infobereich, damit ein Klick noch ankommt.</summary>
     private static TimeSpan SymbolDauer() => TimeSpan.FromMinutes(10);
+
+    /// <summary>Meldungen ausgeschaltet: Auch die schon gezeigte verschwindet (der Fehler steht weiter unter Aktivität).</summary>
+    public static void Ausblenden() => Entfernen();
 
     private static void Entfernen()
     {

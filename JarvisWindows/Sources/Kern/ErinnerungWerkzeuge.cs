@@ -40,6 +40,16 @@ public static class ErinnerungWerkzeuge
         return (null, treffer.Count == 0 ? ErinnerungSuche.Keine(suche) : ErinnerungSuche.Rueckfrage(suche, treffer));
     }
 
+    /// <summary>Für die Löschrückfrage (LoeschSchutz): die Erinnerung, die gelöscht würde, oder der Zeitpunkt, der entfernt würde; Grund = nicht gefunden oder nicht eindeutig.</summary>
+    public static (string? Was, string? Grund) LoeschVorschau(JSONObjekt a)
+    {
+        var (e, grund) = Finde(a);
+        if (e == null) return (null, grund ?? "Diese Erinnerung gibt es nicht.");
+        if (S(a, "aktion") != "ausloesung_entfernen") return ($"die ganze Erinnerung „{e.Zeile}“ ({e.DatumAnzeige()})", null);
+        if (e.Ausloesungen.FirstOrDefault(x => x.Id == S(a, "ausloesung_id")) is not { } z) return (null, "Diesen Zeitpunkt gibt es nicht.");
+        return ($"nur der Zeitpunkt „{e.VorlaufText(z)}“{(e.ZeitVon(z) is { } zeit ? $" ({ErinnerungZeit.ZeitText(zeit)})" : "")} der Erinnerung „{e.Zeile}“ ({e.DatumAnzeige()}), die Erinnerung selbst bleibt", null);
+    }
+
     private static List<int> VorabAus(string t) => t.Split(',', ';').Select(x => int.TryParse(x.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) && m >= 0 ? (int?)m : null).Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
 
     private static string Kopf(Erinnerung e) => ErinnerungSuche.Kopf(e);

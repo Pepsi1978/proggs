@@ -194,6 +194,8 @@ public static class WinEinstellungsKatalog
                     e.SolarTaktMinuten = m;
                     return null;
                 }),
+                new("meldung_fehler_an", "Benachrichtigungen", "Fehlerbenachrichtigungen", "Mitteilung, wenn in Jarvis hier am PC ein Fehler auftritt. Aus = keine Mitteilung; Logbuch und Aktivität erfassen Fehler weiter.", "an | aus",
+                    () => AnAus(FehlerMelder.An), w => Schalte(w, b => FehlerMelder.An = b)),
                 new("darstellung", "Darstellung", "Darstellung", "Hell, dunkel oder automatisch nach Sonnenauf- und -untergang in Berlin.", "hell | automatik | dunkel", () => d.Modus.ToString().ToLowerInvariant(), w =>
                 {
                     switch (w.ToLowerInvariant())
@@ -260,5 +262,5 @@ public static partial class WinWerkzeuge
             _ => Task.FromResult(new WerkzeugErgebnis(Pfade.Mitgeliefert("funktionen") + "\n\n" + Pfade.Mitgeliefert("jarvis-wissen")))),
     };
 
-    public static IEnumerable<LokalesWerkzeug> AlleLokal => Alle.Concat(Weitere).Concat(WinDialoge.Werkzeuge).Concat(RepoWerkzeuge.Alle).Concat(AgentenKanal.Werkzeuge).Concat(HelferWerkzeuge.Alle).Concat(GedaechtnisWerkzeuge.Alle).Concat(ToolsWerkzeuge.Alle).Concat(SunoWerkzeuge.Alle).Concat(NadelSuche.Alle).Concat(CadWerkzeuge.Alle);
+    public static IEnumerable<LokalesWerkzeug> AlleLokal => Alle.Concat(Weitere).Concat(WinDialoge.Werkzeuge).Concat(RepoWerkzeuge.Alle).Concat(AgentenKanal.Werkzeuge).Concat(HelferWerkzeuge.Alle).Concat(GedaechtnisWerkzeuge.Alle).Concat(ToolsWerkzeuge.Alle).Concat(FehlerUebergabe.Werkzeuge).Concat(SunoWerkzeuge.Alle).Concat(NadelSuche.Alle).Concat(CadWerkzeuge.Alle);
 }

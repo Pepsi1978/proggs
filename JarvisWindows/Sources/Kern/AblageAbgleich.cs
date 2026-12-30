@@ -869,8 +869,7 @@ public sealed class AblageAbgleich : Beobachtbar
                     }
                     if (wunsch.Length > 0)
                     {
-                        var teil = e.Dateien.Where(x => x.Name.ToLowerInvariant().Contains(wunsch)).ToList();
-                        var d = e.Dateien.FirstOrDefault(x => x.Name.ToLowerInvariant() == wunsch) ?? (teil.Count == 1 ? teil[0] : null);
+                        var d = DateiZu(e, null, wunsch);
                         if (d == null) return new WerkzeugErgebnis($"Keine eindeutige Datei „{wunsch}“ in „{e.Titel}“.", true);
                         await LoeschenLauf(e.Id, d.Id);
                         return new WerkzeugErgebnis($"Gelöscht: „{d.Name}“ aus „{e.Titel}“.");
@@ -927,6 +926,44 @@ public sealed class AblageAbgleich : Beobachtbar
         {
             return new WerkzeugErgebnis(ex.Message, true);
         }
+    }
+
+    /// <summary>Für die Löschrückfrage (LoeschSchutz): was `ablage_loeschen` bzw. `prompt_speichern` mit diesen Angaben hier löschen würde (dieselbe Auflösung wie beim Löschen); Grund = so geht es nicht.</summary>
+    public (string? Was, string? Grund) LoeschVorschau(string name, JSONObjekt a)
+    {
+        switch (name)
+        {
+            case "ablage_loeschen":
+            {
+                var titel = (a.Text("titel") ?? "").Trim();
+                var e = a.Text("eintrag_id") is { } k ? Eintraege.FirstOrDefault(x => x.Id == k) : titel.Length == 0 ? null : Finde(titel);
+                if (e == null) return (null, null);
+                var wunsch = (a.Text("datei") ?? "").Trim();
+                if (a.Text("datei_id") != null || wunsch.Length > 0)
+                    return DateiZu(e, a.Text("datei_id"), wunsch) is { } d ? ($"die Datei „{d.Name}“ aus dem Ablage-Eintrag „{e.Titel}“, der Eintrag selbst bleibt", null)
+                        : (null, a.Text("datei_id") != null ? "Diese Datei gibt es nicht mehr." : $"Keine eindeutige Datei „{wunsch}“ in „{e.Titel}“.");
+                return ($"der ganze Ablage-Eintrag „{e.Titel}“" + (e.Dateien.Any() ? $" samt {e.Dateien.Count()} Datei(en)" : ""), null);
+            }
+            case "prompt_speichern":
+            {
+                var erstellt = Zahl(a.GetValueOrDefault("erstellt"));
+                var nummer = Zahl(a.GetValueOrDefault("nummer"));
+                return Prompts.FirstOrDefault(p => erstellt != 0 ? p.Erstellt == erstellt : p.Nummer == nummer) is { } p ? ($"Prompt {p.Nummer}: „{p.Text.Schnitt(120)}“", null) : (null, "Diesen Prompt gibt es nicht.");
+            }
+            default: return (null, null);
+        }
+    }
+
+    /// <summary>Kennt dieser Rechner den Eintrag, den `ablage_loeschen` meint? Sonst löst ihn das Handy auf. Ohne Angaben lehnt schon dieser Rechner ab.</summary>
+    public bool KenntEintrag(JSONObjekt a)
+        => a.Text("eintrag_id") is { } k ? Eintraege.Any(x => x.Id == k) : (a.Text("titel") ?? "").Trim() is var titel && (titel.Length == 0 || Finde(titel) != null);
+
+    private static AblageDatei? DateiZu(AblageEintrag e, string? kennung, string wunsch)
+    {
+        if (kennung != null) return e.Dateien.FirstOrDefault(x => x.Id == kennung);
+        var w = wunsch.ToLowerInvariant();
+        var teil = e.Dateien.Where(x => x.Name.ToLowerInvariant().Contains(w)).ToList();
+        return e.Dateien.FirstOrDefault(x => x.Name.ToLowerInvariant() == w) ?? (teil.Count == 1 ? teil[0] : null);
     }
 
     /// <summary>Genauer Titel oder ein eindeutiger Teil davon, wie am Handy.</summary>

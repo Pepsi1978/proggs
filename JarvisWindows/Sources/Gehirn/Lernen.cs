@@ -67,7 +67,7 @@ public sealed class Lernen
         var neu = g.Nachrichten.Skip(Math.Min(g.CortexBis, stand)).Where(n => n.Rolle != Rolle.Hinweis).ToList();
         // Ausgeschaltet: Was jetzt gesprochen wird, geht auch nach dem Wiedereinschalten nicht raus.
         var fertig = !Einstellungen.Shared.CortexLernen || !neu.Any(n => n.Rolle == Rolle.Frank && n.Text.Trim().Length >= 12)
-            || await Cortex.Gespraech(g.Id.ToString(), string.Join("\n", neu.Select(n => n.Rolle == Rolle.Frank ? "FRANK: " + n.Text.Kappe(12_000) : "JARVIS: " + n.Text.Kappe(500))), neu[^1].Zeit);
+            || await Cortex.Gespraech(g.Id.ToString(), string.Join("\n", neu.Select(n => n.Rolle == Rolle.Frank ? "FRANK: " + n.Text.Kappe(12_000) : "JARVIS: " + n.Text.Kappe(500))), neu[^1].Zeit, g.Titel);
         if (!fertig || g.CortexBis == stand) return;
         g.CortexBis = stand;
         g.Speichern();
@@ -93,6 +93,8 @@ public sealed class Lernen
         var stand = g.Nachrichten.Count;
         var verlauf = string.Join("\n", neu.Where(n => n.Rolle != Rolle.Hinweis).TakeLast(30).Select(n => $"{(n.Rolle == Rolle.Frank ? "Frank" : "Jarvis")}: {n.Text.Kappe(1500)}"));
         var bekannt = await McpKlient.Shared.Text("jarvis_gemerktes_lesen", new JSONObjekt()) ?? "";
+        // Was das Gespräch schon unter Tools → Entscheidungen angelegt hat, kommt nicht noch einmal ins Gemerkte (Handy 1.8.1119).
+        var entscheidungen = await McpKlient.Shared.Text("entscheidungen_lesen", new JSONObjekt()) ?? "(nicht lesbar)";
         var prompt = $$"""
         Gespräch zwischen Frank und Jarvis am Laptop:
         {{verlauf}}
@@ -100,7 +102,11 @@ public sealed class Lernen
         Bereits gemerkt:
         {{bekannt.Kappe(30000)}}
 
-        Finde nur NEUE dauerhafte Angaben über Frank (Fakten, Vorlieben, Ziele, Regeln für Jarvis) oder AUSDRÜCKLICHE Entscheidungen, die Frank selbst gesagt hat und die oben noch nicht stehen. Keine Vermutungen, keine Vorschläge von Jarvis, nichts Vorübergehendes, nichts, was Jarvis im Gespräch schon selbst gemerkt hat.
+        Finde nur NEUE dauerhafte Angaben über Frank (Fakten, Vorlieben, Ziele, Regeln für Jarvis) oder AUSDRÜCKLICHE Entscheidungen, die Frank selbst gesagt hat und die oben noch nicht stehen. Keine Vermutungen, keine Vorschläge von Jarvis, nichts Vorübergehendes, nichts, was Jarvis im Gespräch schon selbst gemerkt hat. Eine persönliche Entscheidung mit Begründung („ich habe mich entschieden, … weil …“), die unten unter „Bereits als Entscheidung festgehalten“ steht, übernimmst du nicht (Tools → Entscheidungen hat sie schon); fehlt sie dort, übernimmst du sie als art entscheidung.
+
+        Bereits als Entscheidung festgehalten:
+        {{entscheidungen.Kappe(20000)}}
+
         Schreibregel für jeden Text: {{Merkregel.Knapp}}
         Antworte nur mit JSON:
         {"eintraege":[{"art":"info|regel|ziel|entscheidung|stil","text":"Eintrag in der dritten Person"}]}
@@ -210,15 +216,26 @@ public sealed class Verdichter : Beobachtbar
         Uebernimmt = true;
         try
         {
-            var r = await McpKlient.Shared.Rufe("jarvis_gemerktes_verdichten", new JSONObjekt
+            var args = new JSONObjekt
             {
                 ["art"] = v.Art,
                 ["eintraege"] = v.Neu.Select(n => (object?)new JSONObjekt { ["id"] = n.Id, ["text"] = n.Neu }).ToList(),
                 ["zusammenlegen"] = v.Weg.Select(w => (object?)new JSONObjekt { ["id"] = w.Id, ["in"] = w.In }).ToList(),
-            });
+            };
+            var r = await McpKlient.Shared.Rufe("jarvis_gemerktes_verdichten", args);
+            // Seit Handy 1.8.1120 gilt Verdichten als Löschen und fragt erst zurück (Code). Franks Klick auf „Übernehmen“ mit Alt und Neu vor Augen ist
+            // sein ausdrückliches Ja: den Code nach der Mindestwartezeit des Handys für Plugin-Bestätigungen (4 s) mitschicken.
+            if (HandyTools.LoeschCode(r.Text) is { } code)
+            {
+                Meldung = "Übernehme …";
+                await Task.Delay(4500);
+                r = await McpKlient.Shared.Rufe("jarvis_gemerktes_verdichten", new JSONObjekt(args) { [LoeschSchutz.Feld] = code });
+            }
+            // Eine Rückfrage (Code fehlt, Vorschau geändert, Code verfallen) hat nichts übernommen: Vorschlag bleiben lassen, als Fehler melden.
+            var nichtUebernommen = r.Fehler || LoeschSchutz.IstRueckfrage(r.Text);
             Meldung = McpKlient.OhneKontextHinweis(r.Text).Trim();
-            Log("gedaechtnis", $"Gemerktes verdichtet ({v.Art})", wo: "Gedächtnis", fehler: r.Fehler ? r.Text : null);
-            if (!r.Fehler) Vorschlaege = Vorschlaege.Where(x => x != v).ToList();
+            Log("gedaechtnis", nichtUebernommen ? $"Gemerktes nicht verdichtet ({v.Art})" : $"Gemerktes verdichtet ({v.Art})", wo: "Gedächtnis", fehler: nichtUebernommen ? r.Text : null);
+            if (!nichtUebernommen) Vorschlaege = Vorschlaege.Where(x => x != v).ToList();
         }
         finally { Uebernimmt = false; }
     }

@@ -61,7 +61,8 @@ public sealed class HelferKatalog : Beobachtbar
     /// Der Relay nimmt höchstens 1 MB je Nachricht (MAX_RUMPF), Base64 macht daraus ein Drittel mehr.</summary>
     private const int KanalDateien = 700_000;
     private const string OhneVollzugriff = "Der Vollzugriff ist am Laptop ausgeschaltet; Helfer laufen dort gerade nicht (Einstellungen → Laptop).";
-    private static readonly Regex GesperrteWerkzeuge = new(@"^(programmier.*|helfer_.*|windows_helfer_.*|agent_starten|mail_senden|langzeitgedaechtnis_(?:speichern|aendern|einordnen|fragen|verlauf|ansicht)|mentalitaet_(?:satz|reiter)|.*loeschen|.*einstellungen.*|windows_.*|openlauncher_sitzung|terminal_befehl|chatgpt_app|screenshot_ins_cli|updater_zentrale|cli_frage|handy_jarvis_.*|suno_.*)\z", RegexOptions.Compiled);
+    // entscheidung_* und die Bedienung der Jarvis-App am Handy nur im Gespräch mit Frank (Handy 1.8.1119/1.8.1121: nurImGespraech); entscheidungen_lesen bleibt erlaubt.
+    private static readonly Regex GesperrteWerkzeuge = new(@"^(programmier.*|helfer_.*|windows_helfer_.*|agent_starten|mail_senden|langzeitgedaechtnis_(?:speichern|aendern|einordnen|fragen|verlauf|ansicht)|mentalitaet_(?:satz|reiter)|entscheidung_.*|jarvis_ansicht|jarvis_gespraeche|jarvis_reihenfolge|jarvis_wartung|atemuebung|geraete_aktion|fernwartung.*|.*loeschen|.*einstellungen.*|windows_.*|openlauncher_sitzung|terminal_befehl|chatgpt_app|screenshot_ins_cli|updater_zentrale|cli_frage|handy_jarvis_.*|suno_.*)\z", RegexOptions.Compiled);
 
     private ObservableCollection<HelferEintrag> _eintraege = new();
     public ObservableCollection<HelferEintrag> Eintraege { get => _eintraege; private set => Setze(ref _eintraege, value); }

@@ -10,7 +10,19 @@ public sealed class Kontingente : Beobachtbar
     public static Kontingente Shared { get; } = new();
     private const string Speicher = "kontingente.letzterStand";
 
-    public sealed record Limit(string Name, double Genutzt, string ResetSatz, string ResetAm, double ResetSek, string Tempo, bool ZuSchnell);
+    public sealed record Limit(string Name, double Genutzt, string ResetSatz, string ResetAm, double ResetSek, string Tempo, bool ZuSchnell, bool Genau = false)
+    {
+        /// <summary>Verbraucht bzw. übrig als Text, wie am Handy ab 1.8.1214: genaue Werte mit zwei Nachkommastellen, ganzzahlig gelieferte ohne. Beide ergänzen
+        /// sich immer auf 100 %, und 100 % verbraucht steht erst da, wenn wirklich nichts übrig ist (sonst stünde daneben „wäre leer um …“).</summary>
+        public static string Anteil(double genutzt, bool genau, bool rest = false)
+        {
+            var w = (decimal)Math.Clamp(double.IsFinite(genutzt) ? genutzt : 0, 0, 100);
+            var stellen = genau ? 2 : 0;
+            var gerundet = Math.Round(w, stellen, MidpointRounding.AwayFromZero);
+            if (w < 100 && gerundet >= 100) gerundet = Math.Round(w, stellen, MidpointRounding.ToZero);
+            return (rest ? 100 - gerundet : gerundet).ToString(genau ? "0.00" : "0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " %";
+        }
+    }
     public sealed record AnbieterStand(string Id, string Titel, string Konto, string Hinweis, bool Anmelden, string Stand, List<Limit> Limits);
 
     private List<AnbieterStand> _anbieter = new();
@@ -81,8 +93,8 @@ public sealed class Kontingente : Beobachtbar
                 return a;
             }).ToList();
             var fertig = await Task.WhenAll(laeufe);
-            // Abgelehnte Anmeldung am Laptop: dann doch vom Handy, falls dort eine liegt.
-            var abgelehnt = fertig.Where(a => a.Anmelden).Select(a => a.Id).ToList();
+            // Abgelehnte Anmeldung oder gescheiterte Abfrage am Laptop: dann doch vom Handy, falls dort eine Anmeldung liegt.
+            var abgelehnt = fertig.Where(a => a.Anmelden || Gescheitert(a)).Select(a => a.Id).ToList();
             if (handy == null && abgelehnt.Count > 0) handy = VomHandyHolen(frisch);
             if (handy != null)
             {
@@ -143,8 +155,8 @@ public sealed class Kontingente : Beobachtbar
         {
             neu = await KontingentQuellen.Lies(id, KontingentQuellen.Alle.First(d => d.Id == id).Titel, true);
             fehler = Fehlertext(neu);
-            // Abgelehnte Anmeldung am Laptop: dann doch vom Handy, falls dort eine liegt.
-            ueberHandy = neu.Anmelden;
+            // Abgelehnte Anmeldung oder gescheiterte Abfrage am Laptop: dann doch vom Handy, falls dort eine Anmeldung liegt.
+            ueberHandy = neu.Anmelden || Gescheitert(neu);
         }
         var vomHandy = false;
         if (ueberHandy)
@@ -182,6 +194,9 @@ public sealed class Kontingente : Beobachtbar
         return fehler;
     }
 
+    /// <summary>Die Abfrage hier brachte gar nichts Neues (ein einzelnes fehlendes Limit zählt nicht).</summary>
+    private static bool Gescheitert(AnbieterStand a) => a.Hinweis.Length > 0 && !a.Hinweis.StartsWith("Ein Limit", StringComparison.Ordinal);
+
     private static string? Fehlertext(AnbieterStand a)
     {
         if (a.Hinweis.StartsWith("Ein Limit", StringComparison.Ordinal)) return "Nicht vollständig aktualisiert: " + a.Hinweis;
@@ -192,7 +207,7 @@ public sealed class Kontingente : Beobachtbar
     private void Sichere() => Vorgaben.Setze(Speicher, JSON.Text(new JSONObjekt { ["anbieter"] = Anbieter.Select(a => (object?)new JSONObjekt
     {
         ["id"] = a.Id, ["titel"] = a.Titel, ["konto"] = a.Konto, ["hinweis"] = a.Hinweis, ["anmelden"] = a.Anmelden, ["stand"] = a.Stand,
-        ["limits"] = a.Limits.Select(l => (object?)new JSONObjekt { ["name"] = l.Name, ["genutzt"] = l.Genutzt, ["resetSatz"] = l.ResetSatz, ["resetAm"] = l.ResetAm, ["resetSek"] = l.ResetSek, ["tempo"] = l.Tempo, ["zuSchnell"] = l.ZuSchnell }).ToList(),
+        ["limits"] = a.Limits.Select(l => (object?)new JSONObjekt { ["name"] = l.Name, ["genutzt"] = l.Genutzt, ["resetSatz"] = l.ResetSatz, ["resetAm"] = l.ResetAm, ["resetSek"] = l.ResetSek, ["tempo"] = l.Tempo, ["zuSchnell"] = l.ZuSchnell, ["genau"] = l.Genau }).ToList(),
     }).ToList() }));
 
     private static async Task<(List<AnbieterStand>? Liste, string Text)> VomHandyHolen(bool frisch, string? ziel = null)
@@ -212,7 +227,7 @@ public sealed class Kontingente : Beobachtbar
         return j.Objekte("anbieter").Select(a => new AnbieterStand(
             a.Text("id") ?? "", a.Text("titel") ?? "", a.Text("konto") ?? "", a.Text("hinweis") ?? "", a.Wahr("anmelden") ?? false, a.Text("stand") ?? "",
             a.Objekte("limits").Select(l => new Limit(l.Text("name") ?? "", l.Zahl("genutzt") ?? 0, l.Text("resetSatz") ?? "", l.Text("resetAm") ?? "", l.Zahl("resetSek") ?? 0,
-                l.Text("tempo") ?? "", l.Wahr("zuSchnell") ?? false)).ToList())).ToList();
+                l.Text("tempo") ?? "", l.Wahr("zuSchnell") ?? false, l.Wahr("genau") ?? (l.Zahl("genutzt") ?? 0) % 1 != 0)).ToList())).ToList();
     }
 }
 
@@ -233,8 +248,6 @@ public sealed class KontingenteAnsicht : LebendeAnsicht
         VAnfuegen(s, T("Anmelden unter Einstellungen → Konsolen. Ohne Anmeldung hier am Laptop kommt der Stand vom Handy.", 12, null, Farbe.Text3), 18);
         return s;
     }
-
-    private static string Zahl(double x) => x.ToString("0.#", Deutsch);
 
     private UIElement Karte_(Kontingente.AnbieterStand a)
     {
@@ -271,7 +284,8 @@ public sealed class KontingenteAnsicht : LebendeAnsicht
         var reset = abgelaufen ? "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf" : (k.AusSpeicher && l.ResetAm.Length > 0 ? "Zurückgesetzt: " + l.ResetAm : l.ResetSatz);
         var s = V(4,
             T(l.Name, 12, FontWeights.SemiBold, Farbe.Text2),
-            T($"{Zahl(genutzt)} % verbraucht", 24, FontWeights.Bold, schnell ? Farbe.Rot : Farbe.Haupt),
+            T($"{Kontingente.Limit.Anteil(genutzt, l.Genau)} verbraucht", 24, FontWeights.Bold, schnell ? Farbe.Rot : Farbe.Haupt),
+            T($"{Kontingente.Limit.Anteil(genutzt, l.Genau, rest: true)} übrig", 13, null, Farbe.Text2),
             Balken(genutzt / 100, schnell ? Farbe.Rot : null),
             T(reset, 13));
         if (l.Tempo.Length > 0 && !k.AusSpeicher && !abgelaufen)

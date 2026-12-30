@@ -390,13 +390,19 @@ public sealed class AktivitaetAnsicht : Decorator
         public LogbuchListe()
         {
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             RowDefinitions.Add(new RowDefinition());
+            // Offene Fehler stehen immer ganz oben, wie unter Aktivität am Handy.
+            var fehler = new FehlerBereich();
+            SetRow(fehler, 0);
+            Children.Add(fehler);
             var kopf = H(8, Tx($"Ausführliches Logbuch der letzten {Logbuch.AufbewahrungTage} Tage, für jede KI lesbar (JSON je Zeile).", 12, null, Farbe.Text2).Fuell(),
                 new KapselKnopf("folder.fill", "Im Explorer zeigen", () => Bau.Oeffne(Logbuch.Ordner)));
             kopf.Margin = new Thickness(0, 0, 0, 18);
+            SetRow(kopf, 1);
             Children.Add(kopf);
             var r = new Border { Child = new Scroller(liste), CornerRadius = new CornerRadius(18), Background = Farbe.Glas(0.03) };
-            SetRow(r, 1);
+            SetRow(r, 2);
             Children.Add(r);
             Neu();
             Loaded += (_, _) => { Logbuch.Shared.Eintraege.CollectionChanged += Geaendert; Neu(); };

@@ -110,12 +110,12 @@ public static class Cortex
     /// <summary>Übergibt den neuen Teil eines ruhenden Gesprächs: Cortex merkt sich, was dauerhaft über Frank gilt, und ersetzt Überholtes
     /// (`second-brain-server/librarian/gedaechtnis.py`). Fragen und Verlauf stehen im Bereich „Langzeitgedächtnis“.</summary>
     /// <returns>true = angekommen; sonst bleibt der Merker stehen, und der nächste Lauf holt es nach.</returns>
-    public static async Task<bool> Gespraech(string id, string text, DateTime zeit)
+    public static async Task<bool> Gespraech(string id, string text, DateTime zeit, string titel = "")
     {
         if (Basis == null) return false;
         try
         {
-            await Rufe(HttpMethod.Post, "gespraech", new JSONObjekt { ["id"] = id, ["quelle"] = AppInfo.Name, ["text"] = text.Length > 190_000 ? text[^190_000..] : text, ["zeit"] = zeit.ToString("yyyy-MM-ddTHH:mm:sszzz") }, default).ConfigureAwait(false);
+            await Rufe(HttpMethod.Post, "gespraech", new JSONObjekt { ["id"] = id, ["quelle"] = AppInfo.Name, ["titel"] = titel.Schnitt(300), ["text"] = text.Length > 190_000 ? text[^190_000..] : text, ["zeit"] = zeit.ToString("yyyy-MM-ddTHH:mm:sszzz") }, default).ConfigureAwait(false);
             Log("gedaechtnis", $"Gespräch ans Langzeitgedächtnis übergeben ({text.Length} Zeichen)", wo: "Cortex");
             return true;
         }
@@ -141,7 +141,7 @@ public static class Cortex
     /// abgleicht; sie bleiben, sonst löscht die App ihr Gegenstück, und auch der Titel bleibt dann. AusApp: Der Text kommt von dort.</summary>
     public sealed record Eintrag(string Id, string Titel, IReadOnlyList<string> Kategorien, string Geaendert, DateTime? Angelegt, DateTime? InhaltAm, string Text, IReadOnlyList<string> Fest, bool AusApp);
 
-    public sealed record Ereignis(string Wann, string Wort, string Art, string Quelle, string Anlass, string Weg, string Dazu, string Titel, string TitelVorher, string Hinweis, IReadOnlyList<string> Kategorien);
+    public sealed record Ereignis(string Wann, string Wort, string Art, string Quelle, string Anlass, string Weg, string Dazu, string Titel, string TitelVorher, string Hinweis, IReadOnlyList<string> Kategorien, string Herkunft = "");
     public sealed record Frueher(string Titel, DateTime? Angelegt, DateTime? Geloescht);
     public sealed record Zeitstrahl(IReadOnlyList<Ereignis> Ereignisse, IReadOnlyList<Frueher> Fruehere);
     /// <summary>Eine wählbare Kategorie, auch leere. Abgleich: Entropie Reductor gleicht sie ab, der Eintrag erscheint dann auch dort.</summary>
@@ -192,7 +192,7 @@ public static class Cortex
         var j = await Lies("zeitstrahl", new JSONObjekt { ["id"] = id }).ConfigureAwait(false);
         string F(JSONObjekt o, string k) => o.Text(k) ?? "";
         return new Zeitstrahl(j.Objekte("ereignisse").Select(e => new Ereignis(F(e, "wann"), F(e, "wort"), F(e, "art"), F(e, "quelle"), F(e, "anlass"), F(e, "weg"), F(e, "dazu"), F(e, "titel"), F(e, "titel_vorher"),
-                F(e, "hinweis"), e.Texte("kategorien"))).ToList(),
+                F(e, "hinweis"), e.Texte("kategorien"), F(e, "herkunft"))).ToList(),
             j.Objekte("fruehere").Select(f => new Frueher(F(f, "titel"), Zeit(f.Text("angelegt")), Zeit(f.Text("geloescht")))).ToList());
     }
 

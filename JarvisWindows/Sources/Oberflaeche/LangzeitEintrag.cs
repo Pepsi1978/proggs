@@ -313,7 +313,9 @@ public sealed class LangzeitEintragAnsicht : UserControl
         var wort = e.Wort.Length == 0 ? e.Art : char.ToUpper(e.Wort[0]) + e.Wort[1..];
         var kopf = new WrapPanel();
         kopf.Children.Add(Tx(wort, 13.5, FontWeights.SemiBold, f).Rand(0, 0, 8, 0));
-        kopf.Children.Add(Tx(e.Wann + (e.Quelle.Length > 0 ? " · " + e.Quelle : ""), 12.5, null, Farbe.Text2).Rand(0, 1, 0, 0));
+        // Herkunft nennt App, Zeit und Chat (brain-api ab 1.44); ältere Einträge kennen nur die Quelle.
+        var von = e.Herkunft.Trim().Length > 0 ? e.Herkunft : e.Quelle;
+        kopf.Children.Add(Tx(e.Wann + (von.Length > 0 ? " · " + von : ""), 12.5, null, Farbe.Text2).Rand(0, 1, 0, 0));
         UIElement? Stelle(string vorn, string t, Brush b) => t.Length == 0 ? null : HOben(8, Tx(vorn, 13, FontWeights.Bold, b), Tx(t, 13, null, Farbe.Text2).Fuell());
         var v = V(3, kopf,
             e.Art == "umbenannt" ? Tx($"„{e.TitelVorher}“ heißt jetzt „{e.Titel}“", 13, null, Farbe.Text2) : null,

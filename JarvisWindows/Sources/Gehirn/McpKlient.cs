@@ -35,8 +35,9 @@ public sealed class McpKlient
         "biomarker_auswertung", "biomarker_tag", "biomarker_verlauf", "ablage_lesen", "ablage_struktur", "ablage_schreiben",
         "drucker_auftrag_lesen", // enthält die geheimen Adressen der Artefakte
         // Franks Tools: Entscheidungen, Veränderungen und mentale Sätze sind persönlich.
-        "rechner_tools", "veraenderungen_lesen", "veraenderung", "entscheidungen_lesen", "entscheidung_anlegen", "entscheidung_aendern", "mentalitaet_satz", "mentalitaet_reiter",
+        "rechner_tools", "veraenderungen_lesen", "veraenderung", "entscheidungen_lesen", "entscheidung_anlegen", "entscheidung_aendern", "entscheidung_reiter_anlegen", "entscheidung_reiter_loeschen", "entscheidung_reiter_umbenennen", "mentalitaet_satz", "mentalitaet_reiter",
         "windows_gedaechtnis_ansicht", "windows_tools_ansicht", "windows_atemuebung", "windows_mentalitaet",
+        "stacks_lesen", "stack_speichern", "stack_mittel_setzen", "stack_protokoll_lesen", "stack_wirkung", "stack_einnahme_setzen", "epigenetik_lesen", "ziele_lesen", "wichtige_mails",
         "erinnerungen_lesen", "erinnerung_speichern", "prompts_lesen", "ideen_lesen", "protokoll_lesen", "logbuch_lesen", "kalender_lesen", "aufgaben_lesen",
     };
 
@@ -337,8 +338,9 @@ public sealed class McpKlient
         return Task.CompletedTask;
     }
 
-    public async Task<WerkzeugErgebnis> Rufe(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default)
-        => (await RufeMitStruktur(name, argumente, sekunden, ct)).Ergebnis;
+    /// <param name="nurHandy">Nicht selbst am Server erledigen, auch wenn dieser Rechner es könnte: Der Löschschutz hat den Aufruf dem Handy zugewiesen.</param>
+    public async Task<WerkzeugErgebnis> Rufe(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default, bool nurHandy = false)
+        => (await RufeMitStruktur(name, argumente, sekunden, ct, nurHandy)).Ergebnis;
 
     /// <summary>Werkzeuge, die am Handy selbst lange rechnen (KI-Aufbereitung des Nachtrags, Adresssuche einer Standort-Erinnerung): nie nur kurz probieren, auch wenn das Handy als weg gilt.</summary>
     private static readonly HashSet<string> OhneKurzprobe = new() { "programmier_nachtrag", "drucker_abschicken", "erinnerung_speichern" };
@@ -350,11 +352,11 @@ public sealed class McpKlient
     /// Wie <see cref="Rufe"/>, dazu das strukturierte Ergebnis des Handys (structuredContent, auch bei einem Fehler, z. B. rueckfrage von
     /// programmier_nachtrag) und ob der Ausgang offen ist: Die Verbindung brach ab oder die Antwort blieb aus, der Aufruf kann trotzdem gewirkt haben.
     /// </summary>
-    public async Task<(WerkzeugErgebnis Ergebnis, JSONObjekt? Struktur, bool Offen)> RufeMitStruktur(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default)
+    public async Task<(WerkzeugErgebnis Ergebnis, JSONObjekt? Struktur, bool Offen)> RufeMitStruktur(string name, JSONObjekt argumente, double sekunden = 150, CancellationToken ct = default, bool nurHandy = false)
     {
         var start = DateTime.Now;
         // Ablage und Prompts liegen auf dem Server: Der Laptop schreibt selbst dorthin, auch wenn das Handy aus ist.
-        if (AblageAbgleich.EigeneWerkzeuge.Contains(name))
+        if (!nurHandy && AblageAbgleich.EigeneWerkzeuge.Contains(name))
         {
             var lokal = await AblageAbgleich.Shared.WerkzeugMitFrist(name, argumente, sekunden);
             if (lokal != null)

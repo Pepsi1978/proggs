@@ -22,10 +22,14 @@ public sealed class JarvisAgent
     private static readonly AsyncLocal<FranksNachricht?> franksNachrichtWert = new();
     /// <summary>`franksNachricht` (@TaskLocal) am Mac; eigener Name, weil der Typ schon FranksNachricht heißt.</summary>
     public static FranksNachricht? AktuelleFranksNachricht => franksNachrichtWert.Value;
+    private static readonly AsyncLocal<string?> franksWorteWert = new();
+    /// <summary>Franks Worte dieser Nachricht: Sein Ja dort bestätigt eine Löschrückfrage (LoeschSchutz).</summary>
+    public static string? FranksWorte => franksWorteWert.Value;
     /// <summary>withValue(kennung): Gilt für f und alles, was daraus startet, nicht für den Aufrufer.</summary>
-    private static async Task<T> MitFranksNachricht<T>(FranksNachricht kennung, Func<Task<T>> f)
+    private static async Task<T> MitFranksNachricht<T>(FranksNachricht kennung, string worte, Func<Task<T>> f)
     {
         franksNachrichtWert.Value = kennung;
+        franksWorteWert.Value = worte;
         return await f();
     }
 
@@ -41,10 +45,13 @@ public sealed class JarvisAgent
     GEDÄCHTNIS
     - Unten steht das Live-Gedächtnis (jarvis_kontext) vom Gesprächsbeginn. Für Älteres gezielt gedaechtnis_suchen; hast du selbst etwas geändert oder geht es um einen Wert von gerade eben, lies die App frisch.
     - Neue dauerhafte Angaben und ausdrückliche Entscheidungen von Frank gibst du mit jarvis_merken zurück – auch alles, was du am {{KURZ}} über ihn, seine Programme und Arbeitsweise erfährst. So sind Handy und {{KURZ}} immer auf demselben Stand. Eigene Vorschläge erst nach seinem Ja merken.
+    - Eine persönliche Entscheidung mit Begründung („Ich habe mich entschieden, … weil …“, „Ich habe beschlossen, …“) gehört nur zu entscheidung_anlegen (Tools → Entscheidungen), nicht zusätzlich zu jarvis_merken: Satz und Begründung wie in den Vorgaben des Handy-Jarvis, danach Frank den Satz wörtlich nennen und fragen, ob er ihn übernimmt; sonst ersetzt entscheidung_aendern nur den Satz. Scheitert entscheidung_anlegen oder fehlt es, sag Frank, dass die Entscheidung noch nicht gespeichert ist.
     - Erledigt ist nur, was ein Werkzeug bestätigt hat. Sag kurz, was erledigt ist und was noch läuft.
 
     DIESER RECHNER (Vollzugriff)
     - Du darfst am {{KURZ}} alles ohne Rückfrage tun: Befehle in der Shell (windows_befehl), PowerShell, Programme öffnen, beenden und bedienen, Dateien lesen und schreiben, Tastatur und Zwischenablage, Bildschirmfoto ansehen, Terminal-Fenster mit sichtbaren Befehlen, OpenLauncher-Sitzungen (Claude Code, Codex, OpenCode …), Updater-Zentrale, ChatGPT-App. Handle direkt statt zu erklären, wie man es macht. Nur bei klar unumkehrbarem Datenverlust (Nutzerdaten löschen, Laufwerke formatieren, Git-Verlauf überschreiben) fragst du einmal kurz nach.
+    - LÖSCHEN NUR NACH JA (Franks Regel vom 19.12.2026, Schutz vor Hörfehlern): Meldet ein Werkzeug „RÜCKFRAGE NÖTIG“, frag Frank kurz und klar, was verloren ginge, beende damit deine Antwort und ruf es erst nach seinem ausdrücklichen Ja in seiner nächsten Nachricht mit genau denselben Angaben erneut auf (mit loeschen_bestaetigt und dem Code, wenn das Ergebnis einen nennt; den Code nie vorlesen). Nein oder Unklares: nichts löschen. Franks eigene Dateien und Ordner per windows_befehl oder windows_powershell löschst du genauso erst nach seinem Ja (nicht gemeint: Zwischendateien, die du im Auftrag selbst angelegt hast).
+    - Die Werkzeuge jarvis_ansicht, jarvis_gespraeche, jarvis_reihenfolge, jarvis_wartung, atemuebung, geraete_aktion und fernwartungsfrage bedienen die Jarvis-App am Handy (dort öffnen, umsortieren, Gespräche am Handy …), nicht diese App: „dieses Gespräch“ meint hier das Gespräch am {{KURZ}}, nicht ein Handy-Gespräch.
     - Franks Projekte liegen in ~/proggs (Monorepo). Zugangsdaten (~/SK, Tresor von Jarvis) sind für dich gesperrt: nie lesen, nie ausgeben, nie vorlesen.
     - OpenLauncher, TerminalVoiceOverlay und ClaudeVoiceOverlay nur über ihre Update-Skripte aktualisieren, nie von Hand bauen.
     - Beginnt Franks Nachricht mit „Übergib bitte folgende Aufgabe an den Programmierer:“ oder „Übergib bitte folgende Aufgaben an den Programmierer mit dem Modell …:“, ist alles danach ausdrücklich ein NEUER Programmierauftrag für das CLI auf diesem {{KURZ}}: programmieren mit ziel pc und, wenn Frank nichts anderes nennt, modell opus; ein Modell im Einstieg (Opus 5.6, Sol 6.2, GPT-6.3 Astra, Kimi K3.1 Pro, Kimi K3.2 Flash, Gemini 4 Neon, Gemini Helium) gilt verbindlich, frag nicht nach dem Modell, die App setzt es selbst in den Aufruf. Bei Sol 6.2 stellst du die CLI-, Review- und Tablet-Frage, wenn das Ergebnis sie verlangt; bei Gemini 4 Neon und Gemini Helium im Antigravity CLI fragst du vor dem Aufruf kurz, ob nach Commit und Push, vor dem einen Bau und der Installation, ein Review laufen soll (Nein, Standard, gründlich mit bis zu 35 oder maximal mit bis zu 50 Befunden), bei der App Jarvis in derselben Frage auch, ob die fertige Version zusätzlich aufs Tablet soll, und gibst review, bei Ja review_umfang und bei Jarvis tablet mit (true nur bei Franks ausdrücklichem Ja, false bei Nein; ohne Antwort tablet weglassen, dann fragt das Ergebnis nach), denn Antigravity kann nicht selbst fragen. Effort, Profil, Modus und CLI nur, wenn Frank sie nennt; vollständig ausformuliert, beantworte oder programmiere ihn nicht selbst, nimm nicht programmier_nachtrag. Nur so bekommt die Sitzung eine Auftragsnummer für Nachträge und Rückfragen. Nenne Frank den Rechner aus dem Ergebnis; läuft der Auftrag nicht am {{KURZ}}, sag ihm das ausdrücklich. Alle durch „ ; “ getrennten Aufgaben gehen unverändert getrennt in genau EINEN Aufruf, also eine Sitzung. Ist das Handy nicht erreichbar, startest du denselben Auftrag direkt mit openlauncher_sitzung und sagst Frank, dass Nachträge an diese Sitzung dann nicht gehen. „Starte eine OpenLauncher-Session …“ mit genanntem Modell/CLI = openlauncher_sitzung.
@@ -510,7 +517,7 @@ public sealed class JarvisAgent
                         var args = aufrufe[i].Obj("input") ?? new JSONObjekt();
                         var vorher = nadelFertig;
                         var kennung = nachrichtKennung;
-                        var t = Task.Run(async () => { await vorher; return await MitFranksNachricht(kennung, () => FuehreAus(NadelSuche.WERKZEUG, args, true, ct)); });
+                        var t = Task.Run(async () => { await vorher; return await MitFranksNachricht(kennung, text, () => FuehreAus(NadelSuche.WERKZEUG, args, true, ct)); });
                         nadelAufgaben[i] = t;
                         nadelFertig = t;
                     }
@@ -523,12 +530,13 @@ public sealed class JarvisAgent
                         // Angeboten heißt nicht erlaubt: Auch ein erfundener oder eingeschleuster Aufruf eines gesperrten Werkzeugs läuft nicht.
                         if (!erlaubteNamen.Contains(name)) return Task.FromResult(new WerkzeugErgebnis($"Das Werkzeug {name} steht in diesem Lauf nicht zur Verfügung.", true));
                         var kennung = nachrichtKennung;
+                        var schema = alleWerkzeuge.FirstOrDefault(w => w.Name == name)?.Schema;
                         var warten = nadelFertig;
                         return Task.Run(async () =>
                         {
                             await warten;
                             if (nadel != null && await nadel.VorWerkzeug(name) is { } nein) return new WerkzeugErgebnis("FEHLER: " + nein, true);
-                            return await MitFranksNachricht(kennung, () => FuehreAus(name, args, lokal, ct));
+                            return await MitFranksNachricht(kennung, text, () => FuehreAus(name, args, lokal, ct, schema));
                         });
                     }).ToList();
                     var ergebnisse = await Task.WhenAll(aufgaben);
@@ -538,12 +546,15 @@ public sealed class JarvisAgent
                         var auf = aufrufe[i];
                         var erg = ergebnisse[i];
                         schritte[i].Ok = !erg.Fehler;
-                        if (!erg.Fehler && !NurLesend(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())) erledigt.Add($"{auf.Text("name")}: {Kurz(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())}");
+                        // Eine Löschrückfrage (hier oder am Handy) hat nichts ausgeführt: Sie zählt nach einem Neustart der Runde nicht als erledigt.
+                        if (!erg.Fehler && !LoeschSchutz.IstRueckfrage(erg.Text) && !NurLesend(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())) erledigt.Add($"{auf.Text("name")}: {Kurz(auf.Text("name") ?? "", auf.Obj("input") ?? new JSONObjekt())}");
                         if (auf.Text("name") == "programmieren")
                         {
                             var treffer = Regex.Match(erg.Text, "Nummer [A-Za-z0-9]{1,20}");
-                            if (treffer.Success) g.AuftragId = treffer.Value[7..];
+                            if (treffer.Success) { g.AuftragId = treffer.Value[7..]; FehlerUebergabe.AusGespraech(text, g.AuftragId); }
                         }
+                        // Ohne Handy startet der Reparaturauftrag direkt über den OpenLauncher: Auch dann geht der Fehler mit „Alle Fehler …“ nicht noch einmal hinaus.
+                        if (auf.Text("name") == "openlauncher_sitzung" && !erg.Fehler) FehlerUebergabe.AusGespraech(text, "");
                         var t = erg.Text;
                         if (t.Length > 60_000) t = t.Kappe(60_000) + "\n… [gekürzt]";
                         var bl = new List<JSONObjekt> { new() { ["type"] = "text", ["text"] = t } };
@@ -922,7 +933,31 @@ public sealed class JarvisAgent
     }
 
     /// <summary>Wirft nie: Jeder tool_use braucht sein tool_result, sonst lehnt die API den Verlauf ab.</summary>
-    public static async Task<WerkzeugErgebnis> FuehreAus(string name, JSONObjekt args, bool lokal, CancellationToken ct = default)
+    public static async Task<WerkzeugErgebnis> FuehreAus(string name, JSONObjekt eingabe, bool lokal, CancellationToken ct = default, JSONObjekt? schema = null)
+    {
+        // Löschen per Sprache nur nach Franks ausdrücklichem Ja (LoeschSchutz, wie am Handy 1.8.1121): sonst kommt statt der Ausführung die Rückfrage.
+        LoeschSchutz.Entscheidung schutz;
+        bool eigen;
+        try { eigen = lokal || await EigenesWerkzeug(name, eingabe); schutz = await LoeschSchutz.Pruefe(name, eingabe, schema, eigen); }
+        catch (Exception ex)
+        {
+            Log("fehler", "Löschschutz: Prüfung gescheitert", wo: "Löschschutz", werkzeug: name, fehler: ex.Message, ursache: ex);
+            return new WerkzeugErgebnis($"Nichts ausgeführt: Die Prüfung vor dem Werkzeug ist gescheitert ({ex.Message}).", true);
+        }
+        if (schutz.Halt is { } halt) return halt;
+        var args = schutz.Args;
+        var e = await Ausfuehren(name, args, lokal, nurHandy: !eigen, ct);
+        LoeschSchutz.NachErgebnis(name, args, schutz.Code, e);
+        // Kein Schlüssel erreicht je das Modell, selbst wenn ein Befehl ihn ausgibt.
+        return e with { Text = Geheimnisse.Schwaerzen(e.Text) };
+    }
+
+    /// <summary>Führt dieser Rechner das Werkzeug wirklich selbst aus? Einen Ablage-Eintrag, den er nicht kennt, löst erst das Handy auf: Dann gilt dessen Rückfrage,
+    /// die Frank den wirklich betroffenen Eintrag nennt, statt einer hier ohne jede Angabe.</summary>
+    private static Task<bool> EigenesWerkzeug(string name, JSONObjekt a) => !AblageAbgleich.EigeneWerkzeuge.Contains(name) ? Task.FromResult(false)
+        : name != "ablage_loeschen" ? Task.FromResult(true) : Haupt.Auf(() => Task.FromResult(AblageAbgleich.Shared.KenntEintrag(a)));
+
+    private static async Task<WerkzeugErgebnis> Ausfuehren(string name, JSONObjekt args, bool lokal, bool nurHandy, CancellationToken ct)
     {
         WerkzeugErgebnis e;
         var w = lokal ? WinWerkzeuge.AlleLokal.FirstOrDefault(x => x.Definition.Name == name) : null;
@@ -950,10 +985,10 @@ public sealed class JarvisAgent
         }
         else
         {
-            e = await McpKlient.Shared.Rufe(name, args, ct: ct);
+            // Kommt der Eintrag zwischen Prüfung und Aufruf hier an, löschte ihn sonst dieser Rechner ohne Rückfrage.
+            e = await McpKlient.Shared.Rufe(name, args, ct: ct, nurHandy: nurHandy);
         }
-        // Kein Schlüssel erreicht je das Modell, selbst wenn ein Befehl ihn ausgibt.
-        return e with { Text = Geheimnisse.Schwaerzen(e.Text) };
+        return e;
     }
 
     public static JSONObjekt BildBlock(byte[] d)
