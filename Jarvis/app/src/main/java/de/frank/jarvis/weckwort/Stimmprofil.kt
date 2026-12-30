@@ -74,6 +74,10 @@ open class StimmprofilSpeicher(
         val stimmSchwelle: Float? = null,
         /** Abgeschlossene Trainingsrunden; ihre Proben gelten alle zusammen. */
         val runden: Int = 0,
+        /** Genug Stimm-Fingerabdrücke: Die Stimmerkennung entscheidet. */
+        val stimmeAktiv: Boolean = false,
+        /** Training einer anderen Phrase (Proben, Runden, Name): Es ruht und bleibt, bis Frank es zurücksetzt. */
+        val andereProben: Int = 0, val andereRunden: Int = 0, val anderePhrase: String = "",
     )
 
     private val _stand = MutableStateFlow(Stand(0, 0, null, null, null))
@@ -169,6 +173,8 @@ open class StimmprofilSpeicher(
 
     val aktiv: Boolean get() = proben.size >= MIN_PROBEN && gespeicherterSchluessel == schluessel
     val lerntAn: Boolean get() = neu != null
+    /** Das gespeicherte Training gehört zu einer anderen Phrase: Vor einer Runde für die neue muss Frank es ausdrücklich zurücksetzen. */
+    val andererPhrase: Boolean get() = proben.isNotEmpty() && gespeicherterSchluessel != schluessel
     /** Höchstzahl der Runden erreicht: Erst nach dem Zurücksetzen passt wieder eine hinein. */
     val voll: Boolean get() = runden >= MAX_RUNDEN && gespeicherterSchluessel == schluessel
 
@@ -199,6 +205,13 @@ open class StimmprofilSpeicher(
             Logbuch.dauer("Stimmprofil geladen", System.currentTimeMillis() - beginn, "${proben.size} Proben, ${stimmen.size} Stimmen, $runden Runden")
             melden()
         }
+    }
+
+    /** Lädt das Profil bei Bedarf und wartet kurz darauf: für Abfragen, wenn weder Dienst noch Oberfläche laufen. Nicht im Audiofaden. */
+    fun ladenUndWarten(context: Context) {
+        if (datei != null) return
+        laden(context)
+        runCatching { io.submit {}.get(3, java.util.concurrent.TimeUnit.SECONDS) }
     }
 
     /** Das gerade eingestellte Weckwort; passt das Profil nicht dazu, ruht es, bis neu angelernt ist. */
@@ -284,20 +297,13 @@ open class StimmprofilSpeicher(
         if (liste.size < ANLERN_ZIEL_WERT) { melden(); return false }
         val dazu = neueStimmen?.toList().orEmpty()
         synchronized(this) {
-            // Eine andere Phrase als bisher: Deren Lautmerkmale (und bei Claude auch Stimmen) passen nicht mehr, das Profil fängt neu an.
-            if (gespeicherterSchluessel != schluessel) {
-                if (stimmenJePhrase) { stimmen = emptyList(); stimmRunden = emptyList() }
-                // Jarvis: Die Stimmen erkennen die Person und bleiben gültig (Runden 0, -1 …); gezählt wird für die neue Phrase ab Runde 1.
-                else stimmRunden = stimmRunden.map { it - runden }
-                proben = emptyList(); fehl = emptyList(); runden = 0
-            }
+            // Nur wenn noch nichts trainiert ist: Das Training einer anderen Phrase schützt [andererPhrase] schon vor dem Start der Runde.
+            if (gespeicherterSchluessel != schluessel) { proben = emptyList(); fehl = emptyList(); stimmen = emptyList(); stimmRunden = emptyList(); runden = 0 }
             runden++
             proben = proben + liste
-            // Zu wenige Fingerabdrücke für ein eigenes Profil (erste Runde) bleiben wie bisher weg; zu einem vorhandenen kommen alle dazu.
-            if (dazu.size >= MIN_STIMMEN || stimmen.size >= MIN_STIMMEN) {
-                stimmen = stimmen + dazu
-                stimmRunden = stimmRunden + dazu.map { runden }
-            }
+            // Auch wenige Fingerabdrücke zählen mit: Mehrere schwache Runden ergeben zusammen eine Stimmerkennung (ab [MIN_STIMMEN]).
+            stimmen = stimmen + dazu
+            stimmRunden = stimmRunden + dazu.map { runden }
             gespeicherterSchluessel = schluessel
         }
         Log.i(TAG, "Runde $runden angelernt: ${liste.size} Proben, ${dazu.size} Stimm-Fingerabdrücke; zusammen ${proben.size} und ${stimmen.size}")
@@ -338,7 +344,9 @@ open class StimmprofilSpeicher(
 
     private fun melden() {
         val passend = gespeicherterSchluessel == schluessel
-        _stand.value = _stand.value.copy(proben = if (passend) proben.size else 0, fehlalarme = if (passend) fehl.size else 0, anlernen = neu?.size, stimmen = if (stimmenJePhrase && !passend) 0 else stimmen.size, runden = if (passend) runden else 0)
+        _stand.value = _stand.value.copy(proben = if (passend) proben.size else 0, fehlalarme = if (passend) fehl.size else 0, anlernen = neu?.size, stimmen = if (stimmenJePhrase && !passend) 0 else stimmen.size, runden = if (passend) runden else 0,
+            stimmeAktiv = stimmeAktiv, andereProben = if (passend) 0 else proben.size, andereRunden = if (passend) 0 else runden,
+            anderePhrase = if (passend) "" else gespeicherterSchluessel.substringAfter(':').let { if (it == "jarvis") "Hey Jarvis" else it })
     }
 
     /** Nur auf dem eigenen Faden [io]. Den Stand kurz unter der Sperre greifen, das große JSON ohne sie bauen: Der Audiofaden wartet nie darauf. */

@@ -52,6 +52,8 @@ private const val UPDATE_NACHLAUF = 60 * 60_000L
 /** Franks sichtbare Frage hinter der Glühbirne; bewusst ohne Betreff oder Absender, damit kein Mailtext als seine Worte gilt. */
 /** Obergrenze der Trainingsrunden je Weckwort erreicht. */
 private const val STIMMTRAINING_VOLL = "Mehr Trainingsrunden passen nicht hinein. Setz das Training zurück, wenn du neu anfangen willst."
+/** Es gibt noch Proben für ein anderes Aktivierungswort: nie still ersetzen. */
+private const val STIMMTRAINING_ANDERES = "Es gibt noch ein Training für dein voriges Aktivierungswort. Setz es zuerst zurück oder stell das Wort zurück."
 private const val MAIL_FRAGE = "Erkläre mir diese wichtige E-Mail."
 
 /** Auftrag hinter der Glühbirne an einer wichtigen E-Mail; die Mail folgt als Daten. */
@@ -433,6 +435,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Startet eine Trainingsrunde; vorhandene Proben bleiben und werden ergänzt. */
     fun stimmeAnlernen() {
         if (!einstellungen.weckwortAn || !weckwortMikro) { meldung = "Zum Anlernen bitte zuerst „Hey Jarvis“ einschalten und das Mikrofon erlauben."; return }
+        if (de.frank.jarvis.weckwort.Stimmprofil.andererPhrase) { meldung = STIMMTRAINING_ANDERES; return }
         if (de.frank.jarvis.weckwort.Stimmprofil.voll) { meldung = STIMMTRAINING_VOLL; return }
         // Nie zwei Anlernläufe zugleich: Ein laufendes Claude-Anlernen endet.
         de.frank.jarvis.weckwort.ClaudeStimmprofil.takeIf { it.lerntAn }?.anlernenAbbrechen()
@@ -443,6 +446,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claudeStimmeAnlernen() {
         if (!einstellungen.claudeAktiviert || !weckwortMikro) { meldung = "Zum Anlernen bitte zuerst das Claude-Weckwort einschalten und das Mikrofon erlauben."; return }
+        if (de.frank.jarvis.weckwort.ClaudeStimmprofil.andererPhrase) { meldung = STIMMTRAINING_ANDERES; return }
         if (de.frank.jarvis.weckwort.ClaudeStimmprofil.voll) { meldung = STIMMTRAINING_VOLL; return }
         de.frank.jarvis.weckwort.Stimmprofil.takeIf { it.lerntAn }?.anlernenAbbrechen()
         de.frank.jarvis.weckwort.ClaudeStimmprofil.anlernenStarten()

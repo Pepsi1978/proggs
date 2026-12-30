@@ -59,8 +59,8 @@ object Funktionen {
     private const val WECKWORT_VORSILBE = "- Weckw"
     private val WECKWORT_ALT = listOf(WECKWORT_VORSILBE, "- Hey Claude:", "- „Hey Jarvis“ oder eigene englische Weckphrase")
     private const val PFLEGE_MS = 4 * 60_000L
-    /** Die Pflege bekommt die ganze Übersicht (rund 63 000 Zeichen): Mit nur 16 000 kannte sie „Sprache“ und alles danach nicht und legte Neues falsch ab. */
-    private const val UEBERSICHT_HOECHSTENS = 150_000
+    /** Die Pflege bekommt die ganze Übersicht (gepflegt rund 63 000, frisch aus der APK rund 220 000 Zeichen): Mit nur 16 000 kannte sie „Sprache“ und alles danach nicht und legte Neues falsch ab. */
+    private const val UEBERSICHT_HOECHSTENS = 400_000
     /** So viele Versionen gehen höchstens in einen Modellaufruf, so viele Portionen höchstens in einen Lauf. */
     private const val PORTION = 30
     private const val PORTIONEN = 4
@@ -147,11 +147,7 @@ object Funktionen {
         val fertig = mutableListOf<String>()
         if (weckwoerter) {
             // Ohne lesbare Vorlage nicht als erledigt merken: Der nächste Start versucht es erneut.
-            val neue = vorlage.lines().filter { it.startsWith(WECKWORT_VORSILBE) }
-            if (neue.isNotEmpty()) {
-                text = Funktionsdatei.zeilenNachtragen(text, "Sprache", neue, WECKWORT_ALT, s.manuelleZeilen)
-                fertig += WECKWORT_NACHTRAG
-            }
+            mitWeckwoertern(vorlage, text, s.manuelleZeilen)?.let { text = it; fertig += WECKWORT_NACHTRAG }
         }
         for (name in offen.keys) {
             if (text.lines().none { it.trim() == "## $name" }) {
@@ -173,6 +169,10 @@ object Funktionen {
         Logbuch.gedaechtnis("Funktionsübersicht ergänzt", "neue Bereiche und Zeilen: " + fertig.joinToString(", ").ifEmpty { "keine, nur Verweiszeilen" })
         return neu
     }
+
+    /** Der Text mit den Weckwort-Zeilen der APK im Bereich „Sprache“; null, wenn die Vorlage nicht lesbar ist. */
+    private fun mitWeckwoertern(vorlage: String, text: String, manuelle: Set<String>): String? =
+        vorlage.lines().filter { it.startsWith(WECKWORT_VORSILBE) }.ifEmpty { null }?.let { Funktionsdatei.zeilenNachtragen(text, "Sprache", it, WECKWORT_ALT, manuelle) }
 
     private fun erstbefuellung(c: Context): String =
         runCatching { c.applicationContext.assets.open("funktionen.md").bufferedReader().use { it.readText() } }.getOrDefault("")
@@ -219,7 +219,10 @@ object Funktionen {
         if (!vorher.exists()) return false
         val alt = lade(c)
         val (code, name, text) = Funktionsdatei.erstbefuellung(vorher.readText())
-        val inhalt = text + "\n"
+        // Eine Vorfassung von vor dem Weckwort-Nachtrag kennt ihn nicht: Rückgängig nimmt nur Bearbeitungen zurück, nicht ihn.
+        val inhalt = text.let { t ->
+            if (t.lines().any { it.startsWith(WECKWORT_VORSILBE) }) null else mitWeckwoertern(Funktionsdatei.erstbefuellung(erstbefuellung(c)).third, t, alt.manuelleZeilen)
+        } ?: (text + "\n")
         sichere(c, alt)
         // Zurückgeholte Zeilen werden nicht zu Franks eigenen: Was die Pflege geschrieben hatte, darf sie weiter pflegen.
         schreibe(c, alt.copy(text = inhalt, revision = alt.revision + 1, manuell = System.currentTimeMillis(),

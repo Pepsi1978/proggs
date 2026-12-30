@@ -101,6 +101,20 @@ class PhrasenErkenner(
      */
     private val hochpass = Hochpass()
 
+    /**
+     * Lautstärke der letzten 2 s je Block; ihr Minimum zeigt Lärm sofort. Der Rauschboden des Dienstes steigt absichtlich nur sehr langsam
+     * und bliebe nach einem Halt an der Ampel oder einem leeren ersten Block bis zu einer Minute „ruhig“.
+     */
+    private val pegel = FloatArray(PEGEL_BLOECKE)
+    private var pegelPos = 0
+    private fun kurzBoden(block: ShortArray): Float {
+        var summe = 0.0
+        for (w in block) summe += w.toDouble() * w
+        pegel[pegelPos] = kotlin.math.sqrt(summe / block.size).toFloat()
+        pegelPos = (pegelPos + 1) % PEGEL_BLOECKE
+        return pegel.min()
+    }
+
     /** Verstärkung vor dem Spotter: leise und entfernte Rufe in den Pegelbereich bringen, den das Modell kennt. */
     var verstaerkung = 1f
         private set
@@ -139,7 +153,9 @@ class PhrasenErkenner(
      * Verstärkung langsam wieder an, so bleibt sie innerhalb einer Phrase gleich.
      */
     fun erkannt(block: ShortArray, rauschboden: Float = -1f): Boolean {
-        val ziel = ziel(rauschboden)
+        val kurz = kurzBoden(block)
+        val boden = if (kurz > LAERM) maxOf(kurz, rauschboden) else rauschboden
+        val ziel = ziel(boden)
         verstaerkung = if (ziel < verstaerkung) ziel else verstaerkung + (ziel - verstaerkung) * ANSTIEG
         var spitze = 0
         for (w in block) { val a = kotlin.math.abs(w.toInt()); if (a > spitze) spitze = a }
@@ -147,7 +163,7 @@ class PhrasenErkenner(
         if (spitzeFloat * verstaerkung > GRENZE) verstaerkung = maxOf(1f, GRENZE / spitzeFloat)
         // Unhörbares Grundrauschen (etwa -80 dBFS): Der Anker liefert zwischen den Wörtern reine Nullen (eigene Stummschaltung),
         // und auf echter Nullstille verpasste das Modell im Mitschnitt vom 20.11.2026 deutliche Rufe, die es mit Rauschen erkannte.
-        val laerm = rauschboden > LAERM
+        val laerm = boden > LAERM
         for (i in block.indices) {
             // Der Filter läuft immer mit, damit beim Umschalten in den Lärm kein Knacken entsteht.
             val tief = hochpass.naechster(block[i] / 32768f)
@@ -185,6 +201,8 @@ class PhrasenErkenner(
         private const val MAX_VERSTAERKUNG = 6f
         /** Ab diesem Rauschboden (16 Bit, wie LAERM_BODEN im Dienst) ist es Lärm: dann ohne Handy-Regler. */
         private const val LAERM = 150f
+        /** 2 s: so viel Vorlauf bekommt der Erkenner auch nach einem Frischstart nachgereicht. */
+        private const val PEGEL_BLOECKE = 25
         private const val GRENZE = 0.9f
         /** Je Block (80 ms) so viel des Wegs zurück zum Ziel: rund 8 s nach einem lauten Ruf wieder voll. */
         private const val ANSTIEG = 0.01f

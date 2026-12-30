@@ -57,6 +57,8 @@ data class FunktionsStand(
 object Funktionsdatei {
     /** Höchstlänge einer Zeile der Übersicht; die Pflege bleibt knapp. */
     const val ZEILE_HOECHSTENS = 320
+    /** Längere Zeilen ersetzt die Pflege nicht, sie ergänzt darunter. */
+    private const val LANGE_ZEILE = 400
     /** So viele Pflegehinweise werden aufgehoben. */
     const val HINWEISE_HOECHSTENS = 12
     private val STAND_MARKE = Regex("^<!--\\s*stand:\\s*(\\d+)\\s+([^\\s>]+)\\s*-->\\s*$")
@@ -212,6 +214,13 @@ object Funktionsdatei {
                         zeilen.removeAt(i)
                     } else {
                         if (op.neu.isBlank()) { uebersprungen += "Ersetzen ohne neuen Text: ${op.alt}"; continue }
+                        // Eine ausführliche Zeile (aus der APK) nie durch einen Kurzsatz verlieren: Die Neuerung kommt darunter.
+                        if (zeilen[i].length > LANGE_ZEILE) {
+                            if (vorhanden(op.neu)) { uebersprungen += "Steht schon da: ${op.neu}"; continue }
+                            zeilen.add(i + 1, alsPunkt(op.neu))
+                            angewandt += "Ergänzt: ${op.neu}"
+                            continue
+                        }
                         val doppelt = normal(op.neu).let { n -> zeilen.indices.any { it != i && !istBereich(zeilen[it]) && normal(zeilen[it]) == n } }
                         angewandt += "Ersetzt: ${zeilen[i].trim().removePrefix("- ")} → ${op.neu}"
                         // Steht die neue Fassung schon da, fällt die alte nur weg: keine Dopplung.

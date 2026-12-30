@@ -607,13 +607,23 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
 
     // ---- Wartung ----
 
-    private fun stimmUmfang(p: de.frank.jarvis.weckwort.StimmprofilSpeicher): String = p.stand.value.let { s ->
-        if (s.proben == 0) "noch nicht trainiert" else "${s.proben} Proben aus ${if (s.runden == 1) "einer Runde" else "${s.runden} Runden"}"
+    /** Was für dieses Weckwort gespeichert ist, auch wenn weder Dienst noch Oberfläche das Profil schon geladen haben. */
+    private fun stimmUmfang(p: de.frank.jarvis.weckwort.StimmprofilSpeicher): String {
+        p.ladenUndWarten(app)
+        runCatching { de.frank.jarvis.weckwort.WeckwortDienst.profilSchluessel(app) }
+        val s = p.stand.value
+        fun text(proben: Int, runden: Int) = "$proben Proben aus ${if (runden == 1) "einer Runde" else "$runden Runden"}"
+        return when {
+            s.andereProben > 0 -> "für das jetzige Wort noch nicht trainiert, gespeichert ist ein Training für „${s.anderePhrase}“ mit ${text(s.andereProben, s.andereRunden)}"
+            s.proben == 0 -> "noch nicht trainiert"
+            else -> text(s.proben, s.runden)
+        }
     }
 
     /** Antwort nach dem Start einer Trainingsrunde (Jarvis oder Claude). */
     private fun anlernErgebnis(p: de.frank.jarvis.weckwort.StimmprofilSpeicher, wort: String, ort: String): Ergebnis = when {
         p.lerntAn -> Ergebnis("Trainingsrunde ${p.stand.value.runden + 1} läuft: Frank soll jetzt fünfzehnmal „$wort“ sagen, bisher ${stimmUmfang(p)}, die neuen kommen dazu; der Fortschritt steht in $ort.")
+        p.andererPhrase -> Ergebnis("Nicht gestartet: ${stimmUmfang(p)}. Frank muss es zuerst zurücksetzen oder das alte Wort wieder einstellen; still ersetzt wird nichts.", fehler = true)
         p.voll -> Ergebnis("Mehr Runden passen nicht hinein (${stimmUmfang(p)}); erst nach dem Zurücksetzen geht es weiter.", fehler = true)
         else -> Ergebnis("Zum Anlernen bitte zuerst das Weckwort „$wort“ einschalten und das Mikrofon erlauben.", fehler = true)
     }

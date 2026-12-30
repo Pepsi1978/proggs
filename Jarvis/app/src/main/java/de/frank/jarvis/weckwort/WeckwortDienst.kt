@@ -209,7 +209,6 @@ class WeckwortDienst : Service() {
         phrasenSchwelle = PhrasenErkenner.schwelleFuer(e.weckwortEmpfindlichkeit)
         Stimmprofil.schwellenAbzug = e.weckwortStimmAbzug
         Stimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
-        Stimmprofil.schluesselSetzen(if (phrasenTokens != null) "phrase:" + PhrasenTokens.normiert(e.weckwortPhrase) else "jarvis")
         // Claude: dieselbe Engine und dieselben Aussprache-Varianten wie Jarvis' eigene Phrase, eigenes Stimmprofil.
         val claudePhrase = PhrasenTokens.normiert(e.claudePhrase)
         claudeTokens = PhrasenTokens.zerlege(this, claudePhrase) ?: PhrasenTokens.zerlege(this, Einstellungen.CLAUDE_PHRASE_STANDARD)
@@ -218,7 +217,7 @@ class WeckwortDienst : Service() {
         claudeSchwelle = PhrasenErkenner.schwelleFuer(e.claudeEmpfindlichkeit)
         ClaudeStimmprofil.schwellenAbzug = e.claudeStimmAbzug
         ClaudeStimmprofil.empfindlichkeitSetzen(e.claudeEmpfindlichkeit)
-        ClaudeStimmprofil.schluesselSetzen("claude:$claudePhrase")
+        profilSchluessel(this)
         // Claude aus (auch durch Überschneidung mit Jarvis): Ein laufendes Claude-Anlernen endet, sonst hielte es Anker und Verstärkung gedrosselt.
         if (!e.claudeAktiviert && ClaudeStimmprofil.lerntAn) ClaudeStimmprofil.anlernenAbbrechen()
     }
@@ -647,7 +646,10 @@ class WeckwortDienst : Service() {
                     val eigenesProfil = ClaudeStimmprofil.stimmeAktiv
                     val claudeMitStimme = eigenesProfil && spr != null
                     claude.zusatz = handyFaktor
-                    if (claudeMitStimme || (!eigenesProfil && mitStimme)) claude.einstellen((claudeSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(PhrasenErkenner.SCHWELLE_MIN), breit = true)
+                    // Ohne eigenes Training urteilt die Stimmprüfung mit tieferen Böden: Dann nie leichter als [CLAUDE_SCHWELLE_OHNE_TRAINING],
+                    // sonst öffnete Franks normales Reden Claude öfter ungewollt.
+                    if (!eigenesProfil && mitStimme) claude.einstellen((claudeSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(CLAUDE_SCHWELLE_OHNE_TRAINING), breit = true)
+                    else if (claudeMitStimme) claude.einstellen((claudeSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(PhrasenErkenner.SCHWELLE_MIN), breit = true)
                     else claude.einstellen(claudeSchwelle, breit = false)
                     var erkannt = false
                     if (uebersprungen > 0 || ((laut || stimmeImLaerm) && stilleVorher >= FRISCH_NACH_STILLE)) {
@@ -1091,6 +1093,8 @@ class WeckwortDienst : Service() {
         private const val VAD_MASKE = 0.3f
         /** Nachdruck: der zweite knappe Einzelruf binnen dieser Zeit, frühestens nach einer Fingerabdruck-Länge (eigener Ton). */
         private const val NACHDRUCK_MS = 10_000L
+        /** „Hey Claude“ ohne eigenes Stimmtraining: Untergrenze der Spotter-Schwelle (wie bis 1.8.1217). */
+        private const val CLAUDE_SCHWELLE_OHNE_TRAINING = 0.18f
         /** „Hey Claude“: Stimmwert, ab dem ein kurzer Ruf als Frank gilt (sein Profil stammt aus der Jarvis-Phrase). */
         private const val CLAUDE_STIMM_BODEN = 0.33f
         /** „Hey Claude“: zweiter kurzer Ruf binnen [NACHDRUCK_MS] ab diesem Wert (wie „Sehr hoch“ beim Jarvis-Nachdruck). */
@@ -1130,6 +1134,13 @@ class WeckwortDienst : Service() {
         private const val RING_WERTE = WeckwortErkenner.ABTASTRATE * 5 / 2
         private const val TON_WERTE = WeckwortErkenner.ABTASTRATE * 22 / 10
         private const val AKTION_CLAUDE = "de.frank.jarvis.weckwort.CLAUDE"
+        /** Sagt beiden Stimmprofilen, welches Weckwort gerade eingestellt ist (auch ohne laufenden Dienst, für Abfragen per Sprache). */
+        fun profilSchluessel(context: Context) {
+            val e = Einstellungen.get(context)
+            Stimmprofil.schluesselSetzen(if (e.weckwortArt == "phrase" && PhrasenTokens.zerlege(context, e.weckwortPhrase) != null) "phrase:" + PhrasenTokens.normiert(e.weckwortPhrase) else "jarvis")
+            ClaudeStimmprofil.schluesselSetzen("claude:" + PhrasenTokens.normiert(e.claudePhrase))
+        }
+
         fun claudeStarten(context: Context) {
             context.startService(Intent(context, WeckwortDienst::class.java).setAction(AKTION_CLAUDE))
         }

@@ -1066,7 +1066,9 @@ private fun StimmTraining(
     var nachfrage by remember { mutableStateOf(false) }
     Unterzeile("Nur auf meine Stimme hören")
     val vorhanden = stand.proben > 0 || stand.stimmen > 0
-    val umfang = "${stand.proben} Proben aus ${if (stand.runden == 1) "1 Runde" else "${stand.runden} Runden"}"
+    val fremd = stand.andereProben > 0
+    val runden = if (fremd) stand.andereRunden else stand.runden
+    val umfang = "${if (fremd) stand.andereProben else stand.proben} Proben aus ${if (runden == 1) "1 Runde" else "$runden Runden"}"
     val anlernen = stand.anlernen
     when {
         anlernen != null -> {
@@ -1081,11 +1083,21 @@ private fun StimmTraining(
             )
             Knopf("Runde abbrechen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { abbrechen() }
         }
+        // Training einer anderen Phrase: nie still ersetzen. Es gilt wieder, sobald das alte Wort eingestellt ist.
+        fremd -> {
+            Zeile("Training für „${stand.anderePhrase}“", umfang, f.primaer)
+            Text(
+                "Dieses Training gehört zum vorigen Aktivierungswort und ist wieder da, wenn du es zurückstellst. " +
+                    "Um „$wort“ anzulernen, setz es zuerst zurück.",
+                color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            ZuruecksetzenZeile(nachfrage, umfang, stand.anderePhrase, { nachfrage = it }, zuruecksetzen)
+        }
         vorhanden -> {
-            Zeile("Stimmerkennung", if (stand.stimmen > 0) "Aktiv" else "Unvollständig", if (stand.stimmen > 0) f.erfolg else f.primaer)
+            Zeile("Stimmerkennung", if (stand.stimmeAktiv) "Aktiv" else "Unvollständig", if (stand.stimmeAktiv) f.erfolg else f.primaer)
             Zeile("Training", umfang, f.text)
             Text(
-                (if (stand.stimmen > 0) "Alle Proben zusammen gelten für „$wort“; in ${stand.stimmen} davon steckt dein Stimm-Fingerabdruck. Andere Menschen, Fernseher und Radio weist Jarvis ab." +
+                (if (stand.stimmeAktiv) "Alle Proben zusammen gelten für „$wort“; in ${stand.stimmen} davon steckt dein Stimm-Fingerabdruck. Andere Menschen, Fernseher und Radio weist Jarvis ab." +
                     (stand.letzteStimme?.let { s -> " Zuletzt: Übereinstimmung ${(s * 100).toInt()} %, nötig ${((stand.stimmSchwelle ?: 0f) * 100).toInt()} %." } ?: "")
                 else "Bisher kam zu wenig Sprache für den Stimm-Fingerabdruck an. Bitte eine weitere Runde, etwas deutlicher oder näher.") +
                     " Eine weitere Runde kommt dazu und ersetzt nichts: Mach sie dort, wo „$wort“ schlecht ankommt, zum Beispiel im Auto mit laufender Klimaanlage (im Stand oder als Beifahrer).",
@@ -1096,18 +1108,7 @@ private fun StimmTraining(
                     .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM., HH:mm 'Uhr'"))
                 Text("Zuletzt abgewiesen: $zeit", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
-            if (nachfrage) {
-                Text("Wirklich alle $umfang für „$wort“ löschen? Das lässt sich nicht zurückholen.", color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Knopf("Behalten", Modifier.weight(1f), haupt = false) { nachfrage = false }
-                    Knopf("Alles löschen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { nachfrage = false; zuruecksetzen() }
-                }
-            } else {
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Knopf("Weitere Runde", Modifier.weight(1f)) { starten() }
-                    Knopf("Zurücksetzen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { nachfrage = true }
-                }
-            }
+            ZuruecksetzenZeile(nachfrage, umfang, wort, { nachfrage = it }, zuruecksetzen) { Knopf("Weitere Runde", Modifier.weight(1f)) { starten() } }
         }
         else -> {
             Text(
@@ -1117,6 +1118,22 @@ private fun StimmTraining(
                 color = f.textSchwach, fontSize = 13.sp,
             )
             Knopf("Stimme anlernen", Modifier.padding(top = 10.dp).fillMaxWidth()) { starten() }
+        }
+    }
+}
+
+/** „Zurücksetzen“ mit Nachfrage; [daneben] steht links davon. */
+@Composable
+private fun ZuruecksetzenZeile(nachfrage: Boolean, umfang: String, wort: String, setNachfrage: (Boolean) -> Unit, zuruecksetzen: () -> Unit, daneben: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    val f = LocalFarben.current
+    if (nachfrage) Text("Wirklich alle $umfang für „$wort“ löschen? Das lässt sich nicht zurückholen.", color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (nachfrage) {
+            Knopf("Behalten", Modifier.weight(1f), haupt = false) { setNachfrage(false) }
+            Knopf("Alles löschen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { setNachfrage(false); zuruecksetzen() }
+        } else {
+            daneben()
+            Knopf("Zurücksetzen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { setNachfrage(true) }
         }
     }
 }

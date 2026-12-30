@@ -236,4 +236,10 @@ class FunktionsdateiTest {
         assertEquals("## Zugänge\n\n- Hey Claude: von Frank.\n- Bleibt.\n\n## Sprache\n\n- Weckwort „HEY CLAUDE“: neu.\n- Diktat.\n", r)
         assertEquals(r, Funktionsdatei.zeilenNachtragen(r, "Sprache", neue, listOf("- Weckw", "- Hey Claude:"), manuell))
     }
+
+    @Test fun langeZeileWirdErgaenztStattGekuerzt() {
+        val lang = "- " + "Stillezeit ".repeat(60).trim()
+        val r = Funktionsdatei.wende("## Sprache\n\n$lang\n", listOf(op("ersetzen", "Sprache", alt = lang, neu = "Kurz.")))
+        assertTrue(r.text.lines().containsAll(listOf(lang, "- Kurz.")))
+    }
 }
