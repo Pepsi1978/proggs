@@ -78,36 +78,18 @@ public sealed class OpenRouterService
         var log = Logger.Instance;
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/models/{slug}/endpoints");
-
-            using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
-
-            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            // using: JsonDocument least ArrayPool-Puffer, die ohne Dispose nicht zurückgegeben werden.
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
-
-            string? displayName = null;
-            string? permaslug = null;
-            var providers = new List<ProviderEntry>();
-
-            if (doc.RootElement.TryGetProperty("data", out var data))
+            var (displayName, permaslug, providers) = await FetchEndpointsAsync(slug, ct).ConfigureAwait(false);
+            var endpointSlug = slug;
+            if (providers.Count == 0 && await ResolveAliasAsync(slug, ct).ConfigureAwait(false) is { } target)
             {
-                if (data.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
-                    displayName = nameEl.GetString();
-
-                if (data.TryGetProperty("endpoints", out var eps) && eps.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var ep in eps.EnumerateArray())
-                    {
-                        permaslug ??= ReadPermaslug(ep);
-                        var p = ParseEndpoint(ep);
-                        if (p != null) providers.Add(p);
-                    }
-                }
+                // „Latest“-Aliasse (~z-ai/glm-latest:free) haben bei OpenRouter keine eigenen Anbieter, die stehen
+                // nur beim Modell dahinter. Ohne sie ließe sich der Alias nicht starten. Der Name bleibt der des Alias.
+                log.Info("OpenRouterService", "GetProvidersAsync", $"Alias {slug} -> {target}");
+                endpointSlug = target;
+                (_, permaslug, providers) = await FetchEndpointsAsync(target, ct).ConfigureAwait(false);
             }
 
-            await EnrichProviderMetricsFromWebAsync(slug, permaslug ?? slug, providers, ct).ConfigureAwait(false);
+            await EnrichProviderMetricsFromWebAsync(endpointSlug, permaslug ?? endpointSlug, providers, ct).ConfigureAwait(false);
             providers.Sort(CompareByPrice);
             log.Info("OpenRouterService", "GetProvidersAsync", $"slug={slug} -> {providers.Count} Provider");
             return (displayName, providers);
@@ -117,6 +99,64 @@ public sealed class OpenRouterService
             log.Error("OpenRouterService", "GetProvidersAsync", $"slug={slug} fehlgeschlagen: {ex.Message}", new { ex.GetType().Name });
             throw;
         }
+    }
+
+    /// <summary>Zielmodell eines OpenRouter-Alias samt Variante (":free", ":tee"), sonst null.</summary>
+    private static async Task<string?> ResolveAliasAsync(string slug, CancellationToken ct)
+    {
+        var json = await FetchModelsJsonAsync(ct).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) return null;
+
+        foreach (var item in data.EnumerateArray())
+        {
+            if (!item.TryGetProperty("id", out var idEl) || idEl.ValueKind != JsonValueKind.String) continue;
+            if (!string.Equals(idEl.GetString(), slug, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!item.TryGetProperty("alias_target", out var alias) || alias.ValueKind != JsonValueKind.Object) return null;
+            if (!alias.TryGetProperty("slug", out var targetEl) || targetEl.ValueKind != JsonValueKind.String) return null;
+
+            var target = targetEl.GetString();
+            if (string.IsNullOrWhiteSpace(target)) return null;
+            // alias_target nennt nur das Grundmodell; ohne die Variante kämen die Anbieter der Bezahlfassung.
+            var variant = slug.IndexOf(':');
+            if (variant >= 0 && !target.Contains(':')) target += slug[variant..];
+            return string.Equals(target, slug, StringComparison.OrdinalIgnoreCase) ? null : target;
+        }
+        return null;
+    }
+
+    private static async Task<(string? DisplayName, string? Permaslug, List<ProviderEntry> Providers)> FetchEndpointsAsync(string slug, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/models/{slug}/endpoints");
+
+        using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        // using: JsonDocument least ArrayPool-Puffer, die ohne Dispose nicht zurückgegeben werden.
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+
+        string? displayName = null;
+        string? permaslug = null;
+        var providers = new List<ProviderEntry>();
+
+        if (doc.RootElement.TryGetProperty("data", out var data))
+        {
+            if (data.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
+                displayName = nameEl.GetString();
+
+            if (data.TryGetProperty("endpoints", out var eps) && eps.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var ep in eps.EnumerateArray())
+                {
+                    permaslug ??= ReadPermaslug(ep);
+                    var p = ParseEndpoint(ep);
+                    if (p != null) providers.Add(p);
+                }
+            }
+        }
+
+        return (displayName, permaslug, providers);
     }
 
     public async Task<OpenRouterModelCatalog> GetModelCatalogAsync(CancellationToken ct = default, bool forceRefresh = false)

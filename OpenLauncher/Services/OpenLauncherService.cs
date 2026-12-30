@@ -1979,6 +1979,17 @@ if (-not $env:NVIDIA_API_KEY) {
         modelNode["name"] = $"{modelDisplayName} via {chosen.ProviderName}";
         modelNode["options"] = optionsBlock;
 
+        // „Latest“-Aliasse wie ~z-ai/glm-latest:free fehlen im OpenCode-Katalog. Ohne Kontextgrenze rechnet
+        // OpenCode mit 0 und komprimiert nie, deshalb die Werte des gewählten Anbieters mitgeben.
+        if (slug.StartsWith('~') && chosen.ContextLength > 0)
+        {
+            var limit = modelNode.GetOrAddObject("limit");
+            limit["context"] = chosen.ContextLength;
+            limit["output"] = chosen.MaxCompletionTokens is > 0 and var maxOutput
+                ? maxOutput
+                : Math.Min(chosen.ContextLength, 32_000);
+        }
+
         return rootObject;
     }
 
