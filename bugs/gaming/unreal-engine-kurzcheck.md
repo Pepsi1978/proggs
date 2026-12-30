@@ -1,4 +1,5 @@
-# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 30.12.2026 05:02)
+# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 30.12.2026 21:21)
+- **VERBOTEN in allen Spielen (51, Frank):** kleine Quixel-Erle `BlackAlder/Geometry/SimpleWind` (Grundstoff `MA_Foliage`): senkrechte Fäden bis in den Himmel, „springende Bäume“. Ursache `ObjectPivotPoint` = Ursprung des Bauteils; Hasel und Ahorn derselben Bauart nur mit Instanz-Fußpunkt und Obergrenze.
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
 - MCP ohne Werkzeuge → in 5.9.0 sind `AllToolsets` und `ModelContextProtocol` ab Werk aktiv (`AllToolsets.uplugin:11`, berichtigt 29.12.2026); bei 5.8/älteren Ständen manuell aktivieren und neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
 - `save_assets` meldet Erfolg, speichert aber nichts → PIE läuft oder Paket nicht dirty; stoppen, speichern, zurücklesen.
@@ -48,3 +49,4 @@ Volltext: `unreal-engine.md`
 - **Regler mit Rückruf (47):** 0,5 Bilder/s, Karte 0 % Last, Protokoll „Forcing update for all mesh draw commands“ → ein im Lauf umgestellter Regler (z. B. `r.Shadow.Virtual.Nanite.AllowTessellationDirectional`) legt per `FGlobalComponentRecreateRenderStateContext` die Welt neu an; nie je Bild oder Aufnahme stellen; Prüffahrten immer mit Bildraten-Alarm.
 - **Texturen bleiben matschig (48):** `r.Streaming.MaxTempMemoryAllowed` 50 → 400 unter `[SystemSettings]` (nicht `[SystemSettingsEditor]`, das gilt mit `-game` nicht); Felsen nach 4 s scharf statt nach über 25 s. Prüfen mit `InvestigateTexture` und `DumpTextureStreamingStats`; vor A/B belegen, dass der Wert gilt.
 - **Nacht schwarz oder taghell (49):** nach Zeitsprung Lumen-Speicher neu erzwingen (`RadianceCache.ForceFullUpdate`, `LumenScene.Lighting.ForceLightingUpdate`, 2,2 s) und Sprung auch an der Himmelsrichtung erkennen; mondlose Nacht 0,0 im Bild = `AutoExposureMinBrightness` über Sternenlicht → künstliches Restlicht um 0,1 Lux unter -8 Grad, Wolken ein Fünftel davon.
+- **Messfallen (52):** `r.RayTracing.Geometry.InstancedSkeletalMeshes` im Lauf → Absturz; Raytracing im Lauf aus/an → halbe fps bis Neustart; `t.MaxFPS` zählt mit DLSS-Zwischenbildern die gezeigten Bilder.
