@@ -16,7 +16,9 @@ cd "$D" || exit 1
 N=$(basename "$2" .md); A="antwort_$N.md"
 [ -s "$N.md" ] || exit 1
 for v in $(env | grep -o '^CLAUDE[A-Z_]*\|^NO_COLOR\|^AI_AGENT\|^FORCE_COLOR'); do unset $v; done
-G=(--model @@neonmodell@@ --effort xhigh @@neonfreigabe@@ --output-format json --add-dir "$(cygpath -w "$D")"); [ "$3" = neu ] || { [ -s sitzung.txt ] && G+=(-r "$(cat sitzung.txt)"); }
+# Das günstigere Modell ist der Normalfall; Kopfzeile „MODELL: neon“ im Auftrag nimmt das große
+MODELL=@@googlenormal@@; grep -qiE '^MODELL:[[:space:]]*neon' "$N.md" && MODELL=@@neonmodell@@
+G=(--model "$MODELL" --effort xhigh @@neonfreigabe@@ --output-format json --add-dir "$(cygpath -w "$D")"); [ "$3" = neu ] || { [ -s sitzung.txt ] && G+=(-r "$(cat sitzung.txt)"); }
 AUFTRAG_BYTES=$(wc -c < "$N.md")
 CLI_PFAD=$(command -v "@@neoncli@@" 2>/dev/null || printf '%s' "@@neoncli@@")
 if (( AUFTRAG_BYTES > 20000 )) || [[ "${CLI_PFAD,,}" == *.cmd || "${CLI_PFAD,,}" == *.bat ]]; then

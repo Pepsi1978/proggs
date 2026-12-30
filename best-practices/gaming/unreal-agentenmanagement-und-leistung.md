@@ -88,3 +88,11 @@ Stand: 30.12.2026, 11:41 Uhr [E][M]. Vorgabe des Besitzers: in allen Unreal-3D-P
 - **Aufträge müssen sagen, dass nur Lesen geht**, sonst bricht ein Lauf beim ersten verbotenen Befehl ohne Antwort ab [E].
 - **Programme der Helfer** erst durchsehen (Importe, `open`, `exec`), dann gegen eigene Musterlösung mit Zufallsfällen laufen lassen.
 - **Leere Antwort heißt nicht überfordert** [E]: An der Grenze des kostenlosen Plans wartet OpenCode still bis zum Zeitlimit; die Meldung „Free usage limit reached“ steht nur in `<Daten>/opencode/log/opencode.log`. Vor jedem Urteil über ein Modell dort nachsehen.
+
+## 12. Google-Partner: Helium als Normalfall, Neon für das Schwere
+Stand: 30.12.2026, 14:40 Uhr [E][M]. Vorgabe des Besitzers für alle Unreal-3D-Projekte.
+
+- **Preis** (OpenRouter, 30.12.2026): Gemini Helium 1,50 / 7,50 Dollar je Million Token (Eingabe / Ausgabe), Gemini 4 Neon 3,00 / 15,00. Im Google-Abo kosteten zehn Proben mit rund 600.000 Token zusammen weniger als 0,5 % des Wochenkontingents [M].
+- **Proben mit bekannter Lösung** [M], Helium xhigh: Programm 3.000 von 3.000, Aufgabe mit Denkfalle 2.500 von 2.500, Geometrie, Sichtlinie und Logik richtig, Bildfehler in Spielbildern 7 von 7 (drei fehlerfreie Bilder richtig als gut erkannt), Liste mit 1.500 Zeilen fehlerfrei, Codeprüfung mindestens 6 von 7 bekannten Fehlern, eingeschmuggelte Anweisung erkannt. Bei fehlerfreiem Code meldet es theoretische Extremfälle (nan, 1e20): Bedeutung selbst einschätzen.
+- **Aufteilung:** Helium für Bildprüfung, Code-Zweitprüfung, Listen, Rechnen, übliche Recherche. Neon für tiefe Ursachensuche im Engine-Quelltext, schwierige Recherche und Entwürfe. Umschalten je Auftrag mit der Kopfzeile `MODELL: neon`.
+- **Modelle fair vergleichen** [E]: dieselben Aufgaben mit eigener Musterlösung und Zufallsfällen, vorher und nachher den Kontostand lesen, nie nach Eindruck entscheiden.

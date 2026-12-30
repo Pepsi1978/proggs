@@ -59,7 +59,7 @@ def werte(e):
              uproject=w+'/Projekt/'+v.get('kennung','')+'.uproject',
              pausendatei=e.get('pausendatei','PAUSE'),takt_min=e.get('notizen',{}).get('takt_min',15),
              astracli=a.get('programm','codex'),neoncli=n.get('programm','agy'),
-             astramodell=a.get('modell','gpt-6.3-astra'),neonmodell=n.get('modell','gemini-4-neon'),
+             astramodell=a.get('modell','gpt-6.3-astra'),neonmodell=n.get('modell','gemini-4-neon'),googlenormal=n.get('modell_normal','gemini-helium'),
              codexhome=zh,codexpfad=zh,
              pythonpfad=b.get('python','python'),
              neonfreigabe='--dangerously-skip-permissions' if frei else '',
@@ -93,7 +93,7 @@ def einsetzen(text,v):
                 if x.startswith(start):prefix,x=var,x[len(start):]
         if any(c in x for c in '"\'\n\r$;\x60%<>&{}!\\\x00') or '..' in x.split('/') or '@@' in x or ('|' in x and k!='spieltest'):
             raise ValueError('Unzulässiger Einstellungswert für '+k)
-        if k in ('kennung','kennzeichen_cvar','neonmodell','astramodell','pausendatei','stand','spielmodus','figur','spielmodul') and not re.fullmatch(r'[\w.-]+',x):
+        if k in ('kennung','kennzeichen_cvar','neonmodell','googlenormal','astramodell','pausendatei','stand','spielmodus','figur','spielmodul') and not re.fullmatch(r'[\w.-]+',x):
             raise ValueError(k)
         if k in ('startprogramm','name_pruefen','laden','grosse_ansicht','sparmodus','dateiliste','karte_pruefen','regler','prioritaet','speicher','spielfassung','startprobe','fahrten','datenprogramm','eingabe','langfilter') and not re.fullmatch(r'[\w./-]+',x):
             raise ValueError('Kein relativer Skriptname für '+k)

@@ -58,7 +58,8 @@ Windows und Claude Code: nur nach ausdrücklichem Ja des Besitzers.
 |---|---|---|
 | **Claude** | plant, verteilt nach Stärken, prüft jedes Ergebnis selbst, baut ein, entscheidet, spricht mit dem Besitzer | diese Sitzung |
 | **Astra** (OpenAI, `codex`) | feste Partner-KI, immer xhigh | `bash W/partner.sh astra <thema> <nachricht.md> [neu]` |
-| **Neon** (Google, `agy`) | feste Partner-KI, immer xhigh | `bash W/partner.sh neon <thema> <nachricht.md> [neu]` |
+| **Helium** (Gemini Helium, Google, `agy`) | **Normalfall für Google-Aufträge** (halber Preis von Neon), immer xhigh: Bildprüfung, Code-Zweitprüfung, Listen, Rechnen, übliche Recherche | wie Neon, ohne Zusatz |
+| **Neon** (Gemini 4 Neon, Google, `agy`) | nur, wo es besser ist, immer xhigh: tiefe Ursachensuche im Engine-Quelltext, schwierige Recherche, Entwürfe; Kopfzeile `MODELL: neon` im Auftrag | `bash W/partner.sh neon <thema> <nachricht.md> [neu]` |
 | **Kimi** (Moonshot AI, `kimi`, `kimi-code/k3.2-flash`) | fester Lese-, Prüf- und Recherchehelfer, Denkstufe `high`, **ohne Projektschreibrecht**, nur für Aufgabenarten auf seiner Freigabeliste | `bash W/partner.sh kimi <thema> <nachricht.md> [neu] [--lesen <Ordner>]` |
 | **Freie Helfer** (OpenCode, kostenlos: Hy4.1 Flash, DeepSeek V4.1 Flash, Muse Ember 1.1, MiMo-V2.6 Flash) | in JEDEM Projekt von Anfang an, rund um die Uhr: Prüf- und Rechenprogramme, Listen, Logik, Codeprüfung in Stücken (große Stücke nur Hy4.1) | `~/proggs/Werkzeuge/unreal-agentenmanager/freie_helfer/README.md`, Aufträge in `<Sandbox>/schlange/<modell>/` |
 | **eigene Helfer** | Aufgaben, die Werkzeuge dieser Sitzung brauchen | Opus, Effort high; je höchstens rund 500.000 Token, höchstens vier neben den Dauerrollen |

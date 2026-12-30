@@ -25,7 +25,7 @@ VORGABE = {
     'partner': {                                                     # KI-Partner über ihre Befehlszeilen (partner.sh): Astra & Neon in xhigh, Kimi in high und IMMER ohne Projektschreibrecht.
         'ohne_rueckfragen': False, 'zeitgrenze_min': 240, 'nachfrist_min': 15, 'stille_min': 30,
         'astra': {'anzeige': 'Astra', 'programm': 'codex', 'modell': 'gpt-6.3-astra', 'zuhause': 'auto', 'vorlage': '', 'aufgabenarten': None},
-        'neon': {'anzeige': 'Neon', 'programm': 'agy', 'modell': 'gemini-4-neon', 'zaehler': 'Gemini Models', 'vorlage': '', 'aufgabenarten': None},
+        'neon': {'anzeige': 'Neon', 'programm': 'agy', 'modell': 'gemini-4-neon', 'modell_normal': 'gemini-helium', 'zaehler': 'Gemini Models', 'vorlage': '', 'aufgabenarten': None},
         'kimi': {
             'anzeige': 'Kimi', 'programm': 'kimi', 'modell': 'kimi-code/k3.2-flash', 'denkstufe': 'high',
             'ausgabeformat': 'stream-json', 'vorlage': '', 'agent_vorlage': '',

@@ -313,10 +313,12 @@ def befehl(wer, ordner, name, sitzung, lese_ordner=()):
             if os.path.isdir(lo):
                 g += ['--add-dir', W(os.path.abspath(lo))]
         return g, None
+    # Google: das günstigere Modell ist der Normalfall, die Kopfzeile „MODELL: neon“ im Auftrag nimmt das große (Vorgabe des Besitzers, 30.12.2026)
+    modell = q['modell'] if re.search(r'(?im)^MODELL:[ \t]*neon\b', text) else q.get('modell_normal') or q['modell']
     if len(text) > 20000 or prog.lower().endswith(('.cmd', '.bat')):      # Windows begrenzt die Befehlszeile, .cmd verträgt keine Zeilenumbrüche
         text = f'Dein Auftrag steht in der Datei {name}.md in deinem Ordner {ordner.rstrip("/")}. Lies sie ganz und führe sie aus.'
     rechte = ['--dangerously-skip-permissions'] if frei else ['--mode', 'accept-edits', '--sandbox']
-    return [prog, '-p', text, '--model', q['modell'], '--effort', STUFE, *rechte, '--output-format', 'json', '--add-dir', W(ordner.rstrip('/')), *(['-r', sitzung] if sitzung else [])], None
+    return [prog, '-p', text, '--model', modell, '--effort', STUFE, *rechte, '--output-format', 'json', '--add-dir', W(ordner.rstrip('/')), *(['-r', sitzung] if sitzung else [])], None
 
 
 def umgebung(wer):      # die Partner sollen nicht glauben, sie liefen in Claude Code
