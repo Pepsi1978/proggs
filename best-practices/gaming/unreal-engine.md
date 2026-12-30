@@ -179,3 +179,5 @@ Community (nicht von Epic bestätigt):
 - [CAT] https://tc-imba.github.io/ue-official-mcp/references/toolsets/ (Toolset-Katalog, 5.8.0)
 - [FB] https://forums.unrealengine.com/t/feedback-after-using-modelcontextprotocol-toolsets-agentically/2731505
 - [SK59] https://github.com/chongdashu/unreal-5.9-skill/blob/main/.claude/skills/unreal-5-9/SKILL.md (5.9.0, unter macOS erprobt)
+
+- **Doppelt genutzte Bildkanäle brauchen einen Wächter** (selbst erlebt, 30.12.2026, 10:00 Uhr): Trägt ein Kanal je nach Ort zweierlei (hier Walddichte abseits der Straßen, Grabenwasser an Straßen), wird jede später gebaute Straße falsch gelesen: spiegelnde Wasserflächen mit geraden Kanten an 21 Orten. Nach jeder Änderung am Straßennetz den Kanal dort bereinigen und prüfen, dass null falsche Zellen bleiben. Fallen beim Bauen per Python: `bugs/gaming/unreal-engine.md`, Abschnitt 50.
