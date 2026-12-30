@@ -1,0 +1,42 @@
+# Unreal 5.9: Bildrate im dichten Wald, Weg zu 100 fps (RTX 5090, 4080, 3080)
+
+Stand: 30.12.2026, 21:30 Uhr · Versions-Anker: Unreal Engine 5.9.0, DLSS 4, Windows 11, RTX 5090 (32 GB), 128 GB RAM.
+Herkunft: **[M]** im eigenen Projekt gemessen (offene Waldwelt, rund 1,7 Mio. Bäume, laufende Tageszeit, 4K mit DLAA, ungekochtes `-game`, Grundwert 35,9 fps) · **[Q]** Hersteller oder Engine-Quelltext · **[E]** extern (Presse, Forum, Fachblogs) · **[V]** Vermutung. Recherche: Claude Sonnet 5.6, GLM 5.3, Kimi K3.2, Dezember 2026.
+
+## 1. Was wirklich gebracht hat [M]
+| Maßnahme | Gewinn in fps | Bild |
+|---|---|---|
+| Alle Rückspiegel aus (Obergrenze) | +5,8 | nur als Messwert; Lösung: EINE breite Rückansicht für alle Spiegel, jeder zeigt seinen Ausschnitt [E] |
+| Maskierte und windbewegte Pflanzen aus dem programmierbaren Nanite-Pfad (Obergrenze) | rund +5 | Maske und WPO ab Entfernung abschalten: „Nanite Pixel Programmable Distance“, „World Position Offset Disable Distance“ [Q] |
+| Bodenverschiebung (Nanite-Tessellation) aus (Obergrenze) | +4,0 bis +4,8 | nur nah rechnen: Displacement Fade im Material [Q]; Magnitude so klein wie möglich |
+| `r.Nanite.DicingRate` 3 statt 2 | +1,4 | kaum zu sehen |
+| Weicher Sonnenschatten nach neuem Verfahren, `r.Shadow.Virtual.ProjectionMethodDirectional 1` (neu in 5.9) | +1,4 | gleichwertig, zeigt einzelne Äste; auch beim Fahren und bei tiefer Sonne ohne Rauschen im Einzelbild |
+| `sg.GlobalIlluminationQuality` 2 statt 3 | +1,2 | Streulicht etwas gröber; `TwoSidedFoliageBackfaceDiffuse 1` behalten |
+| Sonnen-Bias `ResolutionLodBiasDirectional` und `…Moving` 0 statt -0,5 | +1,0 | Nahschatten etwas weicher |
+| Nebelraster 12/96 statt 8/128 | +0,6 | nicht zu sehen |
+| Grasweite 100 % | +0,4 | – |
+
+## 2. Was NICHTS brachte oder schadete [M]
+- Laubmaske der Bäume entfernen (43 Stoffe auf massiv): +0,2. Anders als in fremden Messungen [E: bis -30 % Bildzeit], weil die Bäume schon aus echter Geometrie bestehen. **Erst messen, dann umbauen.**
+- Strahlenradius kürzen, `MaxPixelsPerEdge` 1,2, Skelettwald aus der Strahlenszene: 0.
+- `r.Shadow.Virtual.ProjectionResolutionScale 0.75`: sichtbares Punktraster, verworfen.
+- DLSS „Ausgewogen“ statt „Qualität“: nur 1,3 ms. DLSS „Qualität“ statt DLAA dagegen +31 bis +37 %.
+
+## 3. Regeln
+1. **Immer mit den echten Einstellungen des Spielers messen** (Auflösung, Einzelstufen, Spiegel, Aufnahme). Full HD verdeckte hier tagelang, dass 4K nur halb so schnell war.
+2. **Obergrenzen zuerst:** eine Gruppe ganz abschalten, Gewinn messen, dann erst entscheiden, ob sich Arbeit lohnt. `r.Nanite.ProgrammableRaster 0` zeigt in Sekunden, was Masken, WPO und Verschiebung zusammen kosten.
+3. **Bei laufender Tageszeit ist der Sonnenschatten nie zwischengespeichert** [Q]: Caching-Tricks bringen nichts, es zählt nur billiges Neuzeichnen.
+4. **Zwischenbilder einrechnen:** erlaubte Bildzeit = 2000 / Zielbildrate minus Kosten des Zwischenbilds (4K, zweifach: 5090 1,7 ms, 5080 2,8 ms [Q]). 100 fps heißt also rund 50 echte. Unter 40 echten Bildern werden Fehler sichtbar [E]. `t.MaxFPS` zählt dabei die gezeigten Bilder.
+5. **DLSS-Modell je Kartengeneration fest wählen:** RTX 20/30 immer K (auf der 3080 Ti in 4K 2,06 statt 4,35 ms), RTX 40/50 im Modus „Leistung“ M, sonst K [Q].
+6. **Zeichenfaden:** wenige Bauteile, wenige verschiedene Netze, Skelettbäume bündeln (hier 4,8 → 2,3 ms [M]); eigene Zweitaufnahmen (Spiegel) kosten auch dort.
+7. **Pixel Depth Offset gehört in keinen Pflanzenstoff** [E: 19 → 60 fps nach dem Entfernen aus einem einzigen Stoff].
+8. **Quixel-Pakete mit „SimpleWind“ nie in große Bauteile instanzieren**, siehe bugs/gaming/unreal-engine.md, Abschnitt 51.
+
+## 4. Kleinere Karten
+Leistung gegenüber der 5090 in 4K: 4080 rund 0,6, 3080 rund 0,4 [E, Presse]. Die 3080 hat keine DLSS-Zwischenbilder. Weg:
+- **4080 (16 GB):** 1440p oder 4K mit DLSS „Qualität“ oder „Ausgewogen“, Zwischenbilder zweifach, Licht 2, Schatten eine Stufe tiefer, Verschiebung nur nah.
+- **3080 (10 GB):** eigene Stufe, 1440p mit DLSS „Leistung“ und Modell K, Raytracing aus, Bodenverschiebung aus, Spiegel nur innen, Texturvorrat klein. 100 fps bleiben dort das schwierigste Ziel und müssen auf der echten Karte gemessen werden.
+- Weitergehende Umbauten (klassische Schattenkaskaden mit Distance-Field-Fernschatten statt VSM) sind laut Epic mit Nanite nicht ohne Ersatznetze möglich [Q]; nur als letzter Schritt.
+
+## 5. Quellen
+Epic: Virtual Shadow Maps, Nanite Foliage, Lumen Performance Guide, Distance Field Shadows (dev.epicgames.com, Fassung 5.9) · Epic-Techblog zu Fortnite Kapitel 4 · NVIDIA DLSS Programming Guide und DLSS-G Programming Guide · ComputerBase und PC Games Hardware (Gothic Remake, Kingdom Come 2, Stalker 2) · forums.unrealengine.com/t/2072806 (PDO), /t/2836494 (Landschaftsbauteile) · vitchalany.com (Laub maskiert gegen massiv) · tomlooman.com (Neuerungen 5.7).

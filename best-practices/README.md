@@ -149,6 +149,7 @@ Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`
 - [Häuser in Westschweden](gaming/gebaeude-westschweden-blender-unreal.md): Bauweise, Maße, Farben, Häuser in Blender rechnen lassen.
 - [Ruhiges, scharfes Bild](gaming/unreal-bildqualitaet.md): TSR, Renderanteil, Wasserfilter, Wolkenkorn, Schattenspeicher, DLSS-Stand, Messen.
 - [3D-Boden, Streu, Massenwald](gaming/unreal-boden-streu-und-wald.md): Nanite-Verschiebung, Landscape Grass, Megaplants.
+- [Bildrate im dichten Wald, Weg zu 100 fps](gaming/unreal-leistung-wald-100fps.md): gemessene Gewinne je Schalter in 4K, was nichts bringt, kleinere Karten, DLSS und Zwischenbilder.
 - [Weltbau, Leistung, Stabilität](gaming/unreal-weltbau-leistung-und-stabilitaet.md): Phasen, Bildbudget, Rechnereinstellungen, Absturzschutz.
 - [Straßen und Schotter](gaming/unreal-strassen-und-schotter.md): Detailkante beim Fahren, Anisotropie und Mip-Versatz, Schotter, Beläge, Reifenspuren.
 - [Regelbare Welt](gaming/unreal-regelbare-welt.md): PCG, Edit Layers, Rücknahme.
