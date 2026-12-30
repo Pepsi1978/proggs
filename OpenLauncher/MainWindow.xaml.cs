@@ -943,6 +943,8 @@ public partial class MainWindow : Window
     private OpenLauncher.Models.ModelGroupEntry? _dragSourceGroup;
     private bool _groupDragStarted;
     private int _dragSourceIndex = -1;
+    // Das gegriffene Modell selbst: Ein Katalog-Abgleich kann die Liste waehrend des Ziehens umbauen, der Index gilt dann nicht mehr.
+    private OpenLauncher.Models.ModelEntry? _dragModel;
 
     private void ModelGroupHeader_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -999,7 +1001,8 @@ public partial class MainWindow : Window
 
         if (e.Data.GetDataPresent(typeof(OpenLauncher.Models.ModelEntry)) && _dragSourceGroup != null && _dragSourceIndex >= 0)
         {
-            ViewModel.MoveModel(_dragSourceGroup, _dragSourceIndex, targetGroup, targetGroup.Models.Count);
+            var sourceIndex = DraggedModelIndex(e);
+            if (sourceIndex >= 0) ViewModel.MoveModel(_dragSourceGroup, sourceIndex, targetGroup, targetGroup.Models.Count);
             _dragSourceGroup = null;
             _dragSourceIndex = -1;
             e.Handled = true;
@@ -1022,25 +1025,25 @@ public partial class MainWindow : Window
         _dragStartPoint = e.GetPosition(lb);
         _dragSourceGroup = lb.DataContext as OpenLauncher.Models.ModelGroupEntry;
         _dragSourceIndex = IndexFromOriginalSource(lb, e.OriginalSource);
-        if (_dragSourceGroup != null && _dragSourceIndex >= 0 && _dragSourceIndex < _dragSourceGroup.Models.Count)
-            ViewModel.SelectedModel = _dragSourceGroup.Models[_dragSourceIndex];
+        _dragModel = _dragSourceGroup != null && _dragSourceIndex >= 0 && _dragSourceIndex < _dragSourceGroup.Models.Count
+            ? _dragSourceGroup.Models[_dragSourceIndex]
+            : null;
+        if (_dragModel != null) ViewModel.SelectedModel = _dragModel;
     }
 
     private void ModelList_PreviewMouseMove(object sender, MouseEventArgs e)
     {
         var lb = sender as System.Windows.Controls.ListBox;
         if (lb == null || _dragSourceGroup == null) return;
-        // Obergrenze mitprüfen: ein asynchroner Start-Sync (SyncOpenRouterFreeModels) kann die
-        // Modell-Liste der OpenRouterFree-Gruppe zwischen MouseDown und diesem Move verkleinert haben —
-        // ohne diese Prüfung würde der indizierte Zugriff unten mit ArgumentOutOfRangeException abstürzen.
-        if (e.LeftButton != MouseButtonState.Pressed || _dragSourceIndex < 0 || _dragSourceIndex >= _dragSourceGroup.Models.Count) return;
+        // Ein asynchroner Start-Abgleich kann das gegriffene Modell zwischen MouseDown und diesem Move entfernt haben.
+        if (e.LeftButton != MouseButtonState.Pressed || _dragSourceIndex < 0 || _dragModel == null || !_dragSourceGroup.Models.Contains(_dragModel)) return;
 
         var current = e.GetPosition(lb);
         if (Math.Abs(current.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        var item = _dragSourceGroup.Models[_dragSourceIndex];
+        var item = _dragModel;
         try
         {
             DragDrop.DoDragDrop(lb, item, DragDropEffects.Move);
@@ -1067,11 +1070,17 @@ public partial class MainWindow : Window
         var pos = e.GetPosition(lb);
         var targetIdx = IndexFromPoint(lb, pos);
         if (targetIdx < 0) targetIdx = targetGroup.Models.Count;
-        ViewModel.MoveModel(_dragSourceGroup, _dragSourceIndex, targetGroup, targetIdx);
+        var sourceIndex = DraggedModelIndex(e);
+        if (sourceIndex >= 0) ViewModel.MoveModel(_dragSourceGroup, sourceIndex, targetGroup, targetIdx);
         _dragSourceGroup = null;
         _dragSourceIndex = -1;
         e.Handled = true;
     }
+
+    private int DraggedModelIndex(DragEventArgs e) =>
+        e.Data.GetData(typeof(OpenLauncher.Models.ModelEntry)) is OpenLauncher.Models.ModelEntry model && _dragSourceGroup != null
+            ? _dragSourceGroup.Models.IndexOf(model)
+            : -1;
 
     private static void SetDragEffects(DragEventArgs e)
     {

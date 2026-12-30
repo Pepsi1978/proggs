@@ -48,51 +48,51 @@
                                              "high"
                                          ],
     "google/gemini-4-carbon [antigravity]":  [
-        "low",
-        "medium",
-        "high"
-    ],
+                                                 "low",
+                                                 "medium",
+                                                 "high"
+                                             ],
     "google/gemini-4-carbon [opencode]":  [
-        "low",
-        "medium",
-        "high"
-    ],
+                                              "low",
+                                              "medium",
+                                              "high"
+                                          ],
     "google/gemini-4-hydrogen [antigravity]":  [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-    ],
+                                                   "low",
+                                                   "medium",
+                                                   "high",
+                                                   "xhigh"
+                                               ],
     "google/gemini-4-hydrogen [opencode]":  [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-    ],
+                                                "low",
+                                                "medium",
+                                                "high",
+                                                "xhigh"
+                                            ],
     "google/gemini-4-neon [antigravity]":  [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-    ],
+                                               "low",
+                                               "medium",
+                                               "high",
+                                               "xhigh"
+                                           ],
     "google/gemini-4-neon [opencode]":  [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-    ],
+                                            "low",
+                                            "medium",
+                                            "high",
+                                            "xhigh"
+                                        ],
     "google/gemini-helium [antigravity]":  [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-    ],
+                                               "low",
+                                               "medium",
+                                               "high",
+                                               "xhigh"
+                                           ],
     "google/gemini-helium [opencode]":  [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-    ],
+                                            "low",
+                                            "medium",
+                                            "high",
+                                            "xhigh"
+                                        ],
     "kimi-code-plan-global/k3 [opencode]":  [
                                                 "low",
                                                 "high",
@@ -108,6 +108,79 @@
                                                      "high",
                                                      "max"
                                                  ],
+    "nvidia/minimaxai/minimax-m3.1-flash [opencode]":  [
+                                                           "low",
+                                                           "medium",
+                                                           "high",
+                                                           "xhigh",
+                                                           "max"
+                                                       ],
+    "nvidia/moonshotai/kimi-k3.1-pro [opencode]":  [
+                                                       "low",
+                                                       "high",
+                                                       "max"
+                                                   ],
+    "nvidia/nvidia/nemotron-3.5-bolt-e4b [opencode]":  [
+                                                           "none",
+                                                           "thinking"
+                                                       ],
+    "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b [opencode]":  [
+                                                                    "none",
+                                                                    "thinking"
+                                                                ],
+    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b [opencode]":  [
+                                                                     "none",
+                                                                     "low",
+                                                                     "high"
+                                                                 ],
+    "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning [opencode]":  [
+                                                                            "none",
+                                                                            "thinking"
+                                                                        ],
+    "nvidia/nvidia/nemotron-3-ultra-550b-a55b [opencode]":  [
+                                                                "none",
+                                                                "medium",
+                                                                "high"
+                                                            ],
+    "nvidia/poolside/laguna-xs-2.1 [opencode]":  [
+                                                     "none",
+                                                     "thinking"
+                                                 ],
+    "nvidia/qwen/qwen4-35b-a3b [opencode]":  [
+                                                 "none",
+                                                 "thinking"
+                                             ],
+    "nvidia/stepfun-ai/step-5-preview [opencode]":  [
+                                                        "none",
+                                                        "minimal",
+                                                        "low",
+                                                        "medium",
+                                                        "high",
+                                                        "xhigh",
+                                                        "max"
+                                                    ],
+    "nvidia/thinkingmachines/inkling-2-mini [opencode]":  [
+                                                              "minimal",
+                                                              "low",
+                                                              "medium",
+                                                              "high",
+                                                              "xhigh",
+                                                              "max"
+                                                          ],
+    "nvidia/thinkingmachines/inkling-2-small [opencode]":  [
+                                                               "none",
+                                                               "minimal",
+                                                               "low",
+                                                               "medium",
+                                                               "high",
+                                                               "xhigh",
+                                                               "max"
+                                                           ],
+    "nvidia/z-ai/glm-5.3-flash [opencode]":  [
+                                                 "low",
+                                                 "high",
+                                                 "max"
+                                             ],
     "openai/gpt-5.6-terra":  [
                                  "none",
                                  "low",
@@ -122,6 +195,22 @@
                                             "high",
                                             "xhigh",
                                             "max"
+                                        ],
+    "openai/gpt-6.1-terra [codex]":  [
+                                         "low",
+                                         "medium",
+                                         "high",
+                                         "xhigh",
+                                         "max",
+                                         "ultra"
+                                     ],
+    "openai/gpt-6.1-terra [opencode]":  [
+                                            "low",
+                                            "medium",
+                                            "high",
+                                            "xhigh",
+                                            "max",
+                                            "ultra"
                                         ],
     "openai/gpt-6.2-sol [codex]":  [
                                        "low",
@@ -139,7 +228,15 @@
                                           "max",
                                           "ultra"
                                       ],
-    "openai/gpt-6.1-terra [codex]":  [
+    "openai/gpt-6.3-astra":  [
+                                 "low",
+                                 "medium",
+                                 "high",
+                                 "xhigh",
+                                 "max",
+                                 "ultra"
+                             ],
+    "openai/gpt-6.3-astra [codex]":  [
                                          "low",
                                          "medium",
                                          "high",
@@ -147,7 +244,7 @@
                                          "max",
                                          "ultra"
                                      ],
-    "openai/gpt-6.1-terra [opencode]":  [
+    "openai/gpt-6.3-astra [opencode]":  [
                                             "low",
                                             "medium",
                                             "high",
@@ -155,30 +252,6 @@
                                             "max",
                                             "ultra"
                                         ],
-    "openai/gpt-6.3-astra":  [
-                               "low",
-                               "medium",
-                               "high",
-                               "xhigh",
-                               "max",
-                               "ultra"
-                           ],
-    "openai/gpt-6.3-astra [codex]":  [
-                                       "low",
-                                       "medium",
-                                       "high",
-                                       "xhigh",
-                                       "max",
-                                       "ultra"
-                                   ],
-    "openai/gpt-6.3-astra [opencode]":  [
-                                          "low",
-                                          "medium",
-                                          "high",
-                                          "xhigh",
-                                          "max",
-                                          "ultra"
-                                      ],
     "openai/gpt-6-luna [opencode]":  [
                                          "none",
                                          "low",
@@ -187,12 +260,37 @@
                                          "xhigh",
                                          "max"
                                      ],
+    "opencode/deepseek-v4.1-flash-free [opencode]":  [
+                                                         "low",
+                                                         "high",
+                                                         "max"
+                                                     ],
+    "opencode/hy4-flash-free [opencode]":  [
+                                               "none",
+                                               "high"
+                                           ],
     "opencode/mimo-v2.6-flash-free [opencode]":  [
 
                                                  ],
+    "opencode/muse-ember-1.1-free [opencode]":  [
+                                                    "minimal",
+                                                    "low",
+                                                    "medium",
+                                                    "high",
+                                                    "xhigh",
+                                                    "max"
+                                                ],
     "opencode/nemotron-3.5-lightning-free [opencode]":  [
 
                                                         ],
+    "opencode/nemotron-3.5-super-vl-free [opencode]":  [
+                                                           "none",
+                                                           "minimal",
+                                                           "low",
+                                                           "medium",
+                                                           "high",
+                                                           "xhigh"
+                                                       ],
     "opencode/nemotron-3-ultra-free":  [
                                            "low",
                                            "medium",

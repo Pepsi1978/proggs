@@ -465,9 +465,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         try
         {
-            _registry.SyncOpenCodeZenFreeModels(await _openCodeCatalog.GetFreeZenModelsAsync());
-            _registry.SyncNvidiaFreeModels(await _openCodeCatalog.GetFreeNvidiaModelsAsync());
+            // Task.Run: Der zweite Abruf bekommt den fertigen Katalog und wuerde ihn sonst auf dem UI-Faden zerlegen.
+            _registry.SyncOpenCodeZenFreeModels(await Task.Run(() => _openCodeCatalog.GetFreeZenModelsAsync()));
+            _registry.SyncNvidiaFreeModels(await Task.Run(() => _openCodeCatalog.GetFreeNvidiaModelsAsync()));
             RefreshHiddenModels();
+            if (SelectedModel != null && FindGroupForModel(SelectedModel) == null)
+                SelectedModel = ModelGroups.SelectMany(group => group.Models).FirstOrDefault(model => !model.IsHidden);
         }
         catch (Exception ex)
         {
@@ -517,7 +520,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var freeNvidiaModels = await _openCodeCatalog.GetFreeNvidiaModelsAsync();
+            var freeNvidiaModels = await Task.Run(() => _openCodeCatalog.GetFreeNvidiaModelsAsync());
             if (freeNvidiaModels.Count > 0)
             {
                 _registry.SyncNvidiaFreeModels(freeNvidiaModels);
@@ -845,6 +848,7 @@ public sealed partial class MainViewModel : ObservableObject
         var metadata = OpenCodeModelMetadataCatalog.Find(model.ProviderId, model.Slug);
         if (metadata == null) return;
 
+        // Der Kontext gilt wie bei OpenCode Zen angegeben; das OpenRouter-Pendant liefert nur den Durchsatz.
         direct.ContextLength = metadata.ContextLength;
         try
         {
@@ -858,11 +862,6 @@ public sealed partial class MainViewModel : ObservableObject
             if (fastest != null)
             {
                 direct.ThroughputLast30m = fastest.ThroughputLast30m;
-                direct.ContextLength = Math.Max(direct.ContextLength, fastest.ContextLength);
-            }
-            else
-            {
-                direct.ContextLength = Math.Max(direct.ContextLength, providers.Max(p => p.ContextLength));
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -947,12 +946,14 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void RemoveModel()
     {
-        if (SelectedModel == null) return;
-        var group = FindGroupForModel(SelectedModel);
+        var selected = SelectedModel;
+        if (selected == null) return;
+        var group = FindGroupForModel(selected);
         if (group == null) return;
-        var idx = group.Models.IndexOf(SelectedModel);
+        if (!ConfirmRemoveModel(selected.DisplayName, selected.Slug)) return;
+        // Erst nach dem Dialog suchen: Ein Katalog-Abgleich kann die Liste inzwischen umgebaut haben.
+        var idx = group.Models.IndexOf(selected);
         if (idx < 0) return;
-        if (!ConfirmRemoveModel(SelectedModel.DisplayName, SelectedModel.Slug)) return;
         _registry.RemoveAt(group, idx);
         SelectedModel = group.Models.Skip(Math.Min(idx, group.Models.Count)).FirstOrDefault(model => !model.IsHidden)
             ?? group.Models.Take(Math.Min(idx, group.Models.Count)).LastOrDefault(model => !model.IsHidden)

@@ -81,6 +81,10 @@ public static class JarvisAuftrag
                 var eintrag = anbieter.Length == 0 || anbieter.Equals("openai", StringComparison.OrdinalIgnoreCase)
                     ? new Models.ModelEntry { ProviderId = "openai", ProviderName = "OpenAI", Slug = modell, DisplayName = modell, IsUserDefined = true }
                     : ModelRegistry.Load().Groups.SelectMany(g => g.Models).FirstOrDefault(m => m.Slug == modell && m.ProviderId.Equals(anbieter, StringComparison.OrdinalIgnoreCase))
+                        // Zen und NVIDIA wechseln ihr Angebot laufend: Jarvis kann ein Modell kennen, das die Liste dieses Rechners noch nicht hat.
+                        ?? (anbieter.ToLowerInvariant() is "opencode" or Models.ModelEntry.NvidiaProviderId
+                            ? new Models.ModelEntry { ProviderId = anbieter.ToLowerInvariant(), ProviderName = anbieter, Slug = modell, DisplayName = modell }
+                            : null)
                         ?? throw new ArgumentException($"Modell {modell} ({anbieter}) steht nicht im Angebot", nameof(args));
                 // OpenRouter braucht in der Oberfläche eine Provider-Wahl; ohne sie routet OpenRouter selbst (kein Patch).
                 var modelString = anbieter.Equals("openrouter", StringComparison.OrdinalIgnoreCase) ? eintrag.ModelString

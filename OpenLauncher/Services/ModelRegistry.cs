@@ -578,6 +578,7 @@ public sealed class ModelRegistry
             Logger.Instance.Warn("ModelRegistry", "AddModel", $"Slug existiert bereits: {slug}");
             return false;
         }
+        ForgetHidden(group, slug);
         group.Models.Add(new ModelEntry
         {
             Slug = slug,
@@ -633,6 +634,7 @@ public sealed class ModelRegistry
             targetGroup.Models.Add(model);
         }
 
+        ForgetHidden(targetGroup, normalized);
         model.Slug = normalized;
         model.DisplayName = hasCustomName ? displayName.Trim() : ToDisplayName(normalized);
         model.HasCustomDisplayName = hasCustomName;
@@ -696,6 +698,9 @@ public sealed class ModelRegistry
 
         sourceGroup.Models.RemoveAt(from);
         MarkRemoved(sourceGroup, item.Slug);
+        ForgetHidden(targetGroup, targetSlug);
+        // Als eigener Eintrag: sonst entfernt der naechste Katalog-Abgleich der Zielgruppe das Modell wieder.
+        item.IsUserDefined = true;
         item.Slug = targetSlug;
         item.ProviderId = targetGroup.ProviderId;
         item.ProviderName = targetGroup.ProviderName;
@@ -1239,6 +1244,10 @@ public sealed class ModelRegistry
     /// </summary>
     private static string NormalizeAnthropicSlug(string slug) =>
         System.Text.RegularExpressions.Regex.Replace(slug, @"^(claude-[a-z]+-\d+)\.(\d+)", "$1-$2");
+
+    /// <summary>Bewusst (wieder) hinzugefuegt: der Katalog-Abgleich darf den Slug nicht mehr unterdruecken.</summary>
+    private static void ForgetHidden(ModelGroupEntry group, string slug) =>
+        group.HiddenModelSlugs.RemoveAll(hidden => string.Equals(hidden, slug, StringComparison.OrdinalIgnoreCase));
 
     private static void AddUnique(List<string> values, string value)
     {

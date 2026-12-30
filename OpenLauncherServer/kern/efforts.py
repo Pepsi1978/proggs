@@ -12,9 +12,28 @@ SOL_FAMILIE = {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gp
 KIMI = {"k3.1-pro", "k3.1-pro-highspeed", "k3.2-flash", "k3", "k3-256k", "kimi-for-coding"}
 ANTHROPIC_FUENF = {"claude-opus-5-6", "claude-opus-5", "claude-fable-5-1", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5-6", "claude-sonnet-5",
                    "claude-haiku-5-5", "claude-haiku-4-5"}
-NVIDIA_DENKEN = {"z-ai/glm-5.2", "minimaxai/minimax-m3", "google/gemma-4-31b-it", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "nvidia/nemotron-3-nano-30b-a3b",
-                 "nvidia/llama-3.1-nemotron-ultra-253b-v1", "nvidia/llama-3.3-nemotron-super-49b-v1.5", "nvidia/llama-3.3-nemotron-super-49b-v1",
-                 "nvidia/nvidia-nemotron-nano-9b-v2", "nvidia/llama-3.1-nemotron-nano-8b-v1"}
+# Stand 30.12.2026, aus den reasoning_options von models.dev.
+ZEN = {
+    "deepseek-v4.1-flash-free": ["low", "high", "max"],
+    "hy4-flash-free": ["none", "high"],
+    "muse-ember-1.1-free": ["minimal", "low", "medium", "high", "xhigh", "max"],
+    "nemotron-3.5-super-vl-free": ["none", "minimal", "low", "medium", "high", "xhigh"],
+}
+NVIDIA = {
+    "z-ai/glm-5.3-flash": ["low", "high", "max"],
+    "thinkingmachines/inkling-2-mini": ["minimal", "low", "medium", "high", "xhigh", "max"],
+    "thinkingmachines/inkling-2-small": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    "moonshotai/kimi-k3.1-pro": ["low", "high", "max"],
+    "poolside/laguna-xs-2.1": ["none", "thinking"],
+    "minimaxai/minimax-m3.1-flash": ["low", "medium", "high", "xhigh", "max"],
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": ["none", "thinking"],
+    "nvidia/nemotron-3-ultra-550b-a55b": ["none", "medium", "high"],
+    "nvidia/nemotron-3.5-bolt-e4b": ["none", "thinking"],
+    "nvidia/nemotron-3.5-lightning-30b-a3b": ["none", "thinking"],
+    "nvidia/nemotron-3.5-super-vl-120b-a12b": ["none", "low", "high"],
+    "qwen/qwen4-35b-a3b": ["none", "thinking"],
+    "stepfun-ai/step-5-preview": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+}
 
 
 def immer_fest(anbieter: str, slug: str) -> bool:
@@ -60,21 +79,11 @@ def _openai(s: str) -> list:
 
 
 def _zen(s: str) -> list:
-    if s == "deepseek-v4-flash-free":
-        return ["low", "medium", "high", "max"]
-    if s in ("mimo-v2.5-free", "nemotron-3-ultra-free"):
-        return BREIT
-    return ["none", "high"] if s == "north-mini-code-free" else []
+    return list(ZEN.get(s, []))
 
 
 def _nvidia(s: str) -> list:
-    if s == "stepfun-ai/step-3.7-flash":
-        return ["minimal", "low", "medium", "high", "xhigh", "max"]
-    if s in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
-        return BREIT
-    if s == "mistralai/mistral-medium-3.5-128b":
-        return ["none", "high"]
-    return ["none", "thinking"] if s in NVIDIA_DENKEN else []
+    return list(NVIDIA.get(s, []))
 
 
 def _glm52(s: str) -> bool:
