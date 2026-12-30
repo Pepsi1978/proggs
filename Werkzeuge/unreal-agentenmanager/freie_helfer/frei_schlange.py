@@ -1,6 +1,6 @@
-# Warteschlange der vier kostenlosen Helfer über OpenCode, für jedes Unreal-Projekt. Läuft dauernd, ein Platz je Modell, immer über frei.sh (Sandbox).
+# Warteschlange der fünf kostenlosen Helfer, für jedes Unreal-Projekt. Läuft dauernd, ein Platz je Modell: vier über frei.sh (OpenCode, Sandbox), „ultra“ = Nemotron 3 Ultra über frei_openrouter.py (nur Text hinein und heraus).
 # Einrichten: README.md in diesem Ordner. Pfade: Umgebung FREI_ORDNER (Sandbox), FREI_PROJEKT (Projektwurzel), FREI_QUELLE (C++-Quellordner), FREI_ZWISCHEN (dort liegt helferwacht_alarm.jsonl).
-# Auftrag: <FREI_ORDNER>/schlange/<hy4|deepseek|muse|mimo>/<Rang>_<thema>.md, Kopfzeilen „DATEIEN: <Pfad> <Pfad>“ (ohne Leerzeichen im Pfad) und „ZEIT: <Sekunden>“, danach der Text.
+# Auftrag: <FREI_ORDNER>/schlange/<hy4|deepseek|muse|mimo|ultra>/<Rang>_<thema>.md, Kopfzeilen „DATEIEN: <Pfad> <Pfad>“ (ohne Leerzeichen im Pfad) und „ZEIT: <Sekunden>“, danach der Text.
 # Ergebnis: <FREI_ORDNER>/antworten/<thema>_<modell>.md, Buch <FREI_ORDNER>/schlange/buch.txt. Gemeldet wird gesammelt, sobald nichts mehr läuft und wartet (Alarm „FREIE HELFER FERTIG“).
 # RUND UM DIE UHR: Ist die Schlange eines Modells leer, prüft es den Programmcode des Spiels stückweise. Jeden Fund versucht ein ANDERES Modell zu widerlegen; nur doppelt Bestätigtes steht in Protokolle/FREIE_BEFUNDE.md (Alarm „FREIE HELFER BEFUNDE“, gesammelt). Ungeprüft, bis die Leitung zugestimmt hat.
 # Grenze des kostenlosen Plans: Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min. Dateien mit persönlichen Angaben, Kennzeichen oder Schlüsseln werden übergangen (SPERRE).
@@ -8,9 +8,10 @@
 import glob, hashlib, json, os, re, subprocess, sys, threading, time
 W = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/'; P = os.environ['FREI_PROJEKT'].rstrip('/') + '/'; Z = os.environ.get('FREI_ZWISCHEN', P + 'Zwischenspeicher').rstrip('/') + '/'; HIER = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/') + '/'
 S = W + 'schlange/'; BASH = 'C:/Program Files/Git/bin/bash.exe'; LEBT = S + 'lebt.txt'; BUCH = S + 'buch.txt'; ALARM = Z + 'helferwacht_alarm.jsonl'
-M = {'hy4': 'hy4-flash-free', 'deepseek': 'deepseek-v4.1-flash-free', 'muse': 'muse-ember-1.1-free', 'mimo': 'mimo-v2.6-flash-free'}
+M = {'hy4': 'hy4-flash-free', 'deepseek': 'deepseek-v4.1-flash-free', 'muse': 'muse-ember-1.1-free', 'mimo': 'mimo-v2.6-flash-free', 'ultra': 'nemotron-ultra-free'}
 VOR = ('WICHTIG: Du hast nur die Werkzeuge glob, grep und read. Befehle, Schreiben und Netz sind gesperrt, versuche es nicht. Alle nötigen Dateien liegen in deinem Ordner, mehr gibt es nicht. '
        'Stelle keine Fragen. Lies die Dateien einmal und schreib dann sofort die vollständige Antwort. Du MUSST mit der Zeile „LISTE FERTIG“ enden.\n')
+VORTEXT = ('WICHTIG: Du hast keine Werkzeuge. Alle nötigen Dateien stehen vollständig unten im Text, mehr gibt es nicht. Stelle keine Fragen, nenne Zeilennummern nur, wenn du sie im Text siehst. Schreib die vollständige Antwort. Du MUSST mit der Zeile „LISTE FERTIG“ enden.\n')
 lock = threading.Lock(); laeuft = {}; runde = []; QUELLE = os.environ.get('FREI_QUELLE', P + 'Source'); DAUER = S + 'dauer.json'; LISTE = P + 'Protokolle/FREIE_BEFUNDE.md'; STUECK = 4500; neu = []; neuab = [0.]
 WORTE = [w.strip() for w in open(W + 'sperrwoerter.txt', encoding='utf-8') if w.strip()] if os.path.exists(W + 'sperrwoerter.txt') else []      # Namen, Adressen, Ordner: eine Angabe je Zeile, bleibt auf dem Rechner
 SPERRE = re.compile('|'.join([r'@gmail|api[_-]?key\s*=|sk-ant|[A-ZÄÖÜ]{1,3}-[A-Z]{1,2} ?\d{2,4}\b'] + [re.escape(w) for w in WORTE]), re.I); NAMSPERRE = re.compile(r'kennz|marke', re.I); GRENZE = re.compile(r'rate.?limit|quota|\b429\b|too many requests|usage limit|free.{0,20}(limit|exceed)', re.I)
@@ -27,11 +28,12 @@ def belegt(modell):      # läuft dieses Modell schon außerhalb der Schlange? (
     return f'opencode/{modell}' in (r.stdout or '')
 
 def rufe(k, thema, text, dat, zeit):      # ein Lauf in der Sandbox: (Antwort, Protokollende, Hülle)
-    auf = f'{S}laufend/{k}_{thema}.md'; open(auf, 'w', encoding='utf-8').write(VOR + text); laeuft[k] = thema; ab = time.time(); a = f'{W}antworten/{thema}_{M[k]}.md'
+    auf = f'{S}laufend/{k}_{thema}.md'; open(auf, 'w', encoding='utf-8').write((VORTEXT if k == 'ultra' else VOR) + text); laeuft[k] = thema; ab = time.time(); a = f'{W}antworten/{thema}_{M[k]}.md'; os.path.exists(a[:-3] + '.log') and k == 'ultra' and os.remove(a[:-3] + '.log')
+    ruf = [sys.executable, '-I', '-X', 'utf8', HIER + 'frei_openrouter.py', thema, auf, *dat] if k == 'ultra' else [BASH, HIER + 'frei.sh', M[k], thema, auf, *dat]
     try:
         prot = f'{W}daten/{M[k]}/opencode/log/opencode.log'; ab0 = os.path.getsize(prot) if os.path.exists(prot) else 0; grenze = False
         with open(S + f'laufend/{k}_huelle.txt', 'w+', encoding='utf-8') as hu:
-            r = subprocess.Popen([BASH, HIER + 'frei.sh', M[k], thema, auf, *dat], stdout=hu, stderr=subprocess.STDOUT, env={**os.environ, 'ZEIT': zeit}, creationflags=0x08000000)
+            r = subprocess.Popen(ruf, stdout=hu, stderr=subprocess.STDOUT, env={**os.environ, 'ZEIT': zeit, 'FREI_MODELL': M[k]}, creationflags=0x08000000)
             while r.poll() is None:      # OpenCode wartet an der Grenze des kostenlosen Plans still bis zum Zeitlimit, die Meldung steht nur im Protokoll
                 time.sleep(3)
                 if not grenze and os.path.exists(prot):
@@ -40,7 +42,9 @@ def rufe(k, thema, text, dat, zeit):      # ein Lauf in der Sandbox: (Antwort, P
             hu.seek(0); huelle = hu.read()
         if grenze: return '', 'Free usage limit', huelle
         q = re.sub(r'\x1b\[[0-9;]*m', '', open(a, encoding='utf-8', errors='replace').read()) if os.path.exists(a) and os.path.getmtime(a) >= ab - 2 else ''
-        l = a[:-3] + '.log'; return q, open(l, encoding='utf-8', errors='replace').read()[-1500:] if os.path.exists(l) else '', huelle
+        l = a[:-3] + '.log'; log = open(l, encoding='utf-8', errors='replace').read()[-1500:] if os.path.exists(l) else ''
+        if k == 'ultra': log = 'Free usage limit' if not q and log.startswith('HTTP') else ''      # überlastet oder Tageslimit: Auftrag bleibt liegen
+        return q, log, huelle
     finally: os.path.exists(auf) and os.remove(auf); laeuft.pop(k, None)
 
 def auftrag(k):      # erster Auftrag der Leitung; True = erledigt, False = keiner da, None = Grenze erreicht
@@ -109,12 +113,12 @@ def arbeite(k):
     while True:
         time.sleep(4)
         try:
-            if time.time() < max(warte, GR[k]['bis']) or os.path.exists(S + 'PAUSE') or os.path.exists(S + 'NEUSTART') or belegt(M[k]): continue
+            if time.time() < max(warte, GR[k]['bis']) or os.path.exists(S + 'PAUSE') or os.path.exists(S + 'NEUSTART') or k == 'ultra' and os.path.exists(S + 'PAUSE_OPENROUTER') or k != 'ultra' and belegt(M[k]): continue
             r = auftrag(k)
             if r is False and not os.path.exists(S + 'KEINE_DAUER'): r = dauer(k); r and time.sleep(15)
             if r is None:
                 g = GR[k]; g['bis'] = time.time() + (900, 1800, 3600)[min(g['stufe'], 2)]; g['stufe'] += 1; buch(f"{k}: Grenze des kostenlosen Plans, neuer Versuch {time.strftime('%H:%M', time.localtime(g['bis']))}")
-                if g['stufe'] == 1 and all(q['stufe'] for q in GR.values()): melde('FREIE HELFER AM LIMIT', 'alle vier; Aufträge bleiben liegen, jeder versucht es nach 15, 30, dann alle 60 min von selbst')
+                if g['stufe'] == 1 and all(q['stufe'] for q in GR.values()): melde('FREIE HELFER AM LIMIT', 'alle; Aufträge bleiben liegen, jeder versucht es nach 15, 30, dann alle 60 min von selbst')
             elif r:
                 if GR[k]['stufe']: GR[k]['stufe'] = 0; buch(f'{k}: Grenze vorbei')
         except Exception as x: laeuft.pop(k, None); buch(f'{k} FEHLER {x!r}'[:300]); warte = time.time() + 60

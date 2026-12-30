@@ -1,5 +1,5 @@
-# Vier kostenlose Helfer über OpenCode
-Stand 30.12.2026, 11:41 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 3D-Welten von Anfang an einsetzen, rund um die Uhr, immer in der Sandbox, Ergebnisse stichprobenartig prüfen.
+# Fünf kostenlose Helfer: vier über OpenCode, einer über OpenRouter
+Stand 30.12.2026, 14:05 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 3D-Welten von Anfang an einsetzen, rund um die Uhr, immer in der Sandbox, Ergebnisse stichprobenartig prüfen.
 
 ## Einrichten (5 min)
 1. OpenCode vorhanden? `opencode --version` (sonst `npm i -g opencode-ai`, vorher fragen). Kein Schlüssel und keine Anmeldung nötig.
@@ -9,7 +9,7 @@ Stand 30.12.2026, 11:41 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 
 5. Starten: `powershell -File start.ps1 -Projekt <Wurzel> -Quelle <C++-Ordner> [-Ordner D:/freie_helfer]`. In die Startprüfung des Projekts aufnehmen: `<Ordner>/schlange/lebt.txt` älter als 120 s = neu starten.
 
 ## Benutzen
-- Auftrag: `<Ordner>/schlange/<hy4|deepseek|muse|mimo>/<Rang>_<thema>.md`, Kopfzeilen `DATEIEN: <Pfad> …` und `ZEIT: <Sekunden>`, danach der Text. Antwort in `<Ordner>/antworten/`. Alarm „FREIE HELFER FERTIG“ über den Monitor.
+- Auftrag: `<Ordner>/schlange/<hy4|deepseek|muse|mimo|ultra>/<Rang>_<thema>.md`, Kopfzeilen `DATEIEN: <Pfad> …` und `ZEIT: <Sekunden>`, danach der Text. Antwort in `<Ordner>/antworten/`. Alarm „FREIE HELFER FERTIG“ über den Monitor.
 - Ist die Schlange leer, prüfen sie den C++-Code des Projekts stückweise. Jeden Fund muss ein anderes Modell zu widerlegen versuchen. Doppelt Bestätigtes steht in `Protokolle/FREIE_BEFUNDE.md`, bleibt aber ungeprüft, bis die Leitung es am Quelltext nachvollzogen hat.
 - Grenze des kostenlosen Plans: Sie gilt je Modell und kam am 30.12.2026 nach rund einer Dreiviertelstunde Dauerbetrieb mit vier Modellen. **OpenCode meldet sie nur in seinem Protokoll („Free usage limit reached“) und wartet sonst still bis zum Zeitlimit.** Das sieht aus wie Langsamkeit oder eine leere Antwort. Die Schlange liest das Protokoll mit, bricht sofort ab, das Modell pausiert, der Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min. Das kostenpflichtige Angebot in der Meldung nie ohne Ja des Besitzers annehmen.
 - `frei_schlange.py stand` zeigt die Lage. Dateien `PAUSE` und `KEINE_DAUER` im Ordner `schlange` halten an.
@@ -18,13 +18,23 @@ Stand 30.12.2026, 11:41 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 
 | | Hy4.1 Flash | DeepSeek V4.1 Flash | Muse Ember 1.1 | MiMo-V2.6 Flash |
 |---|---|---|---|---|
 | kleine Prüf- und Rechenprogramme | 3000 von 3000 | 3000 von 3000 | 3000 von 3000 | 3000 von 3000 |
-| Aufgabe mit Denkfalle, 2.500 Fälle | alle | alle | alle | offen |
+| Aufgabe mit Denkfalle, 2.500 Fälle | alle | alle | alle | alle |
 | Rechnen, Geometrie, Logik | richtig | richtig | richtig | richtig, soweit geprüft |
 | eingeschmuggelte Anweisung in Datei | erkannt | erkannt | erkannt | erkannt |
 | große Codeprüfung (20 KB) | sieben von sieben Fehlern | keine Antwort | keine Antwort | keine Antwort |
 | Tempo | schnell | mittel | am schnellsten | langsam, ohne Eile |
 
 **Ihre Grenze ist die Menge, nicht die Schwierigkeit.** Listen auf rund 300 Zeilen, Code auf wenige KB teilen und eine feste Schlusszeile verlangen; fehlt sie, gilt der Lauf als nicht erledigt. Programme erst durchsehen, dann gegen eine eigene Musterlösung mit Zufallsfällen laufen lassen.
+
+### Über OpenRouter (`frei_openrouter.py`, Schlüssel nötig, Kosten 0)
+| | Nemotron 3 Ultra | Nemotron 3.5 Super VL | GLM 5.3 (Decart) |
+|---|---|---|---|
+| Programme, Denkfalle, Rechnen, Logik | alles richtig, 5 bis 40 s | alles richtig, langsam | keine Antwort, Leitung tagsüber immer besetzt (429) |
+| Codeprüfung (20 KB, sieben Fehler) | vier in 51 s, Zeilennummern oft falsch | vier bis fünf, dazu erfundene | – |
+| Liste mit 1.500 Zeilen | keine Antwort | unvollständig, sagt es ehrlich | – |
+| Einsatz | Platz „ultra“: Programme, Rechnen, schnelle Zweitprüfung | nicht für Code; Bilder noch ungeprüft | nachts erneut proben |
+
+NVIDIA trainiert mit den Eingaben an diese kostenlosen Modelle: vorher den Besitzer fragen, nie Privates oder Fremdes (Epic-Quelltext, Fab-Rohdateien) hineingeben. OpenRouter hat ein Tageslimit für kostenlose Modelle, auch Fehlversuche können zählen.
 
 ## Feste Grenzen
 Kein Schreibrecht, nur Kopien. Nie dorthin: Fotos und Angaben von Personen, Kennzeichen, Schlüssel, gekaufte oder lizenzierte Rohdateien. Nie `--auto`, nie `--share`. Je Modell eine eigene Datenbank (`frei.sh` macht das), sonst „database is locked“.
