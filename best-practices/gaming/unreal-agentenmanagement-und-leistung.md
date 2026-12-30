@@ -77,3 +77,13 @@ Stand: 29.12.2026 [E][M] (fünf blinde Proben mit `kimi-code/k3.2-flash`, Denkst
 - **Speicherschutz bei drei Partnern:** Neben `platz()` begrenzt `schlange.max_gesamt` (Standard 5) die Gesamtzahl gleichzeitiger Partner-CLI-Prozesse über Neon, Astra und Kimi hinweg, damit Unreal stabil RAM und VRAM behält.
 - **Prüfsummen allein erzeugen Fehlalarme:** Die Leitung und andere Partner ändern während eines Laufs selbst Dateien. Ein Verstoß ist es erst, wenn das Werkzeugprotokoll mehr als Lesewerkzeuge zeigt oder fehlt [E].
 - **Neue KI fair erproben:** Aufgaben mit bekannter Lösung an Kopien außerhalb des Projekts geben, sonst findet sie die Lösung im Projekt; getrennt nach Aufgabenart benoten; hohe selbst genannte Sicherheit zählt nicht als Beleg [E].
+
+## 11. Kostenlose Helfer über OpenCode: immer einsetzen, immer einsperren
+Stand: 30.12.2026, 11:41 Uhr [E][M]. Vorgabe des Besitzers: in allen Unreal-3D-Projekten rund um die Uhr nutzen. Werkzeug und Stärkentabelle: `Werkzeuge/unreal-agentenmanager/freie_helfer/README.md`.
+
+- **Ohne Sperre lesen sie eigenmächtig im Projekt** [E]: eigener Ordner mit Kopien, dazu Verbote für Befehle, Schreiben, Netz und fremde Ordner; mit einem bewussten Leseversuch außerhalb prüfen.
+- **Grenze ist die Menge, nicht die Schwierigkeit** [M]: Aufgaben mit Denkfalle 2.500 von 2.500 richtig, eine Liste mit 1.500 Zeilen aber ohne Schlussantwort. In Stücke teilen oder ein Prüfprogramm schreiben lassen, feste Schlusszeile verlangen.
+- **Zwei Modelle gegeneinander:** Eines sucht, ein anderes muss jeden Fund widerlegen; erst danach sieht die Leitung hin. Das spart ihr Kontingent.
+- **Je Modell eine eigene Datenbank** (`XDG_DATA_HOME`), sonst „database is locked“ [E].
+- **Aufträge müssen sagen, dass nur Lesen geht**, sonst bricht ein Lauf beim ersten verbotenen Befehl ohne Antwort ab [E].
+- **Programme der Helfer** erst durchsehen (Importe, `open`, `exec`), dann gegen eigene Musterlösung mit Zufallsfällen laufen lassen.

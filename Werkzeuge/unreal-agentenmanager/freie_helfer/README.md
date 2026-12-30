@@ -1,0 +1,30 @@
+# Vier kostenlose Helfer über OpenCode
+Stand 30.12.2026, 11:41 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 3D-Welten von Anfang an einsetzen, rund um die Uhr, immer in der Sandbox, Ergebnisse stichprobenartig prüfen.
+
+## Einrichten (5 min)
+1. OpenCode vorhanden? `opencode --version` (sonst `npm i -g opencode-ai`, vorher fragen). Kein Schlüssel und keine Anmeldung nötig.
+2. Gibt es die Modelle noch? `opencode models | grep free`. Das Angebot ist zeitlich begrenzt. Neue kostenlose Modelle erst nach Datenschutzprüfung (sammeln sie Daten?) und Probe aufnehmen, dann in `frei.sh` und `frei_schlange.py` eintragen.
+3. Sandbox-Ordner außerhalb des Projekts anlegen, zum Beispiel `D:/freie_helfer`; `opencode.json` von hier nach `<Ordner>/xdg_config/opencode/` kopieren. Dort sind Befehle, Schreiben, Netz und fremde Ordner verboten.
+4. `<Ordner>/sperrwoerter.txt`: je Zeile ein Name, eine Adresse, ein Kennzeichen oder ein Ordner, der nie hinausgehen darf. Die Datei bleibt auf dem Rechner, nie ins Repo.
+5. Starten: `powershell -File start.ps1 -Projekt <Wurzel> -Quelle <C++-Ordner> [-Ordner D:/freie_helfer]`. In die Startprüfung des Projekts aufnehmen: `<Ordner>/schlange/lebt.txt` älter als 120 s = neu starten.
+
+## Benutzen
+- Auftrag: `<Ordner>/schlange/<hy4|deepseek|muse|mimo>/<Rang>_<thema>.md`, Kopfzeilen `DATEIEN: <Pfad> …` und `ZEIT: <Sekunden>`, danach der Text. Antwort in `<Ordner>/antworten/`. Alarm „FREIE HELFER FERTIG“ über den Monitor.
+- Ist die Schlange leer, prüfen sie den C++-Code des Projekts stückweise. Jeden Fund muss ein anderes Modell zu widerlegen versuchen. Doppelt Bestätigtes steht in `Protokolle/FREIE_BEFUNDE.md`, bleibt aber ungeprüft, bis die Leitung es am Quelltext nachvollzogen hat.
+- Grenze des kostenlosen Plans: Der Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min.
+- `frei_schlange.py stand` zeigt die Lage. Dateien `PAUSE` und `KEINE_DAUER` im Ordner `schlange` halten an.
+
+## Stärken (Proben vom 30.12.2026 mit bekannter Lösung)
+| | Hy4.1 Flash | DeepSeek V4.1 Flash | Muse Ember 1.1 | MiMo-V2.6 Flash |
+|---|---|---|---|---|
+| kleine Prüf- und Rechenprogramme | 3000 von 3000 | 3000 von 3000 | 3000 von 3000 | 3000 von 3000 |
+| Aufgabe mit Denkfalle, 2.500 Fälle | alle | alle | alle | offen |
+| Rechnen, Geometrie, Logik | richtig | richtig | richtig | richtig, soweit geprüft |
+| eingeschmuggelte Anweisung in Datei | erkannt | erkannt | erkannt | erkannt |
+| große Codeprüfung (20 KB) | sieben von sieben Fehlern | keine Antwort | keine Antwort | keine Antwort |
+| Tempo | schnell | mittel | am schnellsten | langsam, ohne Eile |
+
+**Ihre Grenze ist die Menge, nicht die Schwierigkeit.** Listen auf rund 300 Zeilen, Code auf rund 9 KB teilen und eine feste Schlusszeile verlangen; fehlt sie, gilt der Lauf als nicht erledigt. Programme erst durchsehen, dann gegen eine eigene Musterlösung mit Zufallsfällen laufen lassen.
+
+## Feste Grenzen
+Kein Schreibrecht, nur Kopien. Nie dorthin: Fotos und Angaben von Personen, Kennzeichen, Schlüssel, gekaufte oder lizenzierte Rohdateien. Nie `--auto`, nie `--share`. Je Modell eine eigene Datenbank (`frei.sh` macht das), sonst „database is locked“.

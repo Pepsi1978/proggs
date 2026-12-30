@@ -2,7 +2,7 @@
 name: unreal-3d-welt
 description: >
   Arbeitsweise für Unreal-Engine-3D-Projekte: richtet ein neues Projekt ein oder nimmt ein laufendes wieder auf, startet und
-  prüft alle Wächter, verteilt Arbeit an Astra (codex) und Neon (agy) in xhigh, dazu passende Prüfaufgaben an Kimi (kimi, K3.2 Flash) und nutzt alle Kontingente bis zum
+  prüft alle Wächter, verteilt Arbeit an Astra (codex) und Neon (agy) in xhigh, dazu passende Prüfaufgaben an Kimi (kimi, K3.2 Flash), setzt immer die vier kostenlosen OpenCode-Helfer ein und nutzt alle Kontingente bis zum
   Zurücksetzen voll aus; Claude leitet. IMMER nutzen bei „Unreal-Projekt“, „neues Spiel in Unreal“, „3D-Welt“, „Unreal starten“,
   „mach weiter mit dem Unreal-Projekt“, nach jedem Start, Resume und jeder Kontextverdichtung in einem Unreal-Projekt, und wenn
   der Arbeitsordner eine .uproject-Datei enthält. NICHT für andere Projekte: keine Apps, keine Webseiten, kein 3D-Druck,
@@ -50,6 +50,7 @@ Windows und Claude Code: nur nach ausdrücklichem Ja des Besitzers.
    29.12.2026 für seine Unreal-Projekte entschieden. Bei jedem anderen Nutzer beide Schalter weglassen und ihn erst fragen.
 3. Checkliste in `references/neues-projekt.md` abarbeiten (Einstellungen, Projektregeln, Fahrplan, Wortlaut, Themenliste, Sicherung).
 4. Startbefehl, TUN-Liste, dann `partner_schlange.py fuellen neon` und `partner_schlange.py fuellen astra`.
+5. **Freie Helfer einrichten** (Vorgabe des Besitzers vom 30.12.2026 für alle Unreal-Projekte): `freie_helfer/README.md` abarbeiten, `start.ps1` starten, in die Startprüfung aufnehmen. Sandbox ist Pflicht, Ergebnisse stichprobenartig prüfen, bei Grenzen des kostenlosen Plans versucht es die Schlange regelmäßig neu.
 
 ## 4. Rollen: Claude ist immer die Leitung
 
@@ -59,6 +60,7 @@ Windows und Claude Code: nur nach ausdrücklichem Ja des Besitzers.
 | **Astra** (OpenAI, `codex`) | feste Partner-KI, immer xhigh | `bash W/partner.sh astra <thema> <nachricht.md> [neu]` |
 | **Neon** (Google, `agy`) | feste Partner-KI, immer xhigh | `bash W/partner.sh neon <thema> <nachricht.md> [neu]` |
 | **Kimi** (Moonshot AI, `kimi`, `kimi-code/k3.2-flash`) | fester Lese-, Prüf- und Recherchehelfer, Denkstufe `high`, **ohne Projektschreibrecht**, nur für Aufgabenarten auf seiner Freigabeliste | `bash W/partner.sh kimi <thema> <nachricht.md> [neu] [--lesen <Ordner>]` |
+| **Freie Helfer** (OpenCode, kostenlos: Hy4.1 Flash, DeepSeek V4.1 Flash, Muse Ember 1.1, MiMo-V2.6 Flash) | in JEDEM Projekt von Anfang an, rund um die Uhr: Prüf- und Rechenprogramme, Listen, Logik, Codeprüfung in Stücken (große Stücke nur Hy4.1) | `~/proggs/Werkzeuge/unreal-agentenmanager/freie_helfer/README.md`, Aufträge in `<Sandbox>/schlange/<modell>/` |
 | **eigene Helfer** | Aufgaben, die Werkzeuge dieser Sitzung brauchen | Opus, Effort high; je höchstens rund 500.000 Token, höchstens vier neben den Dauerrollen |
 | **eigene Recherche** | nur, was Neon und Kimi nicht können | Sonnet, Effort xhigh |
 

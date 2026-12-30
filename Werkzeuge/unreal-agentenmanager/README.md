@@ -10,6 +10,10 @@ Dieser Ordner ist die gemeinsame Quelle. Die normalen Python-Module bilden den K
 4. Zum Abgleich mit einem vorhandenen Projekt dient `python -B umstieg.py --ordner PFAD`. Ohne `--los` werden keine Zieldateien geändert. `--zurueck` zeigt den Rückweg, `--zurueck --los` führt ihn durch.
 5. Die Betriebsprogramme ausschließlich über den jeweiligen Projektordner verwenden. Pro Projekt ist genau eine lokale Konfiguration maßgeblich.
 
+## Freie Helfer (OpenCode, kostenlos, in jedem Projekt)
+
+Vier kostenlose Modelle arbeiten in einer Sandbox rund um die Uhr mit. Einrichten, Stärken und Grenzen: `freie_helfer/README.md`.
+
 ## Partner-KI Kimi (Kimi Code CLI, optional)
 
 Kimi (`@moonshot-ai/kimi-code`, Standardmodell `kimi-code/k3.2-flash`, Denkstufe `high` über `KIMI_MODEL_THINKING_EFFORT`) ist als vierter Helfer fest integriert. **Ohne Kimi auf dem Rechner oder ohne `"kimi"` in `kontingent.quellen` läuft alles exakt wie bisher.**
