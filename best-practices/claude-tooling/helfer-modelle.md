@@ -23,7 +23,7 @@ Stand: 30.12.2026, 15:46 Uhr. [M] selbst gemessen mit bekannter Lösung · [E] E
 | **DeepSeek V4.1 Flash** (kostenlos, OpenCode) | Programme, Rechnen, kleine Codestücke [M] | große Dateien; bestätigt fremde Funde zu leicht [E] | 0 |
 | **MiMo-V2.6 Flash** (kostenlos, OpenCode) | richtig, aber langsam [M]: Aufgaben ohne Eile, zum Beispiel ein Prüfprogramm unabhängig ein zweites Mal schreiben | große Dateien | 0 |
 | **Nemotron 3.5 Super VL** (kostenlos, NVIDIA) | Programme und Logik richtig, langsam [M] | Codeprüfung: erfindet Syntaxfehler [M]; Bilder noch ungeprüft (Dienst ausgefallen) | 0 |
-| **GLM 5.3** (kostenlos, Decart über OpenRouter) | noch keine Antwort erhalten: tagsüber immer „überlastet“ [E] | – | 0 |
+| **GLM 5.3** (kostenlos, Decart über OpenRouter) | eine richtige Antwort am 30.12., 15:57 über OpenCode; Güte noch nicht geprüft, neun Proben warten [E] | tagsüber fast immer „überlastet“, direkte Anfragen an OpenRouter schlechter als über OpenCode: Aufträge nur ohne Eile, alle 5 min neu versuchen | 0 |
 
 ## Regeln für den Einsatz
 - **Aufteilung bei Code:** Kimi oder Helium prüfen, die Leitung entscheidet. Kostenlose Modelle nur als Hinweisgeber und mit Faktenliste zur Fachumgebung (für Unreal zum Beispiel: `FBox::IsValid` ist eine Variable, `TSharedRef` ist nie leer, der Zerstörer von `TFuture` wartet nicht).
@@ -45,3 +45,6 @@ Stand: 30.12.2026, 15:46 Uhr. [M] selbst gemessen mit bekannter Lösung · [E] E
 - 30.12.2026, 15:43: Claude-Kopie errechnete 20.889 doppelte Bäume, im Spiel waren es 758. Zahlen aus Daten immer am laufenden Spiel gegenzählen.
 - 30.12.2026, 15:46: Nemotron 3 Ultra schreibt ein Programm für Überschneidungen von 24 Fahrradstrecken (310 Zeilen, 220 von 220 Zufallsfällen richtig, 63.050 Punkte in 1 s). Bestätigt unabhängig, dass eine Claude-Kopie alle ungewollten Kreuzungen beseitigt hat. Beleg für den besten Einsatz: Prüfprogramme gegen eigene Musterlösung.
 - 30.12.2026, 15:46: Fehlerquelle Leitung: Prüfung lief auf einer halb geschriebenen Datei und meldete 0 Funde. Vor jedem Prüflauf Zeilen und Vollständigkeit der Eingabe zählen; ein leeres Ergebnis nie ohne Gegenprobe glauben.
+- 30.12.2026, 16:18: **Gemini Helium findet in 84 Spielbildern schwere Fehler, die die Leitung übersehen hat** (schwebende Steine, Himmelsschlitze im Gelände), weil sie nur verkleinerte Tafeln ansah. Drei Stichproben in voller Größe: alle echt. Regel: Bildabnahme immer in voller Größe und immer zusätzlich durch Helium.
+- 30.12.2026, 16:18: GLM 5.3 (kostenlos) antwortet über OpenCode vereinzelt, sonst „überlastet“. Lehre: Klappt ein Weg nicht, erst den anderen testen, dann urteilen.
+- 30.12.2026, 16:49: Neon klärt in 29 min drei Bildfehler mit Datei, Zeile und Lücke in cm und widerlegt dabei die Vermutung der Leitung (Reifenkies). Ein vermeintlicher Fehler war ein gewollter Insektenklecks auf der Scheibe. Bestätigt: Neon für schwierige Ursachen, Helium zum Finden.
