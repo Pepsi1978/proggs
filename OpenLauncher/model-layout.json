@@ -388,7 +388,7 @@
       },
       {
         "Slug": "z-ai/glm-5.3:free",
-        "Name": "Z.ai GLM 5.3 Free",
+        "Name": "Z.ai: GLM 5.3 (free)",
         "EigenerName": false,
         "Eigen": false,
         "Ausgeblendet": false
@@ -3650,7 +3650,7 @@
         "Name": "GLM 5.2 (1M)",
         "EigenerName": false,
         "Eigen": false,
-        "Ausgeblendet": false
+        "Ausgeblendet": true
       },
       {
         "Slug": "thinkingmachines/inkling",
@@ -3664,7 +3664,7 @@
         "Name": "MiniMax M3 (1M)",
         "EigenerName": false,
         "Eigen": false,
-        "Ausgeblendet": false
+        "Ausgeblendet": true
       },
       {
         "Slug": "poolside/laguna-xs-2.1",
