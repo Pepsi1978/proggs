@@ -782,3 +782,12 @@ Symptom: NaniteVisBuffer in 4K rund 4 ms zu teuer, obwohl der Stoff eine Ausblen
 
 ## 56. `r.ScreenPercentage` taugt nicht zum Testen von DLSS-Stufen (selbst erlebt, 5.9.0, 30.12.2026, 23:33 Uhr)
 Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann immer dieselbe Stufe. Immer über die Einstellung des Spiels umschalten und berechnete gegen ausgegebene Größe mitschreiben. Vor jeder Messung Blickrichtung und Bild prüfen: Eine klemmende Kamera zeigte einmal 65 statt 34 Bilder/s.
+
+## 57. Schrift, Karte und Instrumente wandern in den DLSS-Zwischenbildern mit der Straße mit (im Film nachgewiesen, 5.9.0, Streamline, 31.12.2026, 00:50 Uhr)
+**Symptom:** versetzte Kopien von Anzeigen, dunkle Balken blitzen auf, vor allem bei schnellem Schwenk. **Ursache:** Das Zusatzprogramm StreamlineCore setzt `enableUserInterfaceRecomposition` nie; NVIDIA rechnet die Zwischenbilder dann aus dem Bild samt Anzeigen. **Abhilfe:** Bild ohne Anzeigen und die Deckung der Anzeigen getrennt übergeben und den Schalter setzen (eigene Änderung in StreamlineDLSSG.cpp). Wirkung im Spiel noch zu bestätigen.
+
+## 58. Kaputter Stoff wird mitgespeichert: `recompile_material` meldet den Fehler nur beim ersten Mal (selbst erlebt, 5.9.0, 31.12.2026, 00:50 Uhr)
+**Symptom:** Nach einer Formeländerung per Python meldet `MaterialEditingLibrary.recompile_material` „failed to compile“, ein zweiter Aufruf ohne weitere Änderung meldet nichts mehr. Wer danach speichert, speichert den kaputten Stoff, im Spiel erscheint der graue Ersatzstoff. **Abhilfe:** vor der Änderung eine Kopie der uasset anlegen, nach dem Übersetzen das Protokoll auf „Failed to compile Material“ prüfen und erst dann speichern. In Stoffen, die Texturen in ein Texture2DArray packen, heißen die Karten im fertigen Knoten anders als im Bauskript.
+
+## 59. Kommentar mitten in einer langen Zeile verschluckt den Rest (selbst erlebt, 31.12.2026, 00:50 Uhr)
+**Symptom:** alle Fahrradklänge stumm, Bau ohne Warnung. **Ursache:** Ein automatisch eingesetztes `// …` stand vor weiteren Anweisungen derselben Zeile. **Abhilfe:** eingesetzte Kommentare immer ans Zeilenende; nach jedem Textersatz die neue Zeile ganz ansehen. Gefunden von zwei unabhängigen Codeprüfungen, nicht vom Übersetzer.
