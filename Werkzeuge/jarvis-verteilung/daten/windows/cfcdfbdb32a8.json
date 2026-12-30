@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Nur Handy: Auftragsannahme, Rechner- und Reviewkarten, Agentenkanal-Seite und Gedächtnisablage des Handys; der PC-Knopf startet immer auf diesem Rechner",
+ "review": "",
+ "tests": "",
  "host": "Codi",
- "ziel": "hp",
- "zeit": "2026-12-30T06:48:56+01:00",
- "versuch": 1
+ "zeit": "2026-12-30T07:16:52+01:00"
 }
