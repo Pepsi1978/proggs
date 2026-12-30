@@ -22,6 +22,9 @@ import org.json.JSONObject
  * liegt. Die Schwelle ergibt sich aus den Proben selbst: so ähnlich, wie sich Franks eigene Proben untereinander sind,
  * mit etwas Spielraum.
  *
+ * Trainiert wird in Runden zu je fünfzehn Proben (ab 1.8.1218): Jede weitere Runde, etwa im Auto mit laufender Klimaanlage,
+ * kommt zu den vorhandenen Proben hinzu, alle zusammen gelten für die Erkennung. Nur [StimmprofilSpeicher.loeschen] setzt zurück.
+ *
  * Fehlalarme lernt Jarvis von allein: Kommt nach dem Piepton nichts, hat ihn wohl niemand gemeint.
  */
 object Stimmprofil : StimmprofilSpeicher("weckwort_stimme.json", "jarvis", "Stimmprofil") {
@@ -48,6 +51,8 @@ object ClaudeStimmprofil : StimmprofilSpeicher("weckwort_stimme_claude.json", "c
 private const val ANLERN_ZIEL_WERT = 15
 private const val MIN_PROBEN = 3
 private const val MIN_STIMMEN = 5
+/** So viele Trainingsrunden je Weckwort (300 Proben, rund eine Stunde Einsprechen): Darüber würde die Profildatei zu groß. */
+private const val MAX_RUNDEN = 20
 private const val MAX_FEHLALARME = 40
 /** So viel ähnlicher als Franks Proben darf ein gelernter Fehlalarm sein, ohne Frank selbst auszusperren. */
 private const val FEHLALARM_SPIEL = 0.03f
@@ -67,6 +72,8 @@ open class StimmprofilSpeicher(
         val stimmen: Int = 0,
         val letzteStimme: Float? = null,
         val stimmSchwelle: Float? = null,
+        /** Abgeschlossene Trainingsrunden; ihre Proben gelten alle zusammen. */
+        val runden: Int = 0,
     )
 
     private val _stand = MutableStateFlow(Stand(0, 0, null, null, null))
@@ -74,6 +81,9 @@ open class StimmprofilSpeicher(
 
     /** Stimm-Fingerabdrücke ([SprecherErkenner]); gelten unabhängig von der Phrase, denn sie erkennen die Person. */
     @Volatile private var stimmen: List<FloatArray> = emptyList()
+    /** Zu jeder Stimme in [stimmen] die Trainingsrunde (ab 1), aus der sie stammt: Jede Runde hat ihre eigene Mitte ([stimmWert]). */
+    @Volatile private var stimmRunden: List<Int> = emptyList()
+    @Volatile private var runden = 0
     @Volatile private var neueStimmen: MutableList<FloatArray>? = null
 
     /** Echte Stimmerkennung angelernt: Sie entscheidet, ob Frank spricht. */
@@ -110,13 +120,14 @@ open class StimmprofilSpeicher(
 
     /** Ist das Franks Stimme? null = keine Stimmerkennung angelernt oder zu wenig Sprache in der Aufnahme. */
     fun pruefeStimme(fingerabdruck: FloatArray?, dauer: Float? = null, einzelruf: Boolean = false): StimmPruefung? {
-        val s = stimmen
         if (!stimmeAktiv || fingerabdruck == null) return null
-        val aehnlich = stimmWert(fingerabdruck, s)
+        val (s, r) = synchronized(this) { stimmen to stimmRunden }
+        if (s.isEmpty()) return null
+        val aehnlich = StimmVergleich.wert(fingerabdruck, s, r)
         // Kurze Rufe (schnell gesprochen, unter 1,2 s Sprache) geben CAM++ wenig Stimme: bis zu 0,04 Spielraum.
         val kurz = dauer?.let { (1.2f - it).coerceIn(0f, 0.4f) * 0.1f } ?: 0f
         val boden = if (einzelruf) kurzerRufBoden else STIMM_BODEN_WERT
-        val schwelle = maxOf(stimmSchwelle(s) - schwellenAbzug - kurz, boden)
+        val schwelle = maxOf(stimmSchwelle(s, r) - schwellenAbzug - kurz, boden)
         val ok = aehnlich >= schwelle
         _stand.value = _stand.value.copy(letzteStimme = aehnlich, stimmSchwelle = schwelle)
         Log.i(TAG, "Stimme ${"%.3f".format(aehnlich)}, Schwelle ${"%.3f".format(schwelle)}, Sprache ${dauer?.let { "%.2f s".format(it) }} → ${if (ok) "Frank" else "fremde Stimme"}")
@@ -124,30 +135,17 @@ open class StimmprofilSpeicher(
     }
 
     /**
-     * Ähnlichkeit zu Franks Proben: zur Mitte aller, oder zu den drei ähnlichsten einzelnen, was höher ist. So passt
-     * ein schneller, leiser Ruf auch zu den schnellen, leisen Proben, statt nur zur von deutlichen Proben geprägten Mitte.
-     * Derselbe Wert bestimmt die Schwelle ([stimmSchwelle]), sonst lägen beide auf verschiedenen Skalen.
-     */
-    private fun stimmWert(f: FloatArray, s: List<FloatArray>): Float {
-        val mitte = SprecherErkenner.kosinus(f, SprecherErkenner.normiert(mittel(s)))
-        val besteDrei = s.map { SprecherErkenner.kosinus(f, it) }.sortedDescending().take(3).average().toFloat()
-        return maxOf(mitte, besteDrei)
-    }
-
-    /**
      * Schwelle der Stimmerkennung aus Franks eigenen Proben: Wie ähnlich ist jede Probe den übrigen? Die geringste
      * davon (meist eine aus fünf Metern), mit etwas Spielraum. Nie über 0,55: Schnell gesprochen lag Frank am 15. bis
      * 17.10.2026 oft bei 0,53 bis 0,60 und scheiterte an der alten Grenze 0,60. Nie unter [STIMM_BODEN].
      */
-    private fun stimmSchwelle(s: List<FloatArray>): Float {
+    private fun stimmSchwelle(s: List<FloatArray>, runden: List<Int>): Float {
         // Hängt nur an den Proben: einmal je Profil rechnen, nicht bei jedem Treffer (n² Kosinusse).
         schwellenMerker?.let { (liste, wert) -> if (liste === s) return wert }
-        val min = s.indices.minOf { i -> stimmWert(s[i], s.filterIndexed { j, _ -> j != i }) }
+        val min = StimmVergleich.geringsterEigener(s, runden)
         return (min - 0.10f).coerceIn(STIMM_BODEN_WERT, 0.55f).also { schwellenMerker = s to it }
     }
     @Volatile private var schwellenMerker: Pair<List<FloatArray>, Float>? = null
-
-    private fun mittel(s: List<FloatArray>): FloatArray = FloatArray(s.first().size) { k -> s.sumOf { it[k].toDouble() }.toFloat() / s.size }
 
     @Volatile private var proben: List<FloatArray> = emptyList()
     @Volatile private var fehl: List<FloatArray> = emptyList()
@@ -171,6 +169,8 @@ open class StimmprofilSpeicher(
 
     val aktiv: Boolean get() = proben.size >= MIN_PROBEN && gespeicherterSchluessel == schluessel
     val lerntAn: Boolean get() = neu != null
+    /** Höchstzahl der Runden erreicht: Erst nach dem Zurücksetzen passt wieder eine hinein. */
+    val voll: Boolean get() = runden >= MAX_RUNDEN && gespeicherterSchluessel == schluessel
 
     /** Lädt das Profil im Hintergrund (einige hundert Millisekunden bei großem Profil). Bis dahin gilt „kein Profil“. */
     fun laden(context: Context) {
@@ -187,12 +187,16 @@ open class StimmprofilSpeicher(
                     hintergrund = json.optJSONArray("hintergrund")?.let { feld(it) }
                     gespeicherterSchluessel = json.optString("schluessel", standardSchluessel)
                     stimmen = liste(json.optJSONArray("stimmen"))
+                    // Profile vor 1.8.1218 kennen keine Runden: Ihre Proben sind die erste.
+                    runden = json.optInt("runden", if (proben.isEmpty() && stimmen.isEmpty()) 0 else 1)
+                    val r = json.optJSONArray("stimmRunden")
+                    stimmRunden = List(stimmen.size) { i -> r?.optInt(i, 1) ?: 1 }
                 }.onFailure { Log.w(TAG, "Stimmprofil nicht lesbar", it); Logbuch.fehler("Stimmprofil nicht lesbar", it) }
                 datei = d
             }
             // Was vor dem Ende des Ladens geändert wurde, jetzt sichern.
             if (geaendert) speichern()
-            Logbuch.dauer("Stimmprofil geladen", System.currentTimeMillis() - beginn, "${proben.size} Proben, ${stimmen.size} Stimmen")
+            Logbuch.dauer("Stimmprofil geladen", System.currentTimeMillis() - beginn, "${proben.size} Proben, ${stimmen.size} Stimmen, $runden Runden")
             melden()
         }
     }
@@ -217,8 +221,10 @@ open class StimmprofilSpeicher(
         if (!aktiv || merkmale == null) return null
         val bg = hintergrund
         val v = bereinigt(merkmale, bg)
-        val bereinigteProben = p.map { bereinigt(it, bg) }
-        val aehnlich = bereinigteProben.maxOf { aehnlichkeit(v, it) }
+        // Auf Länge 1 gebracht, damit der Vergleich aller Proben untereinander auch bei vielen Runden schnell bleibt.
+        val bereinigteProben = p.map { SprecherErkenner.normiert(bereinigt(it, bg)) }
+        val vNormiert = SprecherErkenner.normiert(v)
+        val aehnlich = bereinigteProben.maxOf { SprecherErkenner.kosinus(vNormiert, it) }
         val fremd = fehl.maxOfOrNull { aehnlichkeit(v, bereinigt(it, bg)) } ?: -1f
         val schwelle = schwelle(bereinigteProben)
         _stand.value = _stand.value.copy(letzteAehnlichkeit = aehnlich, letzteSchwelle = schwelle)
@@ -233,7 +239,12 @@ open class StimmprofilSpeicher(
      * mit Spielraum nach unten, damit Frank auch heiser, müde oder im Auto zuverlässig durchkommt.
      */
     private fun schwelle(p: List<FloatArray>): Float {
-        val naechste = p.indices.map { i -> p.indices.filter { it != i }.maxOf { j -> aehnlichkeit(p[i], p[j]) } }
+        val naechste = FloatArray(p.size) { -1f }
+        for (i in p.indices) for (j in 0 until i) {
+            val a = SprecherErkenner.kosinus(p[i], p[j])
+            if (a > naechste[i]) naechste[i] = a
+            if (a > naechste[j]) naechste[j] = a
+        }
         val min = naechste.min()
         return min - 0.5f * (1f - min)
     }
@@ -249,6 +260,7 @@ open class StimmprofilSpeicher(
 
     // ---- Anlernen ----
 
+    /** Beginnt eine Trainingsrunde. Vorhandene Proben dieses Weckworts bleiben und gelten weiter, auch wenn die Runde abgebrochen wird. */
     fun anlernenStarten() {
         neu = mutableListOf()
         neueStimmen = mutableListOf()
@@ -270,12 +282,26 @@ open class StimmprofilSpeicher(
         liste += merkmale.copyOf()
         fingerabdruck?.let { neueStimmen?.add(it.copyOf()) }
         if (liste.size < ANLERN_ZIEL_WERT) { melden(); return false }
-        proben = liste.toList()
-        gespeicherterSchluessel = schluessel
-        // Ein neues Profil fängt auch bei den Fehlalarmen von vorn an.
-        fehl = emptyList()
-        neueStimmen?.takeIf { it.size >= MIN_STIMMEN }?.let { stimmen = it.toList() }
-        Log.i(TAG, "Angelernt: ${liste.size} Proben, ${neueStimmen?.size ?: 0} Stimm-Fingerabdrücke")
+        val dazu = neueStimmen?.toList().orEmpty()
+        synchronized(this) {
+            // Eine andere Phrase als bisher: Deren Lautmerkmale (und bei Claude auch Stimmen) passen nicht mehr, das Profil fängt neu an.
+            if (gespeicherterSchluessel != schluessel) {
+                if (stimmenJePhrase) { stimmen = emptyList(); stimmRunden = emptyList() }
+                // Jarvis: Die Stimmen erkennen die Person und bleiben gültig (Runden 0, -1 …); gezählt wird für die neue Phrase ab Runde 1.
+                else stimmRunden = stimmRunden.map { it - runden }
+                proben = emptyList(); fehl = emptyList(); runden = 0
+            }
+            runden++
+            proben = proben + liste
+            // Zu wenige Fingerabdrücke für ein eigenes Profil (erste Runde) bleiben wie bisher weg; zu einem vorhandenen kommen alle dazu.
+            if (dazu.size >= MIN_STIMMEN || stimmen.size >= MIN_STIMMEN) {
+                stimmen = stimmen + dazu
+                stimmRunden = stimmRunden + dazu.map { runden }
+            }
+            gespeicherterSchluessel = schluessel
+        }
+        Log.i(TAG, "Runde $runden angelernt: ${liste.size} Proben, ${dazu.size} Stimm-Fingerabdrücke; zusammen ${proben.size} und ${stimmen.size}")
+        Logbuch.system("$TAG: Trainingsrunde $runden fertig", "${proben.size} Proben, ${stimmen.size} Stimm-Fingerabdrücke zusammen")
         neu = null
         neueStimmen = null
         geaendert = true
@@ -292,10 +318,15 @@ open class StimmprofilSpeicher(
         melden()
     }
 
+    /** Setzt das ganze Training dieses Weckworts zurück (alle Runden). */
     fun loeschen() {
-        proben = emptyList()
-        fehl = emptyList()
-        stimmen = emptyList()
+        synchronized(this) {
+            proben = emptyList()
+            fehl = emptyList()
+            stimmen = emptyList()
+            stimmRunden = emptyList()
+            runden = 0
+        }
         neu = null
         neueStimmen = null
         geaendert = true
@@ -307,18 +338,21 @@ open class StimmprofilSpeicher(
 
     private fun melden() {
         val passend = gespeicherterSchluessel == schluessel
-        _stand.value = _stand.value.copy(proben = if (passend) proben.size else 0, fehlalarme = if (passend) fehl.size else 0, anlernen = neu?.size, stimmen = if (stimmenJePhrase && !passend) 0 else stimmen.size)
+        _stand.value = _stand.value.copy(proben = if (passend) proben.size else 0, fehlalarme = if (passend) fehl.size else 0, anlernen = neu?.size, stimmen = if (stimmenJePhrase && !passend) 0 else stimmen.size, runden = if (passend) runden else 0)
     }
 
-    @Synchronized
+    /** Nur auf dem eigenen Faden [io]. Den Stand kurz unter der Sperre greifen, das große JSON ohne sie bauen: Der Audiofaden wartet nie darauf. */
     private fun speichern() {
         val d = datei ?: return
         runCatching {
             val json = JSONObject()
-                .put("proben", JSONArray().apply { proben.forEach { put(alsJson(it)) } })
-                .put("fehlalarme", JSONArray().apply { fehl.forEach { put(alsJson(it)) } })
-                .put("schluessel", gespeicherterSchluessel)
-                .put("stimmen", JSONArray().apply { stimmen.forEach { put(alsJson(it)) } })
+            val (p, f, s) = synchronized(this) {
+                json.put("schluessel", gespeicherterSchluessel).put("runden", runden).put("stimmRunden", JSONArray(stimmRunden))
+                Triple(proben, fehl, stimmen)
+            }
+            json.put("proben", JSONArray().apply { p.forEach { put(alsJson(it)) } })
+                .put("fehlalarme", JSONArray().apply { f.forEach { put(alsJson(it)) } })
+                .put("stimmen", JSONArray().apply { s.forEach { put(alsJson(it)) } })
             hintergrund?.let { json.put("hintergrund", alsJson(it)) }
             val tmp = File(d.parentFile, d.name + ".tmp")
             tmp.writeText(json.toString())
@@ -344,4 +378,29 @@ open class StimmprofilSpeicher(
         for (i in a.indices) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i] }
         return if (aa == 0.0 || bb == 0.0) 0f else (ab / sqrt(aa * bb)).toFloat()
     }
+}
+
+/** Die Rechenregeln der Stimmerkennung, ohne Android (prüfbar im Test). Alle Fingerabdrücke haben Länge 1. */
+internal object StimmVergleich {
+    /** Ab so vielen Stimmen hat eine Runde eine eigene Mitte; darunter wäre sie zu zufällig. */
+    private const val MIN_JE_RUNDE = 3
+
+    /**
+     * Ähnlichkeit zu Franks Proben: zur Mitte einer Trainingsrunde oder zu den drei ähnlichsten einzelnen Proben aller Runden, was
+     * höher ist. So passt ein schneller, leiser Ruf auch zu den schnellen, leisen Proben. Eine Mitte je Runde statt einer über alles:
+     * Proben aus dem Auto klingen anders als die aus dem ruhigen Zimmer, eine gemeinsame Mitte läge dazwischen und passte zu keinem.
+     * Deshalb macht eine weitere Runde den Wert nie schlechter. Derselbe Wert bestimmt die Schwelle ([geringsterEigener]).
+     */
+    fun wert(f: FloatArray, stimmen: List<FloatArray>, runden: List<Int>, ohne: Int = -1): Float {
+        val gruppen = stimmen.indices.filter { it != ohne }.groupBy { runden.getOrElse(it) { 1 } }.values
+        val gross = gruppen.filter { it.size >= MIN_JE_RUNDE }.ifEmpty { listOf(gruppen.flatten()) }
+        val mitte = gross.maxOf { g -> SprecherErkenner.kosinus(f, SprecherErkenner.normiert(mittel(g.map { stimmen[it] }))) }
+        val besteDrei = stimmen.indices.filter { it != ohne }.map { SprecherErkenner.kosinus(f, stimmen[it]) }.sortedDescending().take(3).average().toFloat()
+        return maxOf(mitte, besteDrei)
+    }
+
+    /** Wie ähnlich ist jede Probe den übrigen? Der geringste Wert davon. */
+    fun geringsterEigener(stimmen: List<FloatArray>, runden: List<Int>): Float = stimmen.indices.minOf { wert(stimmen[it], stimmen, runden, ohne = it) }
+
+    private fun mittel(s: List<FloatArray>): FloatArray = FloatArray(s.first().size) { k -> var x = 0.0; for (v in s) x += v[k]; (x / s.size).toFloat() }
 }

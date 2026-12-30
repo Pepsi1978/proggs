@@ -318,11 +318,7 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                     }
                 }
                 Unterzeile("Empfindlichkeit")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("niedrig" to "Niedrig", "normal" to "Normal", "hoch" to "Hoch", "sehr_hoch" to "Sehr hoch").forEach { (id, name) ->
-                        Chip(name, aktiv = e.weckwortEmpfindlichkeit == id) { vm.weckwortEmpfindlichkeit(id) }
-                    }
-                }
+                EmpfindlichkeitWahl(e.weckwortEmpfindlichkeit) { vm.weckwortEmpfindlichkeit(it) }
                 Text(
                     "Hoch: springt leichter an, auch bei deutscher Aussprache, und lässt die Stimmerkennung großzügiger urteilen. Sehr hoch: auch schnell, leise und verschliffen gesprochen, dafür öfter ohne Grund. Niedrig: nur bei deutlichem „$wort“.",
                     color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
@@ -336,54 +332,12 @@ fun EinstellungenBildschirm(vm: AppViewModel, tunnel: TunnelZustand, activity: C
                 // Stimmprofil: Jarvis springt nur noch auf Franks Stimme an.
                 val stimme by de.frank.jarvis.weckwort.Stimmprofil.stand.collectAsState()
                 val abgewiesen by de.frank.jarvis.weckwort.Weckwort.abgewiesen.collectAsState()
-                Unterzeile("Nur auf meine Stimme hören")
-                val anlernen = stimme.anlernen
-                when {
-                    anlernen != null -> {
-                        val ziel = de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL
-                        Zeile("Anlernen läuft", "Probe ${minOf(anlernen + 1, ziel)} von $ziel", f.primaer)
-                        // Je Probe Abstand, Richtung und Sprechweise: So lernt Jarvis deine Stimme nah, im Raum und von weitem,
-                        // schnell und langsam, leise und laut, auch wenn du vom Handy weg sprichst.
-                        val (abstand, anleitung) = anlernAnleitung(anlernen, wort)
-                        Text(
-                            if (hoertZu) "$abstand: $anleitung Nach jedem erkannten Mal kommt ein kurzer Ton, dann kurz warten und noch einmal. " +
-                                "Hörst du keinen Ton, etwas lauter oder einen Schritt näher."
-                            else "Jarvis hört gerade nicht zu (er liest vor oder nimmt auf). Sobald „Hört zu“ oben steht, kann es losgehen.",
-                            color = f.text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp),
-                        )
-                        Knopf("Abbrechen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { vm.stimmeAnlernenAbbrechen() }
-                    }
-                    stimme.proben > 0 || stimme.stimmen > 0 -> {
-                        Zeile("Stimmerkennung", if (stimme.stimmen > 0) "Aktiv" else "Nur Klangprofil", if (stimme.stimmen > 0) f.erfolg else f.primaer)
-                        Text(
-                            if (stimme.stimmen > 0) "Jarvis kennt deinen Stimm-Fingerabdruck (${stimme.stimmen} Proben, nah bis fünf Meter). Nach dem Weckwort prüft er, ob wirklich du sprichst; " +
-                                "andere Menschen, Fernseher und Radio weist er ab, auch wenn sie „$wort“ sagen." +
-                                (stimme.letzteStimme?.let { s -> " Zuletzt: Übereinstimmung ${(s * 100).toInt()} %, nötig ${((stimme.stimmSchwelle ?: 0f) * 100).toInt()} %." } ?: "") +
-                                (if (stimme.stimmen < de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL) " Bitte neu anlernen: Mit ${de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL} Proben (schnell, leise, aus allen Richtungen) erkennt Jarvis dich viel sicherer." else "")
-                            else "Angelernt mit ${stimme.proben} Proben für „$wort“ (Klangprofil, unterscheidet Wörter, aber Menschen nur teilweise). " +
-                                "Neu anlernen, dann lernt Jarvis auch deinen Stimm-Fingerabdruck.",
-                            color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-                        )
-                        abgewiesen?.let { t ->
-                            val zeit = java.time.Instant.ofEpochMilli(t.zeitpunkt).atZone(java.time.ZoneId.systemDefault())
-                                .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM., HH:mm 'Uhr'"))
-                            Text("Zuletzt abgewiesen: $zeit", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                        }
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Knopf("Neu anlernen", Modifier.weight(1f), haupt = false) { vm.stimmeAnlernen() }
-                            Knopf("Löschen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { vm.stimmeLoeschen() }
-                        }
-                    }
-                    else -> {
-                        Text(
-                            "Sag fünfzehnmal „$wort“: fünfmal nah, fünfmal aus etwa zwei Metern, fünfmal aus etwa fünf Metern, mal schnell, mal langsam, leise, laut und " +
-                                "aus verschiedenen Richtungen; Jarvis sagt dir jedes Mal, wie. Er lernt deinen Stimm-Fingerabdruck und springt danach nur noch auf deine " +
-                                "Stimme an, auch schnell gesprochen, von weitem und bei Lärm. Dauert drei Minuten.",
-                            color = f.textSchwach, fontSize = 13.sp,
-                        )
-                        Knopf("Stimme anlernen", Modifier.padding(top = 10.dp).fillMaxWidth()) { vm.stimmeAnlernen() }
-                    }
-                }
+                StimmTraining(
+                    stimme, wort, hoertZu,
+                    wirkung = "Danach springt Jarvis nur noch auf deine Stimme an",
+                    abgewiesenUm = abgewiesen?.zeitpunkt,
+                    starten = { vm.stimmeAnlernen() }, abbrechen = { vm.stimmeAnlernenAbbrechen() }, zuruecksetzen = { vm.stimmeLoeschen() },
+                )
             }
         }
 
@@ -1012,7 +966,7 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
     val wort = e.claudeWort
     Bereich("Claude-Weckwort", aufklappbar = false) {
         Text("Sag bei entsperrtem Gerät „$wort“. Jarvis öffnet einen neuen Chat in Claude und drückt dort die Sprachtaste. Sobald Claude zuhört, kannst du die App wechseln. " +
-            "Erkannt wird es mit derselben Weckwort-Technik wie Jarvis' eigene Phrase, gleichzeitig mit Jarvis.", color = f.textLeise, fontSize = 14.sp)
+            "Erkannt wird es mit demselben Modell und denselben Regeln wie Jarvis' eigene Phrase, gleichzeitig mit Jarvis.", color = f.textLeise, fontSize = 14.sp)
         val konflikt = e.claudeKonflikt
         val an = e.claudeWeckwort
         Zeile("Auf „$wort“ hören", when {
@@ -1056,7 +1010,7 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
         var phrase by rememberSaveable { mutableStateOf(e.claudePhrase) }
         Text(
             "Aktiv: „${e.claudePhrase}“. Das Modell kennt nur englische Laute: Sprich das Wort englisch aus. " +
-                "Drei Wörter mit verschiedenen Anfangslauten erkennt es am sichersten. Wie leicht es anspringt, stellst du bei Jarvis unter Empfindlichkeit ein; sie gilt für beide.",
+                "Drei Wörter mit verschiedenen Anfangslauten erkennt es am sichersten.",
             color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
         )
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1070,49 +1024,110 @@ private fun ClaudeEinstellungen(vm: AppViewModel, activity: ComponentActivity) {
             }
         }
 
-        // Stimmprofil für das Claude-Weckwort: derselbe Ablauf wie bei Jarvis (15 Proben), in eigener Datei.
-        Unterzeile("Nur auf meine Stimme hören")
-        val anlernen = claudeProfil.anlernen
-        when {
-            anlernen != null -> {
-                val ziel = de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL
-                Zeile("Anlernen läuft", "Probe ${minOf(anlernen + 1, ziel)} von $ziel", f.primaer)
-                val (abstand, anleitung) = anlernAnleitung(anlernen, wort)
-                Text(
-                    if (hoert) "$abstand: $anleitung Nach jedem erkannten Mal kommt ein kurzer Ton, dann kurz warten und noch einmal. " +
-                        "Hörst du keinen Ton, etwas lauter oder einen Schritt näher. Claude startet beim Anlernen nicht."
-                    else "Jarvis hört gerade nicht zu (er liest vor oder nimmt auf). Sobald „Hört zu“ oben steht, kann es losgehen.",
-                    color = f.text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp),
-                )
-                Knopf("Abbrechen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { vm.claudeStimmeAnlernenAbbrechen() }
-            }
-            claudeProfil.proben > 0 || claudeProfil.stimmen > 0 -> {
-                Zeile("Stimmerkennung", if (claudeProfil.stimmen > 0) "Aktiv" else "Unvollständig", if (claudeProfil.stimmen > 0) f.erfolg else f.primaer)
-                Text(
-                    if (claudeProfil.stimmen > 0) "Jarvis kennt deinen Stimm-Fingerabdruck für „$wort“ (${claudeProfil.stimmen} Proben, nah bis fünf Meter). Nach dem Wort prüft er, ob wirklich du sprichst; " +
-                        "andere Menschen, Fernseher und Radio weist er ab, auch wenn sie „$wort“ sagen." +
-                        (claudeProfil.letzteStimme?.let { s -> " Zuletzt: Übereinstimmung ${(s * 100).toInt()} %, nötig ${((claudeProfil.stimmSchwelle ?: 0f) * 100).toInt()} %." } ?: "") +
-                        (if (claudeProfil.stimmen < de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL) " Bitte neu anlernen: Mit ${de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL} Proben (schnell, leise, aus allen Richtungen) erkennt Jarvis dich viel sicherer." else "")
-                    else "Beim Anlernen von „$wort“ kam zu wenig Sprache für den Stimm-Fingerabdruck an. Bis du neu anlernst, prüft Jarvis Claude-Rufe mit deinem Jarvis-Profil. " +
-                        "Bitte neu anlernen, etwas deutlicher oder näher.",
-                    color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-                )
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Knopf("Neu anlernen", Modifier.weight(1f), haupt = false) { vm.claudeStimmeAnlernen() }
-                    Knopf("Löschen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { vm.claudeStimmeLoeschen() }
-                }
-            }
-            else -> {
-                Text(
-                    "Sag fünfzehnmal „$wort“: fünfmal nah, fünfmal aus etwa zwei Metern, fünfmal aus etwa fünf Metern, mal schnell, mal langsam, leise, laut und " +
-                        "aus verschiedenen Richtungen; Jarvis sagt dir jedes Mal, wie. Er lernt deinen Stimm-Fingerabdruck für dieses Wort und startet Claude danach nur noch auf deine " +
-                        "Stimme, auch schnell gesprochen, von weitem und bei Lärm. Dauert drei Minuten.",
-                    color = f.textSchwach, fontSize = 13.sp,
-                )
-                Knopf("Stimme anlernen", Modifier.padding(top = 10.dp).fillMaxWidth()) { vm.claudeStimmeAnlernen() }
-            }
+        Unterzeile("Empfindlichkeit")
+        EmpfindlichkeitWahl(e.claudeEmpfindlichkeit) { vm.claudeEmpfindlichkeit(it) }
+        Text(
+            "Gilt nur für „$wort“; bis du hier etwas wählst, gilt die Stufe von Jarvis. Hoch: springt leichter an, auch bei Fahrgeräusch, und lässt die Stimmerkennung großzügiger urteilen. " +
+                "Sehr hoch: auch schnell, leise und verschliffen, dafür öfter ohne Grund. Niedrig: nur bei deutlichem „$wort“.",
+            color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+
+        // Stimmprofil für das Claude-Weckwort: derselbe Ablauf wie bei Jarvis, in eigener Datei.
+        StimmTraining(
+            claudeProfil, wort, hoert,
+            wirkung = "Danach startet Claude nur noch auf deine Stimme. Bis dahin prüft Jarvis Claude-Rufe mit deinem Jarvis-Training, das erkennt dich hier viel schlechter",
+            abgewiesenUm = null,
+            starten = { vm.claudeStimmeAnlernen() }, abbrechen = { vm.claudeStimmeAnlernenAbbrechen() }, zuruecksetzen = { vm.claudeStimmeLoeschen() },
+        )
+    }
+}
+
+/** Die vier Stufen der Weckwort-Empfindlichkeit (Jarvis und Claude gleich). */
+@Composable
+private fun EmpfindlichkeitWahl(aktiv: String, waehlen: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("niedrig" to "Niedrig", "normal" to "Normal", "hoch" to "Hoch", "sehr_hoch" to "Sehr hoch").forEach { (id, name) ->
+            Chip(name, aktiv = aktiv == id) { waehlen(id) }
         }
     }
+}
+
+/**
+ * „Nur auf meine Stimme hören“ für ein Weckwort (Jarvis und Claude gleich): Stand mit Proben und Runden, jederzeit eine weitere
+ * Runde, die zu den vorhandenen Proben hinzukommt, und das vollständige Zurücksetzen (mit Nachfrage).
+ */
+@Composable
+private fun StimmTraining(
+    stand: de.frank.jarvis.weckwort.StimmprofilSpeicher.Stand, wort: String, hoert: Boolean, wirkung: String, abgewiesenUm: Long?,
+    starten: () -> Unit, abbrechen: () -> Unit, zuruecksetzen: () -> Unit,
+) {
+    val f = LocalFarben.current
+    val ziel = de.frank.jarvis.weckwort.Stimmprofil.ANLERN_ZIEL
+    var nachfrage by remember { mutableStateOf(false) }
+    Unterzeile("Nur auf meine Stimme hören")
+    val vorhanden = stand.proben > 0 || stand.stimmen > 0
+    val umfang = "${stand.proben} Proben aus ${if (stand.runden == 1) "1 Runde" else "${stand.runden} Runden"}"
+    val anlernen = stand.anlernen
+    when {
+        anlernen != null -> {
+            Zeile("Runde ${stand.runden + 1} läuft", "Probe ${minOf(anlernen + 1, ziel)} von $ziel", f.primaer)
+            // Erste Runde: nah, im Raum und von weitem. Jede weitere dort, wo Frank gerade ist (etwa im Auto): nur die Sprechweise wechselt.
+            val (abstand, anleitung) = if (stand.runden == 0) anlernAnleitung(anlernen, wort) else weitereAnleitung(anlernen, wort)
+            Text(
+                if (hoert) "$abstand: $anleitung Nach jedem erkannten Mal kommt ein kurzer Ton, dann kurz warten und noch einmal. " +
+                    "Hörst du keinen Ton, etwas lauter oder näher." + (if (stand.runden > 0) " Deine bisherigen Proben ($umfang) bleiben, auch wenn du abbrichst." else "")
+                else "Jarvis hört gerade nicht zu (er liest vor oder nimmt auf). Sobald „Hört zu“ oben steht, kann es losgehen.",
+                color = f.text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            Knopf("Runde abbrechen", Modifier.padding(top = 10.dp).fillMaxWidth(), haupt = false) { abbrechen() }
+        }
+        vorhanden -> {
+            Zeile("Stimmerkennung", if (stand.stimmen > 0) "Aktiv" else "Unvollständig", if (stand.stimmen > 0) f.erfolg else f.primaer)
+            Zeile("Training", umfang, f.text)
+            Text(
+                (if (stand.stimmen > 0) "Alle Proben zusammen gelten für „$wort“; in ${stand.stimmen} davon steckt dein Stimm-Fingerabdruck. Andere Menschen, Fernseher und Radio weist Jarvis ab." +
+                    (stand.letzteStimme?.let { s -> " Zuletzt: Übereinstimmung ${(s * 100).toInt()} %, nötig ${((stand.stimmSchwelle ?: 0f) * 100).toInt()} %." } ?: "")
+                else "Bisher kam zu wenig Sprache für den Stimm-Fingerabdruck an. Bitte eine weitere Runde, etwas deutlicher oder näher.") +
+                    " Eine weitere Runde kommt dazu und ersetzt nichts: Mach sie dort, wo „$wort“ schlecht ankommt, zum Beispiel im Auto mit laufender Klimaanlage (im Stand oder als Beifahrer).",
+                color = f.textSchwach, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            abgewiesenUm?.let { um ->
+                val zeit = java.time.Instant.ofEpochMilli(um).atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM., HH:mm 'Uhr'"))
+                Text("Zuletzt abgewiesen: $zeit", color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+            if (nachfrage) {
+                Text("Wirklich alle $umfang für „$wort“ löschen? Das lässt sich nicht zurückholen.", color = f.gefahr, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Knopf("Behalten", Modifier.weight(1f), haupt = false) { nachfrage = false }
+                    Knopf("Alles löschen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { nachfrage = false; zuruecksetzen() }
+                }
+            } else {
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Knopf("Weitere Runde", Modifier.weight(1f)) { starten() }
+                    Knopf("Zurücksetzen", Modifier.weight(1f), haupt = false, farbe = f.gefahr) { nachfrage = true }
+                }
+            }
+        }
+        else -> {
+            Text(
+                "Sag fünfzehnmal „$wort“: fünfmal nah, fünfmal aus etwa zwei Metern, fünfmal aus etwa fünf Metern, mal schnell, mal langsam, leise, laut und " +
+                    "aus verschiedenen Richtungen; Jarvis sagt dir jedes Mal, wie. $wirkung. Dauert drei Minuten. " +
+                    "Weitere Runden, etwa im Auto, kannst du jederzeit anhängen.",
+                color = f.textSchwach, fontSize = 13.sp,
+            )
+            Knopf("Stimme anlernen", Modifier.padding(top = 10.dp).fillMaxWidth()) { starten() }
+        }
+    }
+}
+
+/** Anleitung je Probe ab der zweiten Runde: Frank bleibt, wo er ist (Auto, Küche, Sofa), nur die Sprechweise wechselt. */
+private fun weitereAnleitung(anlernen: Int, wort: String): Pair<String, String> = when (anlernen % 5) {
+    0 -> "Normal" to "Bleib, wo du bist, mit den Geräuschen um dich, und sag „$wort“ wie sonst auch."
+    1 -> "Schnell" to "Sag „$wort“ schnell, in einem Zug."
+    2 -> "Laut" to "Sag „$wort“ lauter, gegen das Geräusch an."
+    3 -> "Beiläufig" to "Sag „$wort“ beiläufig, den Blick nach vorn statt zum Handy."
+    else -> "Langsam" to "Sag „$wort“ langsam und deutlich."
 }
 
 /**

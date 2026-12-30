@@ -121,6 +121,23 @@ object Funktionsdatei {
         return (bisher + (jetzt - vorher)).filter { it in jetzt }.toSet()
     }
 
+    /**
+     * Setzt [neue] Zeilen an den Anfang von [bereich] und nimmt überholte weg: alle Punkte, die mit einer der [alt]-Vorsilben beginnen,
+     * egal in welchem Bereich, außer Franks eigenen ([manuelle]). Fehlt der Bereich, kommt er ans Ende.
+     */
+    fun zeilenNachtragen(text: String, bereich: String, neue: List<String>, alt: List<String>, manuelle: Set<String> = emptySet()): String {
+        val zeilen = text.replace("\r\n", "\n").trimEnd().lines()
+            .filterNot { z -> z !in neue && alt.any { z.trim().startsWith(it) } && normal(z) !in manuelle }.toMutableList()
+        val fehlt = neue.filter { n -> zeilen.none { normal(it) == normal(n) } }
+        val kopf = zeilen.indexOfFirst { istBereich(it) && bereichsName(it).equals(bereich, ignoreCase = true) }
+        if (kopf < 0) zeilen += listOf("", "## $bereich", "") + fehlt
+        else {
+            val nach = if (zeilen.getOrNull(kopf + 1)?.isBlank() == true) kopf + 2 else { zeilen.add(kopf + 1, ""); kopf + 2 }
+            zeilen.addAll(nach, fehlt)
+        }
+        return zeilen.joinToString("\n") + "\n"
+    }
+
     // ---------------------------------------------------------------- Operationen
 
     /** Die Operationen aus der Antwort des Modells; alles Unlesbare fällt weg (dann bleibt die Übersicht unverändert). */

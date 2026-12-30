@@ -154,7 +154,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "lernbericht_antworten (bericht_id, schluessel, was: behalten, entfernen, wiederherstellen), notiz_loeschen (notiz: Nummer der Gesprächsnotiz), aktivitaeten_loeschen, " +
                 "logbuch_exportieren (nach Download/Jarvis), funktionen_einarbeiten, funktionen_rueckgaengig, abmelden (dienst: claude_console, google, claude_ai, kimi, chatgpt, suno), " +
                 "suno_neu_lesen, stimme_anlernen, stimme_anlernen_abbrechen, stimmprofil_loeschen, claude_stimme_anlernen, claude_stimme_anlernen_abbrechen, " +
-                "claude_stimmprofil_loeschen (Claude-Aktivierungswort: „Lern mein Claude-Weckwort an“ → claude_stimme_anlernen), offline_modell_herunterladen, offline_modell_loeschen, cloud_sicherung_jetzt, " +
+                "claude_stimmprofil_loeschen, stimmtraining_stand (Stimmtraining je Weckwort, ohne claude_ = Jarvis-Weckwort: jede Runde mit 15 Proben kommt zu den vorhandenen dazu, loeschen setzt alles zurück; " +
+                "„Lern mein Claude-Weckwort an“, „Noch eine Runde für Hey Claude“ → claude_stimme_anlernen; „Weitere Trainingsrunde für dein Weckwort“ → stimme_anlernen; „Wie viele Stimmproben habe ich?“ → stimmtraining_stand), offline_modell_herunterladen, offline_modell_loeschen, cloud_sicherung_jetzt, " +
                 "fehler_an_programmierer (Fehler aus der Aktivität sofort als Reparaturauftrag senden, ohne Rückfrage; fehler: Wort aus dem Eintrag, ohne = der neueste Fehler: " +
                 "„Schick den letzten Fehler an den Programmierer“, „Lass den Fehler bei der Tagesauswertung reparieren“), " +
                 "alle_fehler_an_programmierer (alle offenen, noch nicht übergebenen Fehler zusammen in einem Auftrag und einer Session, ohne Rückfrage: " +
@@ -165,7 +166,7 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 "aktion" to text("Was geschehen soll.", listOf(
                     "tagesauswertung_jetzt", "lernlauf_starten", "lernberichte", "lernbericht_antworten", "notiz_loeschen", "aktivitaeten_loeschen", "logbuch_exportieren",
                     "funktionen_einarbeiten", "funktionen_rueckgaengig", "abmelden", "suno_neu_lesen", "stimme_anlernen", "stimme_anlernen_abbrechen", "stimmprofil_loeschen",
-                    "claude_stimme_anlernen", "claude_stimme_anlernen_abbrechen", "claude_stimmprofil_loeschen",
+                    "claude_stimme_anlernen", "claude_stimme_anlernen_abbrechen", "claude_stimmprofil_loeschen", "stimmtraining_stand",
                     "offline_modell_herunterladen", "offline_modell_loeschen", "cloud_sicherung_jetzt", "fehler_an_programmierer", "alle_fehler_an_programmierer", "fehler_bearbeitet", "meldung_probe", "entscheidungen_vorlesen", "schnellstart_hinzufuegen", "schnellstart_entfernen",
                 )),
                 "dienst" to text("Nur abmelden.", listOf("claude_console", "google", "claude_ai", "kimi", "chatgpt", "suno")),
@@ -186,8 +187,8 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
                 when (a.optString("aktion")) {
                     "notiz_loeschen" -> "Gesprächsnotiz ${a.optString("notiz")} aus dem Gedächtnis"
                     "aktivitaeten_loeschen" -> "alle Einträge unter Aktivität"
-                    "stimmprofil_loeschen" -> "das angelernte Stimmprofil für Hey Jarvis"
-                    "claude_stimmprofil_loeschen" -> "das angelernte Stimmprofil für das Claude-Weckwort"
+                    "stimmprofil_loeschen" -> "das ganze Stimmtraining für das Jarvis-Weckwort (${stimmUmfang(de.frank.jarvis.weckwort.Stimmprofil)})"
+                    "claude_stimmprofil_loeschen" -> "das ganze Stimmtraining für das Claude-Weckwort (${stimmUmfang(de.frank.jarvis.weckwort.ClaudeStimmprofil)})"
                     "offline_modell_loeschen" -> "das heruntergeladene Offline-Sprachmodell"
                     "schnellstart_entfernen" -> "die App ${a.optString("app")} aus dem Schnellstart"
                     "lernbericht_antworten" -> if (a.optString("was") == "entfernen") "einen gelernten Eintrag aus dem Gedächtnis (Lernbericht ${a.optString("bericht_id")})" else null
@@ -606,6 +607,17 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
 
     // ---- Wartung ----
 
+    private fun stimmUmfang(p: de.frank.jarvis.weckwort.StimmprofilSpeicher): String = p.stand.value.let { s ->
+        if (s.proben == 0) "noch nicht trainiert" else "${s.proben} Proben aus ${if (s.runden == 1) "einer Runde" else "${s.runden} Runden"}"
+    }
+
+    /** Antwort nach dem Start einer Trainingsrunde (Jarvis oder Claude). */
+    private fun anlernErgebnis(p: de.frank.jarvis.weckwort.StimmprofilSpeicher, wort: String, ort: String): Ergebnis = when {
+        p.lerntAn -> Ergebnis("Trainingsrunde ${p.stand.value.runden + 1} läuft: Frank soll jetzt fünfzehnmal „$wort“ sagen, bisher ${stimmUmfang(p)}, die neuen kommen dazu; der Fortschritt steht in $ort.")
+        p.voll -> Ergebnis("Mehr Runden passen nicht hinein (${stimmUmfang(p)}); erst nach dem Zurücksetzen geht es weiter.", fehler = true)
+        else -> Ergebnis("Zum Anlernen bitte zuerst das Weckwort „$wort“ einschalten und das Mikrofon erlauben.", fehler = true)
+    }
+
     private suspend fun wartung(a: JSONObject): Ergebnis {
         return when (val aktion = a.optString("aktion")) {
             "tagesauswertung_jetzt" -> { de.frank.jarvis.dienst.JarvisDienst.auswerten(app, "per Sprache"); Ergebnis("Die Tagesauswertung entsteht jetzt im Hintergrund (ein bis drei Minuten).") }
@@ -650,20 +662,23 @@ class AppBedienungFaehigkeit(private val context: Context) : Faehigkeit {
             }
             "suno_neu_lesen" -> { de.frank.jarvis.suno.SunoKonto.aktualisierenStarten(app); Ergebnis("Suno-Werkzeuge werden neu gelesen.") }
             "stimme_anlernen" -> withContext(Dispatchers.Main) {
+                val e = de.frank.jarvis.data.Einstellungen.get(app)
                 AppViewModel.hole(app).stimmeAnlernen()
-                if (de.frank.jarvis.weckwort.Stimmprofil.lerntAn) Ergebnis("Anlernen läuft: Frank soll jetzt einige Male „Hey Jarvis“ sagen; der Fortschritt steht in Einstellungen → Stimme.")
-                else Ergebnis("Zum Anlernen bitte zuerst „Hey Jarvis“ einschalten und das Mikrofon erlauben.", fehler = true)
+                anlernErgebnis(de.frank.jarvis.weckwort.Stimmprofil, if (e.weckwortArt == "phrase") e.weckwortPhrase else "Hey Jarvis", "Einstellungen → Stimme")
             }
-            "stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).stimmeAnlernenAbbrechen() }; Ergebnis("Anlernen abgebrochen.") }
-            "stimmprofil_loeschen" -> { withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.Stimmprofil.loeschen() }; Ergebnis("Stimmprofil gelöscht; „Hey Jarvis“ reagiert wieder auf jede Stimme, bis du neu anlernst.") }
+            "stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).stimmeAnlernenAbbrechen() }; Ergebnis("Runde abgebrochen; die vorhandenen Proben bleiben.") }
+            "stimmprofil_loeschen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).stimmeLoeschen() }; Ergebnis("Stimmtraining für das Jarvis-Weckwort zurückgesetzt; es reagiert wieder auf jede Stimme, bis du neu anlernst.") }
             "claude_stimme_anlernen" -> withContext(Dispatchers.Main) {
                 AppViewModel.hole(app).claudeStimmeAnlernen()
-                val wort = de.frank.jarvis.data.Einstellungen.get(app).claudeWort
-                if (de.frank.jarvis.weckwort.ClaudeStimmprofil.lerntAn) Ergebnis("Anlernen läuft: Frank soll jetzt fünfzehnmal „$wort“ sagen; der Fortschritt steht in Einstellungen → Stimme → Claude.")
-                else Ergebnis("Zum Anlernen bitte zuerst das Claude-Weckwort einschalten und das Mikrofon erlauben.", fehler = true)
+                anlernErgebnis(de.frank.jarvis.weckwort.ClaudeStimmprofil, de.frank.jarvis.data.Einstellungen.get(app).claudeWort, "Einstellungen → Stimme → Claude")
             }
-            "claude_stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).claudeStimmeAnlernenAbbrechen() }; Ergebnis("Anlernen des Claude-Weckworts abgebrochen.") }
-            "claude_stimmprofil_loeschen" -> { withContext(Dispatchers.Main) { de.frank.jarvis.weckwort.ClaudeStimmprofil.loeschen() }; Ergebnis("Claude-Stimmprofil gelöscht; das Claude-Weckwort prüft wieder mit dem Jarvis-Profil, bis du neu anlernst.") }
+            "claude_stimme_anlernen_abbrechen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).claudeStimmeAnlernenAbbrechen() }; Ergebnis("Runde für das Claude-Weckwort abgebrochen; die vorhandenen Proben bleiben.") }
+            "claude_stimmprofil_loeschen" -> { withContext(Dispatchers.Main) { AppViewModel.hole(app).claudeStimmeLoeschen() }; Ergebnis("Stimmtraining für das Claude-Weckwort zurückgesetzt; es prüft wieder mit dem Jarvis-Training, bis du neu anlernst.") }
+            "stimmtraining_stand" -> {
+                val e = de.frank.jarvis.data.Einstellungen.get(app)
+                Ergebnis("Jarvis-Weckwort „${if (e.weckwortArt == "phrase") e.weckwortPhrase else "Hey Jarvis"}“: ${stimmUmfang(de.frank.jarvis.weckwort.Stimmprofil)}. " +
+                    "Claude-Weckwort „${e.claudeWort}“: ${stimmUmfang(de.frank.jarvis.weckwort.ClaudeStimmprofil)}.")
+            }
             "offline_modell_herunterladen" -> {
                 withContext(Dispatchers.Main) { AppViewModel.hole(app).parakeetHerunterladen() }
                 Ergebnis("Das Offline-Sprachmodell lädt im Hintergrund herunter (einige hundert MB); der Fortschritt steht in Einstellungen → Stimme.")

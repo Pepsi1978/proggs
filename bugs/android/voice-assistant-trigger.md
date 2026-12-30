@@ -308,6 +308,14 @@ Diagnose: `adb logcat -d --pid=$(adb shell pidof de.frank.jarvis) | grep Stimmpr
 
 Quellen (extern) sind [Voice Relay](https://github.com/lperezmo/voice-relay-android/blob/f586984bd0383c514befe7aa12ab0731396e8893/app/src/main/kotlin/com/lperezmo/voicerelay/WakeWord.kt) und [Hey Claude Android](https://github.com/serifdrms/hey-claude-android). Lokaler Befund aus Android-Manifest und Shortcut-Daten.
 
+## §21 — Weckwort im Auto taub: Spotter, Varianten und Stimmprofil getrennt messen ⭐ SELBST ERLEBT (Jarvis, 30.12.2026)
+
+**Symptom** „Hey Claude“ startet bei Fahrgeräusch und Klimaanlage oft nicht.
+**Ursache 1 (Stimme)** Protokoll: 280 von 376 Treffern abgewiesen (0,2–0,45 bei Schwelle 0,45), weil gegen Proben der Jarvis-Phrase geprüft wurde. **Abhilfe** Eigenes Training in ergänzenden Runden; je Runde eine eigene Mitte (Wert = max aus Rundenmitten und Top-3), sonst verwässern Auto-Proben die ruhigen.
+**Ursache 2 (Spotter)** Künstliches Fahrgeräusch, 30 synthetische Rufe, SNR ruhig/10/5/0 dB im Sprachband: Schwelle 0,18 traf 11/5/3/1, Schwelle 0,06 mit Boost 3 traf 25/14/8/3. Hochpass 140 Hz (nur im Lärm) bei 0 dB 7 statt 3, ohne mehr Fehltreffer.
+**Falle** Die Variante „A CLOUD“ (verschlucktes „Hey“) verursachte bei zwei Wörtern über die Hälfte aller Fehltreffer (160 statt 65 in 10 min absichtlich ähnlichem Deutsch), ohne Rufe zu gewinnen. Bei drei Wörtern unkritisch.
+**Grenze** Synthetische Stimmen, kein echtes Auto; der Stimmfilter ist in den Fehltreffer-Zahlen nicht enthalten. sherpa-onnx am Mac: `uv venv -p 3.13`, für Python 3.15 gibt es kein Rad.
+
 ## 🔗 Verwandte Almanache (siehe auch)
 
 Diese Bereiche ueberschneiden sich mit diesem Almanach — bei Arbeit hier oft ebenfalls relevant. Wird einer von ihnen vom bug-almanac-guard getriggert, lohnt sich meist ein Blick (mindestens Kurzcheck) auch hier:

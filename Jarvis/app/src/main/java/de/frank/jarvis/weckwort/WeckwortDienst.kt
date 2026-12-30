@@ -96,6 +96,8 @@ class WeckwortDienst : Service() {
     private var claudeErkennerStand = -1
     /** Das Claude-Weckwort wie Jarvis' eigene Phrase: Tokens, Aussprache-Varianten und (nur bei der Vorgabe) „Hey Cloud“. */
     private var claudeTokens: String? = null
+    /** Spotter-Schwelle aus der eigenen Empfindlichkeit des Claude-Weckworts. */
+    private var claudeSchwelle = 0.25f
     private var claudeVarianten: List<String> = emptyList()
     private var claudeWeitere: List<String> = emptyList()
 
@@ -213,8 +215,9 @@ class WeckwortDienst : Service() {
         claudeTokens = PhrasenTokens.zerlege(this, claudePhrase) ?: PhrasenTokens.zerlege(this, Einstellungen.CLAUDE_PHRASE_STANDARD)
         claudeVarianten = PhrasenTokens.varianten(this, claudePhrase)
         claudeWeitere = if (claudePhrase == Einstellungen.CLAUDE_PHRASE_STANDARD) listOfNotNull(PhrasenTokens.zerlege(this, "HEY CLOUD")) else emptyList()
-        ClaudeStimmprofil.schwellenAbzug = e.weckwortStimmAbzug
-        ClaudeStimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
+        claudeSchwelle = PhrasenErkenner.schwelleFuer(e.claudeEmpfindlichkeit)
+        ClaudeStimmprofil.schwellenAbzug = e.claudeStimmAbzug
+        ClaudeStimmprofil.empfindlichkeitSetzen(e.claudeEmpfindlichkeit)
         ClaudeStimmprofil.schluesselSetzen("claude:$claudePhrase")
         // Claude aus (auch durch Überschneidung mit Jarvis): Ein laufendes Claude-Anlernen endet, sonst hielte es Anker und Verstärkung gedrosselt.
         if (!e.claudeAktiviert && ClaudeStimmprofil.lerntAn) ClaudeStimmprofil.anlernenAbbrechen()
@@ -243,6 +246,7 @@ class WeckwortDienst : Service() {
         val claudeAn = e.claudeAktiviert
         val claudeWort = e.claudeWort
         val tokensClaude = claudeTokens
+        val schwelleClaude = claudeSchwelle
         val variantenClaude = claudeVarianten
         val weitereClaude = claudeWeitere
         val vorher = letzterFaden
@@ -280,7 +284,7 @@ class WeckwortDienst : Service() {
                 }
                 if (!claudeAn) null
                 else claudeErkenner ?: runCatching {
-                    PhrasenErkenner(this, requireNotNull(tokensClaude), schwelle, variantenClaude, weitereClaude)
+                    PhrasenErkenner(this, requireNotNull(tokensClaude), schwelleClaude, variantenClaude, weitereClaude)
                 }.onFailure {
                     ClaudeSprachchat.status.value = "Das Modell für „$claudeWort“ konnte nicht geladen werden."
                     Logbuch.fehler("Hey Claude", it)
@@ -637,16 +641,14 @@ class WeckwortDienst : Service() {
                     continue
                 }
                 if (claude != null && !anlernen && !Weckwort.nurHandy) {
-                    // Mit eigenem Claude-Stimmprofil gilt genau Jarvis' Logik: Schwelle je Empfindlichkeit (mit Stimmerkennung um den
-                    // Sprecher-Bonus tiefer, samt Aussprache-Varianten), Stimmprüfung mit Einzelruf und Nachdruck. Ohne bleibt es beim
-                    // bisherigen Rückfall: feste Schwellen und Franks Jarvis-Profil mit den tieferen Claude-Böden.
+                    // Der Spotter läuft immer genau wie bei Jarvis' eigener Phrase: Schwelle aus der (eigenen) Empfindlichkeit, mit Stimmerkennung
+                    // um den Sprecher-Bonus tiefer und samt Aussprache-Varianten. Nur die Stimmprüfung unterscheidet sich: Mit eigenem
+                    // Claude-Stimmprofil Jarvis' Logik, ohne prüft sie gegen Franks Jarvis-Profil mit den tieferen Claude-Böden.
                     val eigenesProfil = ClaudeStimmprofil.stimmeAktiv
                     val claudeMitStimme = eigenesProfil && spr != null
                     claude.zusatz = handyFaktor
-                    if (eigenesProfil) {
-                        if (claudeMitStimme) claude.einstellen((phrasenSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(PhrasenErkenner.SCHWELLE_MIN), breit = true)
-                        else claude.einstellen(phrasenSchwelle, breit = false)
-                    } else claude.einstellen(if (mitStimme) 0.18f else 0.25f, breit = mitStimme, varianten = false)
+                    if (claudeMitStimme || (!eigenesProfil && mitStimme)) claude.einstellen((claudeSchwelle - PhrasenErkenner.SPRECHER_BONUS).coerceAtLeast(PhrasenErkenner.SCHWELLE_MIN), breit = true)
+                    else claude.einstellen(claudeSchwelle, breit = false)
                     var erkannt = false
                     if (uebersprungen > 0 || ((laut || stimmeImLaerm) && stilleVorher >= FRISCH_NACH_STILLE)) {
                         claude.zuruecksetzen()
@@ -1079,9 +1081,9 @@ class WeckwortDienst : Service() {
             Weckwort.schwelle = e.weckwortSchwelle
             Stimmprofil.schwellenAbzug = e.weckwortStimmAbzug
             Stimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
-            ClaudeStimmprofil.schwellenAbzug = e.weckwortStimmAbzug
-            ClaudeStimmprofil.empfindlichkeitSetzen(e.weckwortEmpfindlichkeit)
-            // Das Claude-Weckwort nutzt dieselbe Phrasen-Schwelle wie Jarvis' eigene Phrase.
+            ClaudeStimmprofil.schwellenAbzug = e.claudeStimmAbzug
+            ClaudeStimmprofil.empfindlichkeitSetzen(e.claudeEmpfindlichkeit)
+            // Auch das Claude-Weckwort bekommt seine Schwelle beim Anlegen (eigene Empfindlichkeit oder, ohne Wahl, die von Jarvis).
             if (e.weckwortArt == "phrase" || e.claudeAktiviert) neuLaden(context)
         }
         /** Silero-Werte: ab hier zählt ein Rahmen im Lärm als Stimme (Stille-Filter) bzw. für den Fingerabdruck. */

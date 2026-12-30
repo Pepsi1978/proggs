@@ -61,8 +61,6 @@ class PhrasenErkenner(
     /** Breit: Phrase samt Aussprache-Varianten und stärkerem Boost (nur mit Stimmerkennung). */
     var breit = false
         private set
-    /** Aussprache-Varianten mitnehmen (Vorgabe: im breiten Modus). */
-    private var mitVarianten = false
     private var zeile = zeilen()
     private var strom: OnlineStream = spotter.createStream(zeile)
     private val puffer = FloatArray(WeckwortErkenner.BLOCK)
@@ -77,15 +75,14 @@ class PhrasenErkenner(
      */
     private fun zeilen(): String {
         val boost = if (breit) BOOST_BREIT else BOOST
-        return (listOf(tokens) + weiterePhrasen + if (mitVarianten) varianten else emptyList()).distinct().joinToString("/") { "$it :$boost #$schwelle" }
+        return (listOf(tokens) + weiterePhrasen + if (breit) varianten else emptyList()).distinct().joinToString("/") { "$it :$boost #$schwelle" }
     }
 
     /** Schwelle und Breite einstellen; eine Änderung gilt ab sofort (neuer Strom). */
-    fun einstellen(schwelle: Float, breit: Boolean, varianten: Boolean = breit) {
-        if (schwelle == this.schwelle && breit == this.breit && varianten == mitVarianten) return
+    fun einstellen(schwelle: Float, breit: Boolean) {
+        if (schwelle == this.schwelle && breit == this.breit) return
         this.schwelle = schwelle
         this.breit = breit
-        mitVarianten = varianten
         zeile = zeilen()
         zuruecksetzen()
     }
@@ -94,7 +91,15 @@ class PhrasenErkenner(
     fun zuruecksetzen() {
         runCatching { strom.release() }
         strom = spotter.createStream(zeile)
+        hochpass.zuruecksetzen()
     }
+
+    /**
+     * Nimmt im Lärm das tiefe Rollgeräusch (Auto, Klimaanlage, Lüfter) weg, bevor das Modell den Ton hört. Gemessen am 30.12.2026
+     * mit künstlichem Fahrgeräusch: bei gleich lautem Lärm 5 bis 7 statt 1 bis 3 von 30 Rufen erkannt, ohne mehr Fehltreffer.
+     * Im ruhigen Raum bleibt der Ton unverändert.
+     */
+    private val hochpass = Hochpass()
 
     /** Verstärkung vor dem Spotter: leise und entfernte Rufe in den Pegelbereich bringen, den das Modell kennt. */
     var verstaerkung = 1f
@@ -142,7 +147,12 @@ class PhrasenErkenner(
         if (spitzeFloat * verstaerkung > GRENZE) verstaerkung = maxOf(1f, GRENZE / spitzeFloat)
         // Unhörbares Grundrauschen (etwa -80 dBFS): Der Anker liefert zwischen den Wörtern reine Nullen (eigene Stummschaltung),
         // und auf echter Nullstille verpasste das Modell im Mitschnitt vom 20.11.2026 deutliche Rufe, die es mit Rauschen erkannte.
-        for (i in block.indices) puffer[i] = (block[i] / 32768f * verstaerkung).coerceIn(-1f, 1f) + (zufall.nextFloat() - zufall.nextFloat()) * RAUSCHEN
+        val laerm = rauschboden > LAERM
+        for (i in block.indices) {
+            // Der Filter läuft immer mit, damit beim Umschalten in den Lärm kein Knacken entsteht.
+            val tief = hochpass.naechster(block[i] / 32768f)
+            puffer[i] = ((if (laerm) tief else block[i] / 32768f) * verstaerkung).coerceIn(-1f, 1f) + (zufall.nextFloat() - zufall.nextFloat()) * RAUSCHEN
+        }
         strom.acceptWaveform(if (block.size == puffer.size) puffer else puffer.copyOf(block.size), WeckwortErkenner.ABTASTRATE)
         // Pflicht: so lange dekodieren, wie Daten bereitliegen, nicht nur einmal (Almanach #21).
         while (spotter.isReady(strom)) spotter.decode(strom)
@@ -260,7 +270,9 @@ object PhrasenTokens {
             }
         }
         if (woerter.size >= 3 && woerter.first() in auftakt) alle += woerter.drop(1).joinToString(" ")
-        val ohneSelbst = alle.distinct().filter { it != woerter.joinToString(" ") }
+        // Bei nur zwei Wörtern kein bloßes „A“ als Auftakt: „A CLOUD“ löste im Test am 30.12.2026 gut die Hälfte aller Fehltreffer in
+        // deutscher Sprache aus und holte kaum einen Ruf zurück. Drei Wörter („A SMARTPHONE JARVIS“) sind eindeutig genug.
+        val ohneSelbst = alle.distinct().filter { it != woerter.joinToString(" ") && !(woerter.size == 2 && it.startsWith("A ")) }
         // Erst die ohne Auftakt und die mit nur einer Abweichung, dann der Rest.
         val sortiert = ohneSelbst.sortedBy { v ->
             val teile = v.split(' ')
@@ -318,5 +330,30 @@ object PhrasenTokens {
             i = j
         }
         return stuecke.asReversed().joinToString(" ")
+    }
+}
+
+/** Hochpass zweiter Ordnung (Butterworth, 140 Hz bei 16 kHz) mit durchlaufendem Zustand. */
+internal class Hochpass {
+    private var x1 = 0f; private var x2 = 0f; private var y1 = 0f; private var y2 = 0f
+
+    fun naechster(x: Float): Float {
+        val y = B0 * x + B1 * x1 + B0 * x2 - A1 * y1 - A2 * y2
+        x2 = x1; x1 = x
+        y2 = y1; y1 = y
+        return y
+    }
+
+    fun zuruecksetzen() { x1 = 0f; x2 = 0f; y1 = 0f; y2 = 0f }
+
+    private companion object {
+        private const val GRENZE_HZ = 140.0
+        private val w = 2 * Math.PI * GRENZE_HZ / WeckwortErkenner.ABTASTRATE
+        private val alpha = Math.sin(w) / Math.sqrt(2.0)
+        private val a0 = 1 + alpha
+        val B0 = ((1 + Math.cos(w)) / 2 / a0).toFloat()
+        val B1 = (-(1 + Math.cos(w)) / a0).toFloat()
+        val A1 = (-2 * Math.cos(w) / a0).toFloat()
+        val A2 = ((1 - alpha) / a0).toFloat()
     }
 }

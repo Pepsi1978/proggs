@@ -51,7 +51,16 @@ object Funktionen {
     private val NEUE_BEREICHE = mapOf(
         "Geniale Ideen" to "- Geniale Ideen: `ideen_lesen` (mit id Volltext), `idee_speichern` (anlegen/ändern), `idee_loeschen`.",
     )
+    /**
+     * Einmaliger Nachtrag der Weckwörter im Bereich „Sprache“ (30.12.2026): Die Pflege hatte „Hey Claude“ unter „Zugänge und Modelle“
+     * abgelegt, beim Nachschlagen unter „Sprache“ fehlte es. Die Zeilen stehen in der APK-Fassung mit dieser Vorsilbe.
+     */
+    private const val WECKWORT_NACHTRAG = "zeilen:weckwoerter-1"
+    private const val WECKWORT_VORSILBE = "- Weckw"
+    private val WECKWORT_ALT = listOf(WECKWORT_VORSILBE, "- Hey Claude:", "- „Hey Jarvis“ oder eigene englische Weckphrase")
     private const val PFLEGE_MS = 4 * 60_000L
+    /** Die Pflege bekommt die ganze Übersicht (rund 63 000 Zeichen): Mit nur 16 000 kannte sie „Sprache“ und alles danach nicht und legte Neues falsch ab. */
+    private const val UEBERSICHT_HOECHSTENS = 150_000
     /** So viele Versionen gehen höchstens in einen Modellaufruf, so viele Portionen höchstens in einen Lauf. */
     private const val PORTION = 30
     private const val PORTIONEN = 4
@@ -127,7 +136,8 @@ object Funktionen {
         // Die alte Kurzzeile unter „Angebundene Apps“ steht wörtlich da, solange niemand sie angefasst hat: Dann verweist sie
         // auf den eigenen Bereich, statt ihn zu wiederholen. Auch nach dem Nachtragen, deshalb unabhängig von [erledigt].
         val alt = NEUE_BEREICHE.values.filter { zeile -> s.text.lines().any { it.trim() == zeile } }
-        if (offen.isEmpty() && alt.isEmpty()) return s
+        val weckwoerter = WECKWORT_NACHTRAG !in erledigt
+        if (offen.isEmpty() && alt.isEmpty() && !weckwoerter) return s
         val vorlage = Funktionsdatei.erstbefuellung(erstbefuellung(c)).third
         var text = s.text
         for (alteZeile in alt) {
@@ -135,6 +145,14 @@ object Funktionen {
             text = text.lines().joinToString("\n") { if (it.trim() == alteZeile) neueZeile else it }
         }
         val fertig = mutableListOf<String>()
+        if (weckwoerter) {
+            // Ohne lesbare Vorlage nicht als erledigt merken: Der nächste Start versucht es erneut.
+            val neue = vorlage.lines().filter { it.startsWith(WECKWORT_VORSILBE) }
+            if (neue.isNotEmpty()) {
+                text = Funktionsdatei.zeilenNachtragen(text, "Sprache", neue, WECKWORT_ALT, s.manuelleZeilen)
+                fertig += WECKWORT_NACHTRAG
+            }
+        }
         for (name in offen.keys) {
             if (text.lines().none { it.trim() == "## $name" }) {
                 // Ohne lesbare Vorlage nichts als erledigt merken: Der nächste Start versucht es erneut.
@@ -152,7 +170,7 @@ object Funktionen {
         // Ohne eigene Sicherung: „Rückgängig“ soll weiter Franks letzte Bearbeitung zurücknehmen, nicht diesen Nachtrag.
         val neu = s.copy(text = text, revision = s.revision + 1)
         schreibe(c, neu)
-        Logbuch.gedaechtnis("Funktionsübersicht ergänzt", "neue Bereiche: " + fertig.joinToString(", ").ifEmpty { "keine, nur Verweiszeilen" })
+        Logbuch.gedaechtnis("Funktionsübersicht ergänzt", "neue Bereiche und Zeilen: " + fertig.joinToString(", ").ifEmpty { "keine, nur Verweiszeilen" })
         return neu
     }
 
@@ -297,7 +315,7 @@ object Funktionen {
                 val seit = (log.firstOrNull { it.code == s.geprueftCode }?.let { Funktionsdatei.standZeit(it.stand) } ?: (System.currentTimeMillis() - 14 * 86_400_000L)) - 3_600_000L
                 val auftraege = runCatching { ProgrammierFaehigkeit.fertigeAuftraege(app, "jarvis", seit) }.getOrDefault(emptyList()).asReversed()
                 val eingabe = buildString {
-                    append("AKTUELLE ÜBERSICHT:\n").append(s.text.take(16_000)).append("\n\n")
+                    append("AKTUELLE ÜBERSICHT:\n").append(s.text.take(UEBERSICHT_HOECHSTENS)).append("\n\n")
                     append("NEU INSTALLIERTE VERSIONEN (Versionslog, Beleg):\n")
                     teil.forEach { append("- ").append(it.name).append(" (").append(it.stand).append("): ").append(it.notiz.take(800)).append('\n') }
                     append("\nFERTIG GEMELDETE PROGRAMMIERAUFTRÄGE AN JARVIS (neueste zuerst, nur Zusatzinfo, kein Beleg):\n").append(auftraege.joinToString("\n").take(6_000).ifEmpty { "(keine)" })

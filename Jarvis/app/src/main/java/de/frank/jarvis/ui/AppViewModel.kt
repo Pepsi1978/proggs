@@ -50,6 +50,8 @@ private const val UPDATE_VORLAUF = 15 * 60_000L
 private const val UPDATE_NACHLAUF = 60 * 60_000L
 
 /** Franks sichtbare Frage hinter der Glühbirne; bewusst ohne Betreff oder Absender, damit kein Mailtext als seine Worte gilt. */
+/** Obergrenze der Trainingsrunden je Weckwort erreicht. */
+private const val STIMMTRAINING_VOLL = "Mehr Trainingsrunden passen nicht hinein. Setz das Training zurück, wenn du neu anfangen willst."
 private const val MAIL_FRAGE = "Erkläre mir diese wichtige E-Mail."
 
 /** Auftrag hinter der Glühbirne an einer wichtigen E-Mail; die Mail folgt als Daten. */
@@ -428,8 +430,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Stimmprofil für „Hey Jarvis“ ----
 
+    /** Startet eine Trainingsrunde; vorhandene Proben bleiben und werden ergänzt. */
     fun stimmeAnlernen() {
         if (!einstellungen.weckwortAn || !weckwortMikro) { meldung = "Zum Anlernen bitte zuerst „Hey Jarvis“ einschalten und das Mikrofon erlauben."; return }
+        if (de.frank.jarvis.weckwort.Stimmprofil.voll) { meldung = STIMMTRAINING_VOLL; return }
         // Nie zwei Anlernläufe zugleich: Ein laufendes Claude-Anlernen endet.
         de.frank.jarvis.weckwort.ClaudeStimmprofil.takeIf { it.lerntAn }?.anlernenAbbrechen()
         de.frank.jarvis.weckwort.Stimmprofil.anlernenStarten()
@@ -439,6 +443,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claudeStimmeAnlernen() {
         if (!einstellungen.claudeAktiviert || !weckwortMikro) { meldung = "Zum Anlernen bitte zuerst das Claude-Weckwort einschalten und das Mikrofon erlauben."; return }
+        if (de.frank.jarvis.weckwort.ClaudeStimmprofil.voll) { meldung = STIMMTRAINING_VOLL; return }
         de.frank.jarvis.weckwort.Stimmprofil.takeIf { it.lerntAn }?.anlernenAbbrechen()
         de.frank.jarvis.weckwort.ClaudeStimmprofil.anlernenStarten()
     }
@@ -447,7 +452,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun claudeStimmeLoeschen() {
         de.frank.jarvis.weckwort.ClaudeStimmprofil.loeschen()
-        meldung = "Claude-Stimmprofil gelöscht. „${einstellungen.claudeWort}“ prüft wieder mit dem Jarvis-Profil."
+        meldung = "Training für „${einstellungen.claudeWort}“ zurückgesetzt. „${einstellungen.claudeWort}“ prüft wieder mit dem Jarvis-Profil."
     }
 
     /** Neues Claude-Weckwort: wie die Jarvis-Phrase nur übernehmen, wenn das (englische) Modell sie zerlegen kann. */
@@ -473,7 +478,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stimmeLoeschen() {
         de.frank.jarvis.weckwort.Stimmprofil.loeschen()
-        meldung = "Stimmprofil gelöscht. Jarvis reagiert wieder auf jede Stimme."
+        meldung = "Stimmtraining zurückgesetzt. Jarvis reagiert wieder auf jede Stimme."
     }
 
     /**
@@ -3429,6 +3434,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun weckwortEmpfindlichkeit(stufe: String) {
         einstellungen.weckwortEmpfindlichkeit = stufe
+        de.frank.jarvis.weckwort.WeckwortDienst.empfindlichkeitUebernehmen(getApplication())
+    }
+
+    fun claudeEmpfindlichkeit(stufe: String) {
+        einstellungen.claudeEmpfindlichkeit = stufe
         de.frank.jarvis.weckwort.WeckwortDienst.empfindlichkeitUebernehmen(getApplication())
     }
 

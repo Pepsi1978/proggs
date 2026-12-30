@@ -227,4 +227,13 @@ class FunktionsdateiTest {
         assertEquals("## Sprache\n\n- Vorlesen mit Edge und Qwen.", Funktionsdatei.bereiche(text, "sprach"))
         assertNull(Funktionsdatei.bereiche(text, "Fotos"))
     }
+
+    @Test fun nachgetrageneZeilenStehenImBereichUndErsetzenUeberholte() {
+        val alt = "## Zugänge\n\n- Hey Claude: alt.\n- Hey Claude: von Frank.\n- Bleibt.\n\n## Sprache\n\n- Diktat.\n"
+        val neue = listOf("- Weckwort „HEY CLAUDE“: neu.")
+        val manuell = setOf(Funktionsdatei.normal("- Hey Claude: von Frank."))
+        val r = Funktionsdatei.zeilenNachtragen(alt, "Sprache", neue, listOf("- Weckw", "- Hey Claude:"), manuell)
+        assertEquals("## Zugänge\n\n- Hey Claude: von Frank.\n- Bleibt.\n\n## Sprache\n\n- Weckwort „HEY CLAUDE“: neu.\n- Diktat.\n", r)
+        assertEquals(r, Funktionsdatei.zeilenNachtragen(r, "Sprache", neue, listOf("- Weckw", "- Hey Claude:"), manuell))
+    }
 }

@@ -463,12 +463,17 @@ class EinstellungsKatalog(context: Context) {
                 de.frank.jarvis.weckwort.WeckwortDienst.neuLaden(app)
             },
             // ---- Claude-Weckwort (Einstellungen → Stimme → Claude) ----
-            schalter("claude_weckwort", "Claude-Weckwort", "Auf das Claude-Weckwort hören", "Startet bei entsperrtem Handy auf das eigene Claude-Aktivierungswort einen neuen Claude-Chat im Sprachmodus; läuft neben dem Jarvis-Weckwort mit derselben Erkennung.", { e.claudeWeckwort }) {
+            schalter("claude_weckwort", "Claude-Weckwort", "Auf das Claude-Weckwort hören", "Startet bei entsperrtem Handy auf das eigene Claude-Aktivierungswort einen neuen Claude-Chat im Sprachmodus; läuft neben dem Jarvis-Weckwort mit demselben Erkennungsmodell.", { e.claudeWeckwort }) {
                 if (it && e.claudeKonflikt) throw IllegalArgumentException("Jarvis nutzt dieselbe Phrase; bitte zuerst ein anderes Claude-Aktivierungswort festlegen.")
                 e.claudeWeckwort = it
                 if (!it) de.frank.jarvis.weckwort.ClaudeStimmprofil.takeIf { p -> p.lerntAn }?.anlernenAbbrechen()
                 de.frank.jarvis.weckwort.ClaudeSprachchat.status.value = ""
                 de.frank.jarvis.weckwort.WeckwortDienst.abgleichen(app)
+            },
+            auswahl("claude_empfindlichkeit", "Claude-Weckwort", "Empfindlichkeit des Claude-Weckworts", "Wie leicht das Claude-Weckwort anspringt und wie großzügig seine Stimmerkennung urteilt, unabhängig von Jarvis; solange nichts gewählt ist, gilt die Stufe von Jarvis.",
+                { listOf("niedrig" to "Niedrig", "normal" to "Normal", "hoch" to "Hoch", "sehr_hoch" to "Sehr hoch") }, { e.claudeEmpfindlichkeit }) {
+                e.claudeEmpfindlichkeit = it
+                de.frank.jarvis.weckwort.WeckwortDienst.empfindlichkeitUebernehmen(app)
             },
             // Wie „Übernehmen“ im Claude-Bereich: prüfen, speichern, Weckwort neu laden.
             Eintrag("claude_phrase", "Claude-Weckwort", "Claude-Aktivierungswort", "Das Wort, auf das Jarvis einen Claude-Sprachchat öffnet, englisch ausgesprochen; drei Wörter mit verschiedenen Anfangslauten erkennt es am sichersten. Eine neue Phrase braucht ein neues Stimm-Anlernen.",

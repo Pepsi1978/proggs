@@ -1234,6 +1234,7 @@
     {"versionCode": 1225, "versionName": "1.8.1214", "stand": "29.12.2026, 12:57 Uhr", "notiz": "Kontingente: Claude und Gemini zeigen Verbrauch und Rest mit zwei Nachkommastellen, wo der Anbieter genaue Werte liefert, dazu steht jetzt überall, wie viel übrig ist."},
     {"versionCode": 1226, "versionName": "1.8.1215", "stand": "29.12.2026, 13:11 Uhr", "notiz": "Kontingente: Im Sprachgespräch nennt Jarvis gerundete Werte, sonst stehen überall die genauen, und ein fast leeres Limit heißt nicht mehr schon 100 Prozent genutzt."},
     {"versionCode": 1227, "versionName": "1.8.1216", "stand": "29.12.2026, 15:51 Uhr", "notiz": "Fernwartung zum Power-PC: Maus und Tastatur wirken jetzt auch, wenn dort ein Programm mit Administratorrechten wie HWiNFO vorn liegt."},
-    {"versionCode": 1228, "versionName": "1.8.1217", "stand": "29.12.2026, 16:03 Uhr", "notiz": "Fernwartung zum Power-PC: Programme und lange Adressen öffnen verlässlich ohne Administratorrechte, und der Dienst übernimmt neue Fassungen selbst."}
+    {"versionCode": 1228, "versionName": "1.8.1217", "stand": "29.12.2026, 16:03 Uhr", "notiz": "Fernwartung zum Power-PC: Programme und lange Adressen öffnen verlässlich ohne Administratorrechte, und der Dienst übernimmt neue Fassungen selbst."},
+    {"versionCode": 1229, "versionName": "1.8.1218", "stand": "30.12.2026, 17:38 Uhr", "notiz": "Weckwörter: „Hey Claude“ und das Jarvis-Weckwort lassen sich jederzeit in weiteren Runden trainieren (neue Proben kommen dazu, mit Anzeige und Zurücksetzen), Claude hat eine eigene Empfindlichkeit, und beide springen bei Fahrgeräusch leichter an."}
 ]
 }
