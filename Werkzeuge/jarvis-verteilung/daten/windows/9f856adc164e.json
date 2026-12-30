@@ -5,9 +5,10 @@
  "quellen": [
   "mobil"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Nur Handy: Drucker-Skill mit den Modellen des CAD Skills und Rückweg; am PC öffnet dafür die Maß-Seite im Browser (1.0.85)",
+ "review": "",
+ "tests": "",
  "host": "Codi",
- "ziel": "hp",
- "zeit": "2026-12-30T06:48:56+01:00",
- "versuch": 1
+ "zeit": "2026-12-30T07:16:44+01:00"
 }
