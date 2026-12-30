@@ -4,14 +4,14 @@
 # Ergebnis: <FREI_ORDNER>/antworten/<thema>_<modell>.md, Buch <FREI_ORDNER>/schlange/buch.txt. Gemeldet wird gesammelt, sobald nichts mehr läuft und wartet (Alarm „FREIE HELFER FERTIG“).
 # RUND UM DIE UHR: Ist die Schlange eines Modells leer, prüft es den Programmcode des Spiels stückweise. Jeden Fund versucht ein ANDERES Modell zu widerlegen; nur doppelt Bestätigtes steht in Protokolle/FREIE_BEFUNDE.md (Alarm „FREIE HELFER BEFUNDE“, gesammelt). Ungeprüft, bis die Leitung zugestimmt hat.
 # Grenze des kostenlosen Plans: Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min. Dateien mit persönlichen Angaben, Kennzeichen oder Schlüsseln werden übergangen (SPERRE).
-# python -X utf8 frei_schlange.py          dauernd · stand  zeigt Lage · Pause: Datei <FREI_ORDNER>/schlange/PAUSE anlegen
+# python -X utf8 frei_schlange.py          dauernd · stand  zeigt Lage · Neue Fassung laden: Datei NEUSTART anlegen, warten bis lebt.txt weg ist, Startskript. Pause: Datei <FREI_ORDNER>/schlange/PAUSE anlegen
 import glob, hashlib, json, os, re, subprocess, sys, threading, time
 W = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/'; P = os.environ['FREI_PROJEKT'].rstrip('/') + '/'; Z = os.environ.get('FREI_ZWISCHEN', P + 'Zwischenspeicher').rstrip('/') + '/'; HIER = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/') + '/'
 S = W + 'schlange/'; BASH = 'C:/Program Files/Git/bin/bash.exe'; LEBT = S + 'lebt.txt'; BUCH = S + 'buch.txt'; ALARM = Z + 'helferwacht_alarm.jsonl'
 M = {'hy4': 'hy4-flash-free', 'deepseek': 'deepseek-v4.1-flash-free', 'muse': 'muse-ember-1.1-free', 'mimo': 'mimo-v2.6-flash-free'}
 VOR = ('WICHTIG: Du hast nur die Werkzeuge glob, grep und read. Befehle, Schreiben und Netz sind gesperrt, versuche es nicht. Alle nötigen Dateien liegen in deinem Ordner, mehr gibt es nicht. '
        'Stelle keine Fragen. Lies die Dateien einmal und schreib dann sofort die vollständige Antwort. Du MUSST mit der Zeile „LISTE FERTIG“ enden.\n')
-lock = threading.Lock(); laeuft = {}; runde = []; QUELLE = os.environ.get('FREI_QUELLE', P + 'Source'); DAUER = S + 'dauer.json'; LISTE = P + 'Protokolle/FREIE_BEFUNDE.md'; STUECK = 9000; neu = []; neuab = [0.]
+lock = threading.Lock(); laeuft = {}; runde = []; QUELLE = os.environ.get('FREI_QUELLE', P + 'Source'); DAUER = S + 'dauer.json'; LISTE = P + 'Protokolle/FREIE_BEFUNDE.md'; STUECK = 4500; neu = []; neuab = [0.]
 WORTE = [w.strip() for w in open(W + 'sperrwoerter.txt', encoding='utf-8') if w.strip()] if os.path.exists(W + 'sperrwoerter.txt') else []      # Namen, Adressen, Ordner: eine Angabe je Zeile, bleibt auf dem Rechner
 SPERRE = re.compile('|'.join([r'@gmail|api[_-]?key\s*=|sk-ant|[A-ZÄÖÜ]{1,3}-[A-Z]{1,2} ?\d{2,4}\b'] + [re.escape(w) for w in WORTE]), re.I); NAMSPERRE = re.compile(r'kennz|marke', re.I); GRENZE = re.compile(r'rate.?limit|quota|\b429\b|too many requests|usage limit|free.{0,20}(limit|exceed)', re.I)
 
@@ -29,9 +29,18 @@ def belegt(modell):      # läuft dieses Modell schon außerhalb der Schlange? (
 def rufe(k, thema, text, dat, zeit):      # ein Lauf in der Sandbox: (Antwort, Protokollende, Hülle)
     auf = f'{S}laufend/{k}_{thema}.md'; open(auf, 'w', encoding='utf-8').write(VOR + text); laeuft[k] = thema; ab = time.time(); a = f'{W}antworten/{thema}_{M[k]}.md'
     try:
-        r = subprocess.run([BASH, HIER + 'frei.sh', M[k], thema, auf, *dat], capture_output=True, text=True, encoding='utf-8', errors='replace', env={**os.environ, 'ZEIT': zeit}, creationflags=0x08000000)
+        prot = f'{W}daten/{M[k]}/opencode/log/opencode.log'; ab0 = os.path.getsize(prot) if os.path.exists(prot) else 0; grenze = False
+        with open(S + f'laufend/{k}_huelle.txt', 'w+', encoding='utf-8') as hu:
+            r = subprocess.Popen([BASH, HIER + 'frei.sh', M[k], thema, auf, *dat], stdout=hu, stderr=subprocess.STDOUT, env={**os.environ, 'ZEIT': zeit}, creationflags=0x08000000)
+            while r.poll() is None:      # OpenCode wartet an der Grenze des kostenlosen Plans still bis zum Zeitlimit, die Meldung steht nur im Protokoll
+                time.sleep(3)
+                if not grenze and os.path.exists(prot):
+                    n = os.path.getsize(prot); h = open(prot, 'rb'); h.seek(ab0 if n >= ab0 else 0); grenze = b'Free usage limit' in h.read(); h.close()
+                    if grenze: subprocess.run(['powershell', '-NoProfile', '-Command', f"Get-CimInstance Win32_Process -Filter \"Name='opencode.exe'\" | ? {{ $_.CommandLine -match 'run --pure -m opencode/{M[k]} --title' }} | % {{ Stop-Process -Id $_.ProcessId -Force }}"], creationflags=0x08000000)
+            hu.seek(0); huelle = hu.read()
+        if grenze: return '', 'Free usage limit', huelle
         q = re.sub(r'\x1b\[[0-9;]*m', '', open(a, encoding='utf-8', errors='replace').read()) if os.path.exists(a) and os.path.getmtime(a) >= ab - 2 else ''
-        l = a[:-3] + '.log'; return q, open(l, encoding='utf-8', errors='replace').read()[-1500:] if os.path.exists(l) else '', r.stdout or ''
+        l = a[:-3] + '.log'; return q, open(l, encoding='utf-8', errors='replace').read()[-1500:] if os.path.exists(l) else '', huelle
     finally: os.path.exists(auf) and os.remove(auf); laeuft.pop(k, None)
 
 def auftrag(k):      # erster Auftrag der Leitung; True = erledigt, False = keiner da, None = Grenze erreicht
@@ -63,7 +72,7 @@ def stuecke():      # zuletzt geänderte Dateien zuerst; Schlüssel hängt am In
                 q = '\n'.join(blk)
                 if n > 400: yield f'{os.path.basename(f)}:{a}-{i}:' + hashlib.sha256(q.encode()).hexdigest()[:10], f, q
                 blk = []; n = 0; a = i + 1
-reserviert = set()
+reserviert = set(); GR = {'bis': 0., 'stufe': 0}      # Die Grenze gilt für alle Modelle zugleich
 def dauer(k):      # erst fremde Funde widerlegen, dann neues Stück prüfen
     with lock:
         d = lese(); wahl = None
@@ -79,8 +88,8 @@ def dauer(k):      # erst fremde Funde widerlegen, dann neues Stück prüfen
         if kopf and os.path.exists(kopf) and os.path.getsize(kopf) < 12000 and not SPERRE.search(open(kopf, encoding='utf-8', errors='replace').read()): dat.append(kopf)
         lage = f'Die Datei stueck_{n}.txt ist ein Ausschnitt (mit Zeilennummern) aus {n}, C++ für ein Spiel in Unreal Engine 5. Außerhalb des Ausschnitts gibt es weiteren Code, den du nicht siehst; was dort steht, darfst du nicht als fehlend melden. '
         if e.get('stufe') == 1:
-            a, log, _ = rufe(k, 'dauer_gegen', lage + 'Ein anderer Prüfer meldet diese Fehler:\n' + '\n'.join(f'{i}. {b}' for i, b in enumerate(e['befunde'], 1)) + '\nVersuche jeden am Code zu WIDERLEGEN. Je Nummer eine Zeile: „BESTÄTIGT <Nummer> | <Beleg mit Zeile>“ nur, wenn der Fehler aus dem gezeigten Code sicher folgt, sonst „WIDERLEGT <Nummer> | <Grund>“.', dat, '420')
-        else: a, log, _ = rufe(k, 'dauer_suche', lage + 'Suche echte Fehler: Absturz, falsches Ergebnis, hängender Zustand, Zeiger auf Gelöschtes, Teilen durch null, Verhalten bei niedriger Bildrate, Laden und Kartenwechsel. Kein Stil, keine Vermutung über unsichtbaren Code. Höchstens 4 Befunde, je eine Zeile: „BEFUND | <Zeile> | <Sicherheit in Prozent> | <Ablauf bis zum Fehler> | <kleinste Korrektur>“. Gibt es keinen, schreib „KEIN FEHLER“. Erfinde nichts.', dat, '420')
+            a, log, _ = rufe(k, 'dauer_gegen', lage + 'Ein anderer Prüfer meldet diese Fehler:\n' + '\n'.join(f'{i}. {b}' for i, b in enumerate(e['befunde'], 1)) + '\nVersuche jeden am Code zu WIDERLEGEN. Je Nummer eine Zeile: „BESTÄTIGT <Nummer> | <Beleg mit Zeile>“ nur, wenn der Fehler aus dem gezeigten Code sicher folgt, sonst „WIDERLEGT <Nummer> | <Grund>“.', dat, '600')
+        else: a, log, _ = rufe(k, 'dauer_suche', lage + 'Suche echte Fehler: Absturz, falsches Ergebnis, hängender Zustand, Zeiger auf Gelöschtes, Teilen durch null, Verhalten bei niedriger Bildrate, Laden und Kartenwechsel. Kein Stil, keine Vermutung über unsichtbaren Code. Höchstens 4 Befunde, je eine Zeile: „BEFUND | <Zeile> | <Sicherheit in Prozent> | <Ablauf bis zum Fehler> | <kleinste Korrektur>“. Gibt es keinen, schreib „KEIN FEHLER“. Erfinde nichts.', dat, '600')
         if len(a.strip()) < 40 and GRENZE.search(log): return None
         if 'LISTE FERTIG' not in a[-300:]: merke(key, leer=e.get('leer', []) + [k]); buch(f'{k} dauer {key}: ohne Schlusszeile'); return True
         if e.get('stufe') == 1:
@@ -96,15 +105,18 @@ def dauer(k):      # erst fremde Funde widerlegen, dann neues Stück prüfen
     finally: reserviert.discard(key)
 
 def arbeite(k):
-    warte = 0; stufe = 0
+    warte = 0
     while True:
         time.sleep(4)
         try:
-            if time.time() < warte or os.path.exists(S + 'PAUSE') or belegt(M[k]): continue
+            if time.time() < max(warte, GR['bis']) or os.path.exists(S + 'PAUSE') or os.path.exists(S + 'NEUSTART') or belegt(M[k]): continue
             r = auftrag(k)
             if r is False and not os.path.exists(S + 'KEINE_DAUER'): r = dauer(k); r and time.sleep(15)
-            if r is None: warte = time.time() + (900, 1800, 3600)[min(stufe, 2)]; stufe += 1; buch(f'{k} Grenze des kostenlosen Plans, neuer Versuch {time.strftime("%H:%M", time.localtime(warte))}'); stufe == 1 and melde('FREIER HELFER AM LIMIT', f'{k}: Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min von selbst')
-            elif r: stufe = 0
+            if r is None:
+                with lock: erster = time.time() >= GR['bis']; w = (900, 1800, 3600)[min(GR['stufe'], 2)]; GR.update(bis=time.time() + w, stufe=GR['stufe'] + 1) if erster else None
+                if erster: buch(f'Grenze des kostenlosen Plans ({k}), alle pausieren, neuer Versuch {time.strftime("%H:%M", time.localtime(GR["bis"]))}'); GR['stufe'] == 1 and melde('FREIE HELFER AM LIMIT', f'Aufträge bleiben liegen, neuer Versuch {time.strftime("%H:%M", time.localtime(GR["bis"]))}, danach nach 30, dann alle 60 min von selbst')
+            elif r:
+                if GR['stufe']: GR['stufe'] = 0; buch('Grenze vorbei, alle arbeiten wieder')
         except Exception as x: laeuft.pop(k, None); buch(f'{k} FEHLER {x!r}'[:300]); warte = time.time() + 60
 
 if __name__ == '__main__':
@@ -114,8 +126,9 @@ if __name__ == '__main__':
     if os.path.exists(LEBT) and time.time() - os.path.getmtime(LEBT) < 25: print('läuft schon'); sys.exit()
     for k in M: threading.Thread(target=arbeite, args=(k,), daemon=True).start()
     while True:
+        if os.path.exists(S + 'NEUSTART') and not laeuft: os.remove(S + 'NEUSTART'); os.remove(LEBT); buch('beendet für Neustart'); os._exit(0)      # Datei NEUSTART: laufende Aufträge zu Ende, dann Schluss; das Startskript startet neu
         n = {k: len(wartend(k)) - (not laeuft.get(k, 'dauer_').startswith('dauer_')) for k in M}
-        with open(LEBT, 'w', encoding='utf-8') as h: h.write(f"{uhr()} läuft: {', '.join(f'{k} {v}' for k, v in laeuft.items()) or '-'} | wartet: " + ', '.join(f'{k} {v}' for k, v in n.items()))
+        with open(LEBT, 'w', encoding='utf-8') as h: h.write(f"{uhr()} läuft: {', '.join(f'{k} {v}' for k, v in laeuft.items()) or '-'}" + (f" | GRENZE bis {time.strftime('%H:%M', time.localtime(GR['bis']))}" if time.time() < GR['bis'] else '') + " | wartet: " + ', '.join(f'{k} {v}' for k, v in n.items()))
         if neu and (len(neu) >= 8 or neuab[0] and time.time() - neuab[0] > 7200): melde('FREIE HELFER BEFUNDE', f'{len(neu)} neue, von zwei Modellen bestätigte Funde in Protokolle/FREIE_BEFUNDE.md: am Quelltext prüfen, echte beheben'); neu.clear(); neuab[0] = 0
         elif neu and not neuab[0]: neuab[0] = time.time()
         if runde and not sum(n.values()) and not [v for v in laeuft.values() if not v.startswith('dauer_')]: t = ' · '.join(runde); runde.clear(); melde('FREIE HELFER FERTIG', t[:560] + ' | Stichprobe machen, neue Aufträge nachlegen')

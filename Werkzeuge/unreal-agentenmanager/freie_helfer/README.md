@@ -11,7 +11,7 @@ Stand 30.12.2026, 11:41 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 
 ## Benutzen
 - Auftrag: `<Ordner>/schlange/<hy4|deepseek|muse|mimo>/<Rang>_<thema>.md`, Kopfzeilen `DATEIEN: <Pfad> …` und `ZEIT: <Sekunden>`, danach der Text. Antwort in `<Ordner>/antworten/`. Alarm „FREIE HELFER FERTIG“ über den Monitor.
 - Ist die Schlange leer, prüfen sie den C++-Code des Projekts stückweise. Jeden Fund muss ein anderes Modell zu widerlegen versuchen. Doppelt Bestätigtes steht in `Protokolle/FREIE_BEFUNDE.md`, bleibt aber ungeprüft, bis die Leitung es am Quelltext nachvollzogen hat.
-- Grenze des kostenlosen Plans: Der Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min.
+- Grenze des kostenlosen Plans: Sie gilt für alle Modelle zugleich und kam am 30.12.2026 nach rund einer Dreiviertelstunde Dauerbetrieb mit vier Modellen. **OpenCode meldet sie nur in seinem Protokoll („Free usage limit reached“) und wartet sonst still bis zum Zeitlimit.** Das sieht aus wie Langsamkeit oder eine leere Antwort. Die Schlange liest das Protokoll mit, bricht sofort ab, alle pausieren gemeinsam, der Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min. Das kostenpflichtige Angebot in der Meldung nie ohne Ja des Besitzers annehmen.
 - `frei_schlange.py stand` zeigt die Lage. Dateien `PAUSE` und `KEINE_DAUER` im Ordner `schlange` halten an.
 
 ## Stärken (Proben vom 30.12.2026 mit bekannter Lösung)
@@ -24,7 +24,7 @@ Stand 30.12.2026, 11:41 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 
 | große Codeprüfung (20 KB) | sieben von sieben Fehlern | keine Antwort | keine Antwort | keine Antwort |
 | Tempo | schnell | mittel | am schnellsten | langsam, ohne Eile |
 
-**Ihre Grenze ist die Menge, nicht die Schwierigkeit.** Listen auf rund 300 Zeilen, Code auf rund 9 KB teilen und eine feste Schlusszeile verlangen; fehlt sie, gilt der Lauf als nicht erledigt. Programme erst durchsehen, dann gegen eine eigene Musterlösung mit Zufallsfällen laufen lassen.
+**Ihre Grenze ist die Menge, nicht die Schwierigkeit.** Listen auf rund 300 Zeilen, Code auf wenige KB teilen und eine feste Schlusszeile verlangen; fehlt sie, gilt der Lauf als nicht erledigt. Programme erst durchsehen, dann gegen eine eigene Musterlösung mit Zufallsfällen laufen lassen.
 
 ## Feste Grenzen
 Kein Schreibrecht, nur Kopien. Nie dorthin: Fotos und Angaben von Personen, Kennzeichen, Schlüssel, gekaufte oder lizenzierte Rohdateien. Nie `--auto`, nie `--share`. Je Modell eine eigene Datenbank (`frei.sh` macht das), sonst „database is locked“.

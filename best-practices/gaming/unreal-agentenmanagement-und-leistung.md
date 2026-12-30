@@ -87,3 +87,4 @@ Stand: 30.12.2026, 11:41 Uhr [E][M]. Vorgabe des Besitzers: in allen Unreal-3D-P
 - **Je Modell eine eigene Datenbank** (`XDG_DATA_HOME`), sonst „database is locked“ [E].
 - **Aufträge müssen sagen, dass nur Lesen geht**, sonst bricht ein Lauf beim ersten verbotenen Befehl ohne Antwort ab [E].
 - **Programme der Helfer** erst durchsehen (Importe, `open`, `exec`), dann gegen eigene Musterlösung mit Zufallsfällen laufen lassen.
+- **Leere Antwort heißt nicht überfordert** [E]: An der Grenze des kostenlosen Plans wartet OpenCode still bis zum Zeitlimit; die Meldung „Free usage limit reached“ steht nur in `<Daten>/opencode/log/opencode.log`. Vor jedem Urteil über ein Modell dort nachsehen.
