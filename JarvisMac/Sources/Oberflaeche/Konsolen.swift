@@ -332,10 +332,11 @@ enum KontingentQuellen {
         return window.__jk===undefined?null:window.__jk; })()
     """
 
-    private static func zeitpunkt(_ text: String?) -> Int64 {
-        guard let text, let d = ISO8601DateFormatter().date(from: text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)) else { return 0 }
-        return Int64(d.timeIntervalSince1970)
+    private static func zeitpunktGelesen(_ text: String) -> Int64? {
+        ISO8601DateFormatter().date(from: text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)).map { Int64($0.timeIntervalSince1970) }
     }
+
+    private static func zeitpunkt(_ text: String?) -> Int64 { text.flatMap { zeitpunktGelesen($0) } ?? 0 }
 
     private static func claude(_ frisch: Bool) async throws -> (String, [Roh]) {
         guard WebSitzungen.angemeldet("claude") else { throw Fehler.nichtAngemeldet("Noch nicht bei claude.ai angemeldet.") }
@@ -459,15 +460,13 @@ enum KontingentQuellen {
         guard let wert, !(wert is NSNull) else { return 0 }
         guard let text = (wert as? String)?.trimmingCharacters(in: .whitespaces) else { return nil }
         if text.isEmpty { return 0 }
-        let z = zeitpunkt(text)
-        return z > 0 ? z : nil
+        // Ein Null-Zeitstempel (Jahr 1, 1970) heißt ebenfalls: noch nicht begonnen.
+        return zeitpunktGelesen(text).map { max(0, $0) }
     }
 
     /// `agy usage --json` über `remaining_fraction` ohne Vorab-Rundung. Leer = nicht vollständig lesbar, dann gilt der Text.
-    private static func agyJson(_ ausgabe: String) -> [Roh] {
-        // Die Login-Shell kann vor dem JSON etwas ausgeben.
-        guard let a = ausgabe.firstIndex(of: "{"), let e = ausgabe.lastIndex(of: "}"), a < e, let j = JSON.objekt(String(ausgabe[a...e])),
-              (j["status"] as? String ?? "SUCCESS") == "SUCCESS",
+    private static func agyJson(_ j: JSONObjekt) -> [Roh] {
+        guard (j["status"] as? String ?? "SUCCESS") == "SUCCESS",
               let gruppen = ((j["command"] as? JSONObjekt)?["data"] as? JSONObjekt)?["groups"] as? [JSONObjekt] else { return [] }
         var limits: [Roh] = []
         for g in gruppen {
@@ -490,15 +489,10 @@ enum KontingentQuellen {
         return limits
     }
 
-    /// `agy usage --json`, ersatzweise `agy -p /usage`: eine Zeile je Limit mit Tabulatoren: Gruppe, Art, Rest in Prozent, Zurücksetzen (UTC). Wie OpenLauncherServer/kern/agy_kontingent.py. Es zählt das Abo, nicht der Schlüssel.
-    private static func gemini() async throws -> (String, [Roh]) {
-        guard let pfad = agyPfad() else { throw Fehler.meldung("Die Antigravity-CLI ist auf diesem Mac nicht installiert.") }
-        let genau = await Shell.zsh("unset GEMINI_API_KEY; \(Shell.zitiert(pfad)) usage --json </dev/null", sekunden: 8)
-        let ausJson = genau.code == 0 ? agyJson(genau.ausgabe) : []
-        if !ausJson.isEmpty { return ("Antigravity-CLI", ausJson) }
-        let r = await Shell.zsh("unset GEMINI_API_KEY; \(Shell.zitiert(pfad)) -p /usage </dev/null", sekunden: 25)
+    /// Eine Zeile je Limit mit Tabulatoren: Gruppe, Art, Rest in Prozent, Zurücksetzen (UTC).
+    private static func agyText(_ ausgabe: String) -> [Roh] {
         var limits: [Roh] = []
-        let sauber = r.ausgabe.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+        let sauber = ausgabe.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
         for zeile in sauber.components(separatedBy: "\n") {
             let t = zeile.components(separatedBy: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
             guard t.count == 4, t[2].hasSuffix("%"), let rest = Double(t[2].dropLast().replacingOccurrences(of: ",", with: ".")), (0.0...100.0).contains(rest), let reset = agyReset(t[3]) else { continue }
@@ -508,6 +502,22 @@ enum KontingentQuellen {
             guard fuenf || art.contains("week") else { continue }
             limits.append(Roh(name: "\(agyGruppen[t[0]] ?? t[0]): \(fuenf ? "5-Stunden-Limit" : "Wochenlimit")", genutzt: ((100 - rest) * 1_000_000).rounded() / 1_000_000, fenster: fuenf ? stunden5 : woche, reset: reset, gelesen: jetzt))
         }
+        return limits
+    }
+
+    /// `agy usage --json`, ersatzweise `agy -p /usage`. Wie OpenLauncherServer/kern/agy_kontingent.py. Es zählt das Abo, nicht der Schlüssel.
+    private static func gemini() async throws -> (String, [Roh]) {
+        guard let pfad = agyPfad() else { throw Fehler.meldung("Die Antigravity-CLI ist auf diesem Mac nicht installiert.") }
+        let genau = await Shell.zsh("unset GEMINI_API_KEY; \(Shell.zitiert(pfad)) usage --json </dev/null", sekunden: 25)
+        // agy braucht am Mac oft 3 bis 15 s: Ein knapperes Zeitlimit brächte still die gerundeten Werte. Die Login-Shell kann vor dem JSON etwas ausgeben.
+        if genau.code == 0, let a = genau.ausgabe.firstIndex(of: "{"), let e = genau.ausgabe.lastIndex(of: "}"), a < e, let j = JSON.objekt(String(genau.ausgabe[a...e])) {
+            var limits = agyJson(j)
+            // Dieselbe Antwort enthält auch den Text: So braucht eine Lücke im JSON keinen zweiten Aufruf.
+            if limits.isEmpty { limits = agyText(j["response"] as? String ?? "") }
+            if !limits.isEmpty { return ("Antigravity-CLI", limits) }
+        }
+        let r = await Shell.zsh("unset GEMINI_API_KEY; \(Shell.zitiert(pfad)) -p /usage </dev/null", sekunden: 25)
+        let limits = agyText(r.ausgabe)
         if !limits.isEmpty { return ("Antigravity-CLI", limits) }
         let meldung = (r.ausgabe + r.fehler).trimmingCharacters(in: .whitespacesAndNewlines)
         let klein = meldung.lowercased()
