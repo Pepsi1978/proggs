@@ -72,7 +72,7 @@ def stuecke():      # zuletzt geänderte Dateien zuerst; Schlüssel hängt am In
                 q = '\n'.join(blk)
                 if n > 400: yield f'{os.path.basename(f)}:{a}-{i}:' + hashlib.sha256(q.encode()).hexdigest()[:10], f, q
                 blk = []; n = 0; a = i + 1
-reserviert = set(); GR = {'bis': 0., 'stufe': 0}      # Die Grenze gilt für alle Modelle zugleich
+reserviert = set(); GR = {k: {'bis': 0., 'stufe': 0} for k in M}      # Die Grenze gilt je Modell (30.12.2026, 12:53: Muse arbeitete, während MiMo gesperrt war)
 def dauer(k):      # erst fremde Funde widerlegen, dann neues Stück prüfen
     with lock:
         d = lese(); wahl = None
@@ -109,14 +109,14 @@ def arbeite(k):
     while True:
         time.sleep(4)
         try:
-            if time.time() < max(warte, GR['bis']) or os.path.exists(S + 'PAUSE') or os.path.exists(S + 'NEUSTART') or belegt(M[k]): continue
+            if time.time() < max(warte, GR[k]['bis']) or os.path.exists(S + 'PAUSE') or os.path.exists(S + 'NEUSTART') or belegt(M[k]): continue
             r = auftrag(k)
             if r is False and not os.path.exists(S + 'KEINE_DAUER'): r = dauer(k); r and time.sleep(15)
             if r is None:
-                with lock: erster = time.time() >= GR['bis']; w = (900, 1800, 3600)[min(GR['stufe'], 2)]; GR.update(bis=time.time() + w, stufe=GR['stufe'] + 1) if erster else None
-                if erster: buch(f'Grenze des kostenlosen Plans ({k}), alle pausieren, neuer Versuch {time.strftime("%H:%M", time.localtime(GR["bis"]))}'); GR['stufe'] == 1 and melde('FREIE HELFER AM LIMIT', f'Aufträge bleiben liegen, neuer Versuch {time.strftime("%H:%M", time.localtime(GR["bis"]))}, danach nach 30, dann alle 60 min von selbst')
+                g = GR[k]; g['bis'] = time.time() + (900, 1800, 3600)[min(g['stufe'], 2)]; g['stufe'] += 1; buch(f"{k}: Grenze des kostenlosen Plans, neuer Versuch {time.strftime('%H:%M', time.localtime(g['bis']))}")
+                if g['stufe'] == 1 and all(q['stufe'] for q in GR.values()): melde('FREIE HELFER AM LIMIT', 'alle vier; Aufträge bleiben liegen, jeder versucht es nach 15, 30, dann alle 60 min von selbst')
             elif r:
-                if GR['stufe']: GR['stufe'] = 0; buch('Grenze vorbei, alle arbeiten wieder')
+                if GR[k]['stufe']: GR[k]['stufe'] = 0; buch(f'{k}: Grenze vorbei')
         except Exception as x: laeuft.pop(k, None); buch(f'{k} FEHLER {x!r}'[:300]); warte = time.time() + 60
 
 if __name__ == '__main__':
@@ -128,7 +128,7 @@ if __name__ == '__main__':
     while True:
         if os.path.exists(S + 'NEUSTART') and not laeuft: os.remove(S + 'NEUSTART'); os.remove(LEBT); buch('beendet für Neustart'); os._exit(0)      # Datei NEUSTART: laufende Aufträge zu Ende, dann Schluss; das Startskript startet neu
         n = {k: len(wartend(k)) - (not laeuft.get(k, 'dauer_').startswith('dauer_')) for k in M}
-        with open(LEBT, 'w', encoding='utf-8') as h: h.write(f"{uhr()} läuft: {', '.join(f'{k} {v}' for k, v in laeuft.items()) or '-'}" + (f" | GRENZE bis {time.strftime('%H:%M', time.localtime(GR['bis']))}" if time.time() < GR['bis'] else '') + " | wartet: " + ', '.join(f'{k} {v}' for k, v in n.items()))
+        with open(LEBT, 'w', encoding='utf-8') as h: h.write(f"{uhr()} läuft: {', '.join(f'{k} {v}' for k, v in laeuft.items()) or '-'}" + (' | GRENZE: ' + ', '.join(f"{k} bis {time.strftime('%H:%M', time.localtime(g['bis']))}" for k, g in GR.items() if time.time() < g['bis']) if any(time.time() < g['bis'] for g in GR.values()) else '') + " | wartet: " + ', '.join(f'{k} {v}' for k, v in n.items()))
         if neu and (len(neu) >= 8 or neuab[0] and time.time() - neuab[0] > 7200): melde('FREIE HELFER BEFUNDE', f'{len(neu)} neue, von zwei Modellen bestätigte Funde in Protokolle/FREIE_BEFUNDE.md: am Quelltext prüfen, echte beheben'); neu.clear(); neuab[0] = 0
         elif neu and not neuab[0]: neuab[0] = time.time()
         if runde and not sum(n.values()) and not [v for v in laeuft.values() if not v.startswith('dauer_')]: t = ' · '.join(runde); runde.clear(); melde('FREIE HELFER FERTIG', t[:560] + ' | Stichprobe machen, neue Aufträge nachlegen')
