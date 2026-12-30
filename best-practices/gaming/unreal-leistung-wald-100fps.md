@@ -16,6 +16,8 @@ Herkunft: **[M]** im eigenen Projekt gemessen (offene Waldwelt, rund 1,7 Mio. B�
 | Nebelraster 12/96 statt 8/128 | +0,6 | nicht zu sehen |
 | Grasweite 100 % | +0,4 | – |
 
+**Nachtrag 30.12.2026, 23:33:** Bodenverschiebung begrenzt (bugs/gaming/unreal-engine.md, 55): Stand 35 auf 39, Fahrt 27,6 auf 33,2 Bilder/s. **Videospeicher:** Pflanzen- und Steinbauteile von 1 bis 4 km Breite halten alle ihre Bilder in voller Größe fest, weil die Kamera immer in ihrer Hülle steht. In kleine Zellen rund um den Spieler umgebaut, genügten 3 bis 5 statt 10,5 GB Bildspeicher bei gleicher Schärfe (22,9 auf 19,3 GB gesamt); die Bildrate änderte der Umbau allein nicht. **DLSS in 4K danach:** DLAA 37, Qualität 49, Ausgewogen 52, Leistung 55 Bilder/s: unter Qualität begrenzt die Geometrie, nicht die Bildpunkte.
+
 ## 2. Was NICHTS brachte oder schadete [M]
 - Laubmaske der Bäume entfernen (43 Stoffe auf massiv): +0,2. Anders als in fremden Messungen [E: bis -30 % Bildzeit], weil die Bäume schon aus echter Geometrie bestehen. **Erst messen, dann umbauen.**
 - Strahlenradius kürzen, `MaxPixelsPerEdge` 1,2, Skelettwald aus der Strahlenszene: 0.

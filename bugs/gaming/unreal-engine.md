@@ -770,3 +770,15 @@ Alle 14 Einträge sind entweder direkt im lokalen UE-5.9.0-Quelltext (CL `614690
 1. **`r.RayTracing.Geometry.InstancedSkeletalMeshes` im laufenden Spiel umstellen → Absturz.** Nur vor dem Start setzen.
 2. **Raytracing im Lauf aus- und wieder einschalten → dauerhaft rund halbe Bildrate** (etwa 18 statt 35 fps in 4K) bis zum Neustart. Messreihen immer mit frischem Start je Zustand; Umschalten im Menü mit Neustart-Hinweis versehen.
 3. **`t.MaxFPS` zählt mit DLSS-Zwischenbildern die GEZEIGTEN Bilder.** Grenze 60 bei zweifach heißt höchstens 30 echte Bilder. In der Anzeige immer beide Zahlen nennen.
+
+## 53. Absturz: DLSS-Zwischenbilder beim Verlust des Vordergrunds im exklusiven Vollbild (selbst erlebt, 5.9.0, Streamline, RTX 5090, 30.12.2026, 23:33 Uhr)
+Symptom: „Streamline/DLSSG present failed … DXGI_ERROR_INVALID_CALL“, direkt nach „DLSS-G disabled: window not focused“ (Alt+Tab, anderes Fenster). Fix: Vollbild ohne Rahmen als Vorgabe; im exklusiven Vollbild Zwischenbilder abschalten, solange `FApp::HasFocus()` falsch ist.
+
+## 54. Absturz: Wechsel der DLSS-Stufe, während die dynamische Auflösung im selben Bild einschaltet (selbst erlebt und behoben, 5.9.0, 30.12.2026, 23:33 Uhr)
+Symptom: „Dynamic scaling error for PerfQuality DLAA, RenderSubrect (2561x1441) outside of Min (3802x2138)“, Zusicherung in NGXD3D12RHI.cpp:431. Ursache: Das Zusatzprogramm wählt die Stufe nach der Obergrenze des alten Bildes, gerechnet wird schon klein. Fix: Beim Umschalten zuerst `r.DynamicRes.OperationMode 0`, erst rund 0,5 s später wieder einschalten; bei fest gewählter Stufe gar nicht. Probe: alle Stufen im Sekundentakt durchschalten.
+
+## 55. Verschiebung (Tessellation) auf Nanite-Landschaften läuft bis in mehrere hundert Meter mit (selbst gemessen, 5.9.0, 30.12.2026, 23:33 Uhr)
+Symptom: NaniteVisBuffer in 4K rund 4 ms zu teuer, obwohl der Stoff eine Ausblendung hat. Ursache: `NaniteCullingCommon.ush` rechnet die Höhe mit dem größten Maßstab der Landschaft (hier 200 waagerecht statt 64 senkrecht). Fix: `DisplacementFadeRange` deutlich anheben (hier 100/40 statt 14/5 Bildpunkte) und `r.Nanite.DicingRate 4`: 35 auf 39 Bilder/s im Stand, 27,6 auf 33,2 in Fahrt, im Bild kein Unterschied. Falle: Stoffausführungen (auch die der Landschaft) halten eine Kopie der Werte; die Änderung am Grundstoff wirkt im laufenden Spiel nicht.
+
+## 56. `r.ScreenPercentage` taugt nicht zum Testen von DLSS-Stufen (selbst erlebt, 5.9.0, 30.12.2026, 23:33 Uhr)
+Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann immer dieselbe Stufe. Immer über die Einstellung des Spiels umschalten und berechnete gegen ausgegebene Größe mitschreiben. Vor jeder Messung Blickrichtung und Bild prüfen: Eine klemmende Kamera zeigte einmal 65 statt 34 Bilder/s.
