@@ -68,6 +68,7 @@ Windows und Claude Code: nur nach ausdrücklichem Ja des Besitzers.
 - Die Denkstufe von Astra und Neon ist fest `xhigh`, bei Kimi fest `high` (`KIMI_MODEL_THINKING_EFFORT=high`, nie `max` wegen 3,4× Verbosity; `~/.kimi-code/config.toml` nie ändern). Keine niedrigere Stufe zum Sparen einstellen: strecken statt absenken.
 - Je Thema ein Ordner `Z/<astra|neon|kimi>_<thema>` mit eigenem Gespräch. Immer im Hintergrund starten, mehrere Themen gleichzeitig (Speicherschutz: `platz()` und Höchstzahl laufender Partner beachten).
 - Ist das Gespräch eines Partners voll: `uebergabe.md` von ihm schreiben lassen, dann mit `neu` weiter.
+- **Jede Erkenntnis über ein Helfermodell sofort festhalten** (Vorgabe des Besitzers, 30.12.2026): `~/proggs/best-practices/claude-tooling/helfer-modelle.md`, Tabelle und Protokoll. Dort auch vor dem Verteilen nachsehen, wer was kann.
 - Ein Partner entscheidet nichts und spricht nicht mit dem Besitzer. Sein „fertig“ ist eine Behauptung, bis Claude es geprüft hat.
 - **Astra und Neon** ändern Projektdateien nur über `W/schreibrecht.py` (sperren, sichern, Rückweg). Unreal starten, bauen, Karten ändern, committen, pushen und Prozesse beenden nur im ausdrücklichen Auftrag der Leitung.
 - **Sonderregeln für Kimi (streng):**
