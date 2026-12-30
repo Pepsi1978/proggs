@@ -5,9 +5,10 @@
  "quellen": [
   "mac"
  ],
- "status": "in_arbeit",
+ "status": "uebersprungen",
+ "grund": "Schon in JarvisWindows vorhanden (Langzeitgedächtnis 1.0.73 bis 1.0.91, Reiter umbenennen 1.0.91, Kontingente 1.0.94) oder am Handy umgesetzt und über dessen Werkzeuge nutzbar",
+ "review": "",
+ "tests": "",
  "host": "Codi",
- "ziel": "hp",
- "zeit": "2026-12-30T06:48:56+01:00",
- "versuch": 1
+ "zeit": "2026-12-30T07:16:18+01:00"
 }
