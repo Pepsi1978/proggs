@@ -8,7 +8,28 @@ final class Kontingente {
 
     struct Limit: Identifiable {
         let name: String, genutzt: Double, resetSatz: String, resetAm: String, resetSek: Double, tempo: String, zuSchnell: Bool
+        /// Der Anbieter nennt Nachkommastellen: auch 0,00 % ist dann genau.
+        let genau: Bool
+        /// Nur vom Handy: ein geschätzter Wert.
+        let geschaetzt: Bool
         var id: String { name }
+    }
+
+    /// Erst bei der Anzeige runden, wie am Handy (KontingenteFaehigkeit.prozent): zwei Nachkommastellen, wo der Anbieter sie nennt, sonst ganze Prozent.
+    nonisolated static func prozent(_ genutzt: Double, genau: Bool, geschaetzt: Bool, rest: Bool = false) -> String {
+        let stellen = genau || geschaetzt ? 2 : 0
+        func gerundet(_ art: NSDecimalNumber.RoundingMode) -> Decimal {
+            var ein = Decimal(string: "\(genutzt)", locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(genutzt), aus = Decimal()
+            NSDecimalRound(&aus, &ein, stellen, art)
+            return aus
+        }
+        var wert = gerundet(.plain)
+        // 100 % erst, wenn wirklich nichts übrig ist.
+        if genutzt < 100 && wert >= 100 { wert = gerundet(.down) }
+        // Der Rest kommt aus dem gerundeten Verbrauch: So ergeben beide Angaben immer 100 %.
+        if rest { wert = 100 - wert }
+        let zahl = wert.formatted(.number.precision(.fractionLength(stellen)).locale(Locale(identifier: "de_DE")))
+        return geschaetzt ? "≈\(zahl) % (geschätzt)" : "\(zahl) %"
     }
     struct Anbieter: Identifiable {
         let id: String, titel: String, konto: String, hinweis: String, anmelden: Bool, stand: String, limits: [Limit]
@@ -175,7 +196,7 @@ final class Kontingente {
     private func sichere() {
         let speicherbar: [JSONObjekt] = anbieter.map { a in
             ["id": a.id, "titel": a.titel, "konto": a.konto, "hinweis": a.hinweis, "anmelden": a.anmelden, "stand": a.stand,
-             "limits": a.limits.map { l in ["name": l.name, "genutzt": l.genutzt, "resetSatz": l.resetSatz, "resetAm": l.resetAm, "resetSek": l.resetSek, "tempo": l.tempo, "zuSchnell": l.zuSchnell] as JSONObjekt }]
+             "limits": a.limits.map { l in ["name": l.name, "genutzt": l.genutzt, "resetSatz": l.resetSatz, "resetAm": l.resetAm, "resetSek": l.resetSek, "tempo": l.tempo, "zuSchnell": l.zuSchnell, "genau": l.genau, "geschaetzt": l.geschaetzt] as JSONObjekt }]
         }
         UserDefaults.standard.set(JSON.text(["anbieter": speicherbar] as JSONObjekt), forKey: Self.speicher)
     }
@@ -195,9 +216,13 @@ final class Kontingente {
             Anbieter(id: a["id"] as? String ?? "", titel: a["titel"] as? String ?? "", konto: a["konto"] as? String ?? "", hinweis: a["hinweis"] as? String ?? "",
                      anmelden: a["anmelden"] as? Bool ?? false, stand: a["stand"] as? String ?? "",
                      limits: (a["limits"] as? [[String: Any]] ?? []).map { l in
-                         Limit(name: l["name"] as? String ?? "", genutzt: (l["genutzt"] as? NSNumber)?.doubleValue ?? 0,
+                         let genutzt = (l["genutzt"] as? NSNumber)?.doubleValue ?? 0
+                         let geschaetzt = l["geschaetzt"] as? Bool ?? false
+                         // Ein älterer Stand ohne „genau“ gilt als genau, wenn er Nachkommastellen hat.
+                         return Limit(name: l["name"] as? String ?? "", genutzt: genutzt,
                                resetSatz: l["resetSatz"] as? String ?? "", resetAm: l["resetAm"] as? String ?? "", resetSek: (l["resetSek"] as? NSNumber)?.doubleValue ?? 0,
-                               tempo: l["tempo"] as? String ?? "", zuSchnell: l["zuSchnell"] as? Bool ?? false)
+                               tempo: l["tempo"] as? String ?? "", zuSchnell: l["zuSchnell"] as? Bool ?? false,
+                               genau: !geschaetzt && (l["genau"] as? Bool ?? (genutzt.truncatingRemainder(dividingBy: 1) != 0)), geschaetzt: geschaetzt)
                      })
         }
     }
@@ -219,8 +244,6 @@ struct KontingenteAnsicht: View {
         }
         .task { await k.laden() }
     }
-
-    private func zahl(_ x: Double) -> String { x.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "de_DE"))) }
 
     private func karte(_ a: Kontingente.Anbieter) -> some View {
         GlasKarte {
@@ -264,9 +287,11 @@ struct KontingenteAnsicht: View {
         let schnell = l.zuSchnell && !k.ausSpeicher && !abgelaufen
         let genutzt = min(100, max(0, abgelaufen ? 0 : l.genutzt))
         let reset = abgelaufen ? "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf" : (k.ausSpeicher && !l.resetAm.isEmpty ? "Zurückgesetzt: " + l.resetAm : l.resetSatz)
+        let geschaetzt = l.geschaetzt && !abgelaufen
         return VStack(alignment: .leading, spacing: 4) {
             Text(l.name).font(.jarvis(12, .semibold)).foregroundStyle(Farbe.text2)
-            Text("\(zahl(genutzt)) % verbraucht").font(.jarvis(24, .bold)).foregroundStyle(schnell ? Farbe.rot : Farbe.haupt)
+            Text(Kontingente.prozent(genutzt, genau: l.genau, geschaetzt: geschaetzt) + " verbraucht").font(.jarvis(24, .bold)).foregroundStyle(schnell ? Farbe.rot : Farbe.haupt)
+            Text(Kontingente.prozent(genutzt, genau: l.genau, geschaetzt: geschaetzt, rest: true) + " übrig").font(.jarvis(13)).foregroundStyle(Farbe.text2)
             balken(genutzt / 100, rot: schnell)
             Text(reset).font(.jarvis(13)).foregroundStyle(Farbe.text)
             if !l.tempo.isEmpty && !k.ausSpeicher && !abgelaufen {

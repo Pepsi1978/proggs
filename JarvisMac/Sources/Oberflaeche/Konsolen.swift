@@ -173,6 +173,13 @@ enum KontingentQuellen {
 
     private struct Roh {
         let name: String, genutzt: Double, fenster: Int64, reset: Int64, gelesen: Int64
+        /// Der Anbieter nennt Nachkommastellen; ein glatter Wert kann trotzdem genau sein (0,00 %).
+        let genau: Bool
+
+        init(name: String, genutzt: Double, fenster: Int64, reset: Int64, gelesen: Int64, genau: Bool = false) {
+            self.name = name; self.genutzt = genutzt; self.fenster = fenster; self.reset = reset; self.gelesen = gelesen
+            self.genau = genau || genutzt.truncatingRemainder(dividingBy: 1) != 0
+        }
     }
 
     static let alle: [(id: String, titel: String)] = [("claude", "Claude (Anthropic)"), ("codex", "ChatGPT / Codex (OpenAI)"), ("kimi", "Kimi"), ("gemini", "Gemini / Antigravity (Google)")]
@@ -211,7 +218,7 @@ enum KontingentQuellen {
         let rechenbar = l.reset > j && l.fenster > 0 && l.genutzt > 0 && vergangen >= l.fenster / 10
         let hoch: Double? = rechenbar ? l.genutzt * Double(l.fenster) / Double(vergangen) : nil
         let schnell = l.genutzt < 100 && (hoch ?? 0) > 100
-        let satz = l.reset <= 0 ? "Das Zeitfenster beginnt mit der nächsten Nutzung" : (abgelaufen ? "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf" : "Zurückgesetzt: " + zeitText(l.reset))
+        let satz = l.reset <= 0 ? (l.genutzt > 0 ? "Zeitpunkt des Zurücksetzens unbekannt" : "Das Zeitfenster beginnt mit der nächsten Nutzung") : (abgelaufen ? "Zurückgesetzt, neuer Verbrauch erst beim nächsten Abruf" : "Zurückgesetzt: " + zeitText(l.reset))
         var tempo = ""
         if l.reset > 0 && !abgelaufen {
             if l.genutzt >= 100 { tempo = "Aufgebraucht bis zum Zurücksetzen." }
@@ -222,7 +229,7 @@ enum KontingentQuellen {
             else { tempo = "Für eine Hochrechnung ist es noch zu früh." }
         }
         return Kontingente.Limit(name: l.name, genutzt: abgelaufen ? 0 : l.genutzt, resetSatz: satz, resetAm: l.reset > 0 ? zeit(l.reset, "EEEE, dd.MM., HH:mm") + " Uhr" : "",
-                                 resetSek: Double(l.reset), tempo: tempo, zuSchnell: schnell)
+                                 resetSek: Double(l.reset), tempo: tempo, zuSchnell: schnell, genau: l.genau, geschaetzt: false)
     }
 
     /// Der letzte Termin um 6 oder 18 Uhr deutscher Zeit: Bis zum nächsten bleibt der gespeicherte Stand, außer Frank fragt ausdrücklich neu.
@@ -252,18 +259,26 @@ enum KontingentQuellen {
     }
 
     private static func ganz(_ o: JSONObjekt, _ k: String) -> Int64 { (o[k] as? NSNumber)?.int64Value ?? 0 }
-    private static func zahl(_ o: JSONObjekt, _ k: String) -> Double { (o[k] as? NSNumber)?.doubleValue ?? 0 }
+    /// Fehlend oder negativ = nil. Über 100 (Überziehung) heißt aufgebraucht: Das Limit darf dann nicht verschwinden.
+    private static func prozentwert(_ o: JSONObjekt, _ k: String) -> Double? {
+        guard let w = (o[k] as? NSNumber)?.doubleValue, w.isFinite, w >= 0 else { return nil }
+        return min(100, w)
+    }
 
     /// Stand eines Dienstes am Mac. Scheitert die Abfrage, bleibt der letzte Stand mit Hinweis.
     static func lies(_ id: String, titel: String, frisch: Bool) async -> Kontingente.Anbieter {
         let alt = gespeichert()[id] as? JSONObjekt
-        let altLimits = (alt?["limits"] as? [JSONObjekt] ?? []).map { Roh(name: $0["name"] as? String ?? "", genutzt: zahl($0, "genutzt"), fenster: ganz($0, "fenster"), reset: ganz($0, "reset"), gelesen: ganz($0, "gelesen")) }
+        let altLimits = (alt?["limits"] as? [JSONObjekt] ?? []).compactMap { o in
+            prozentwert(o, "genutzt").map { Roh(name: o["name"] as? String ?? "", genutzt: $0, fenster: ganz(o, "fenster"), reset: ganz(o, "reset"), gelesen: ganz(o, "gelesen"), genau: o["genau"] as? Bool ?? false) }
+        }
+        // Ein Stand von vor 1.0.139 ist teils schon beim Lesen gerundet: einmal neu holen.
+        let altGenau = (alt?["limits"] as? [JSONObjekt] ?? []).allSatisfy { $0["genau"] != nil }
         let altKonto = alt?["konto"] as? String ?? ""
         let altGeholt = alt.map { ganz($0, "geholt") } ?? 0
         func aus(_ konto: String, _ l: [Roh], _ hinweis: String, _ anmelden: Bool, _ geholt: Int64) -> Kontingente.Anbieter {
             Kontingente.Anbieter(id: id, titel: titel, konto: konto, hinweis: hinweis, anmelden: anmelden, stand: geholt <= 0 ? "" : "Stand " + zeit(geholt, "dd.MM., HH:mm") + " Uhr", limits: l.map { anzeige($0) })
         }
-        if !frisch, !altLimits.isEmpty, altGeholt >= letzterTermin() || gespraechLaeuft { return aus(altKonto, altLimits, "", false, altGeholt) }
+        if !frisch, !altLimits.isEmpty, (altGenau && altGeholt >= letzterTermin()) || gespraechLaeuft { return aus(altKonto, altLimits, "", false, altGeholt) }
         do {
             let abruf: (String, [Roh])
             switch id {
@@ -279,7 +294,7 @@ enum KontingentQuellen {
             let alle = neu + fehlen
             let geholt = jetzt
             var o = gespeichert()
-            o[id] = ["konto": konto, "geholt": geholt, "limits": alle.map { ["name": $0.name, "genutzt": $0.genutzt, "fenster": $0.fenster, "reset": $0.reset, "gelesen": $0.gelesen] as JSONObjekt }] as JSONObjekt
+            o[id] = ["konto": konto, "geholt": geholt, "limits": alle.map { ["name": $0.name, "genutzt": $0.genutzt, "fenster": $0.fenster, "reset": $0.reset, "gelesen": $0.gelesen, "genau": $0.genau] as JSONObjekt }] as JSONObjekt
             UserDefaults.standard.set(JSON.text(o), forKey: speicher)
             let hinweis = !fehlen.isEmpty || neu.count < (id == "kimi" ? 2 : 1) ? "Ein Limit ließ sich gerade nicht lesen" + (fehlen.isEmpty ? "." : ", dort steht der letzte Stand.") : ""
             return aus(konto, alle, hinweis, false, geholt)
@@ -340,7 +355,10 @@ enum KontingentQuellen {
         let felder: [(String, String, Int64)] = [("five_hour", "5-Stunden-Limit", stunden5), ("seven_day", "Wochenlimit", woche), ("seven_day_opus", "Wochenlimit Opus", woche), ("seven_day_sonnet", "Wochenlimit Sonnet", woche)]
         for (feld, name, fenster) in felder {
             guard let o = j[feld] as? JSONObjekt else { continue }
-            limits.append(Roh(name: name, genutzt: zahl(o, "utilization"), fenster: fenster, reset: zeitpunkt(o["resets_at"] as? String), gelesen: jetzt))
+            // utilization kann aufgerundet sein. Auch 0,00 ist ein gültiger genauer Stand.
+            let genau = prozentwert(o, "utilization_precise")
+            guard let wert = genau ?? prozentwert(o, "utilization") else { continue }
+            limits.append(Roh(name: name, genutzt: wert, fenster: fenster, reset: zeitpunkt(o["resets_at"] as? String), gelesen: jetzt, genau: genau != nil))
         }
         guard !limits.isEmpty else { throw Fehler.meldung("claude.ai nennt keine Limits (Schnittstelle geändert?).") }
         return ("", limits)
@@ -369,10 +387,11 @@ enum KontingentQuellen {
         guard let j, let rl = j["rate_limit"] as? JSONObjekt else { throw Fehler.meldung("OpenAI nennt keine Limits (Schnittstelle geändert?).") }
         var limits: [Roh] = []
         for feld in ["primary_window", "secondary_window"] {
-            guard let w = rl[feld] as? JSONObjekt else { continue }
-            let fenster = (w["limit_window_seconds"] as? NSNumber)?.int64Value ?? woche
+            guard let w = rl[feld] as? JSONObjekt, let genutzt = prozentwert(w, "used_percent") else { continue }
+            let fenster = ganz(w, "limit_window_seconds")
+            guard fenster > 0 else { continue }
             let grund = fenster == woche ? "Wochenlimit" : (fenster == stunden5 ? "5-Stunden-Limit" : "Limit über \(fenster / 3600) Stunden")
-            limits.append(Roh(name: limits.contains { $0.name == grund } ? grund + " (2)" : grund, genutzt: zahl(w, "used_percent"), fenster: fenster, reset: ganz(w, "reset_at"), gelesen: jetzt))
+            limits.append(Roh(name: limits.contains { $0.name == grund } ? grund + " (2)" : grund, genutzt: genutzt, fenster: fenster, reset: ganz(w, "reset_at"), gelesen: jetzt))
         }
         guard !limits.isEmpty else { throw Fehler.meldung("OpenAI nennt keine Limits (Schnittstelle geändert?).") }
         return ([j["email"] as? String, j["plan_type"] as? String].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), limits)
@@ -416,7 +435,7 @@ enum KontingentQuellen {
         let ende = Int64(d.timeIntervalSince1970)
         // Der Monat ist unterschiedlich lang: Sein Fenster beginnt einen Kalendermonat vor dem Zurücksetzen.
         let vorher = k.date(byAdding: .month, value: -1, to: d) ?? d
-        return Roh(name: name, genutzt: wert, fenster: fenster > 0 ? fenster : ende - Int64(vorher.timeIntervalSince1970), reset: ende, gelesen: jetzt)
+        return Roh(name: name, genutzt: min(100, wert), fenster: fenster > 0 ? fenster : ende - Int64(vorher.timeIntervalSince1970), reset: ende, gelesen: jetzt)
     }
 
     private static func kimi(_ frisch: Bool) async throws -> (String, [Roh]) {
@@ -433,23 +452,61 @@ enum KontingentQuellen {
         throw Fehler.meldung("Die Kimi-Seite ließ sich nicht lesen (Seite geändert?).")
     }
 
-    /// `agy -p /usage`: eine Zeile je Limit mit Tabulatoren: Gruppe, Art, Rest in Prozent, Zurücksetzen (UTC). Wie OpenLauncherServer/kern/agy_kontingent.py. Es zählt das Abo, nicht der Schlüssel.
+    private static let agyGruppen = ["Gemini Models": "Gemini-Modelle", "Claude and GPT models": "Claude und GPT"]
+
+    /// Sekunden seit 1970; 0 = Fenster noch nicht begonnen, nil = unlesbar.
+    private static func agyReset(_ wert: Any?) -> Int64? {
+        guard let wert, !(wert is NSNull) else { return 0 }
+        guard let text = (wert as? String)?.trimmingCharacters(in: .whitespaces) else { return nil }
+        if text.isEmpty { return 0 }
+        let z = zeitpunkt(text)
+        return z > 0 ? z : nil
+    }
+
+    /// `agy usage --json` über `remaining_fraction` ohne Vorab-Rundung. Leer = nicht vollständig lesbar, dann gilt der Text.
+    private static func agyJson(_ ausgabe: String) -> [Roh] {
+        // Die Login-Shell kann vor dem JSON etwas ausgeben.
+        guard let a = ausgabe.firstIndex(of: "{"), let e = ausgabe.lastIndex(of: "}"), a < e, let j = JSON.objekt(String(ausgabe[a...e])),
+              (j["status"] as? String ?? "SUCCESS") == "SUCCESS",
+              let gruppen = ((j["command"] as? JSONObjekt)?["data"] as? JSONObjekt)?["groups"] as? [JSONObjekt] else { return [] }
+        var limits: [Roh] = []
+        for g in gruppen {
+            let gruppe = (g["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            guard !gruppe.isEmpty, let eimer = g["buckets"] as? [JSONObjekt] else { continue }
+            for b in eimer {
+                let feld = (b["window"] as? String ?? "").lowercased(), art = (b["name"] as? String ?? "").lowercased()
+                let fuenf = feld == "5h" || art.range(of: "(five|5)[ -]?hour", options: .regularExpression) != nil
+                // Eine unbekannte Art nicht als Woche ausgeben: Name und Fenster wären falsch.
+                guard fuenf || feld == "weekly" || art.contains("week") else { continue }
+                // Ein bekanntes Limit ohne lesbaren Rest darf nicht still fehlen: Dann gilt die ganze Textausgabe.
+                guard let rest = b["remaining_fraction"] as? NSNumber, (0.0...1.0).contains(rest.doubleValue), let reset = agyReset(b["reset_time"]) else { return [] }
+                let kennung = b["id"] as? String ?? ""
+                let basis = kennung.lowercased().contains("argon") ? "Gemini 4 Argon" : (agyGruppen[gruppe] ?? gruppe)
+                var name = "\(basis): \(fuenf ? "5-Stunden-Limit" : "Wochenlimit")"
+                if !kennung.isEmpty, limits.contains(where: { $0.name == name }) { name += " (\(kennung))" }
+                limits.append(Roh(name: name, genutzt: ((1 - rest.doubleValue) * 100_000_000).rounded() / 1_000_000, fenster: fuenf ? stunden5 : woche, reset: reset, gelesen: jetzt, genau: true))
+            }
+        }
+        return limits
+    }
+
+    /// `agy usage --json`, ersatzweise `agy -p /usage`: eine Zeile je Limit mit Tabulatoren: Gruppe, Art, Rest in Prozent, Zurücksetzen (UTC). Wie OpenLauncherServer/kern/agy_kontingent.py. Es zählt das Abo, nicht der Schlüssel.
     private static func gemini() async throws -> (String, [Roh]) {
         guard let pfad = agyPfad() else { throw Fehler.meldung("Die Antigravity-CLI ist auf diesem Mac nicht installiert.") }
+        let genau = await Shell.zsh("unset GEMINI_API_KEY; \(Shell.zitiert(pfad)) usage --json </dev/null", sekunden: 8)
+        let ausJson = genau.code == 0 ? agyJson(genau.ausgabe) : []
+        if !ausJson.isEmpty { return ("Antigravity-CLI", ausJson) }
         let r = await Shell.zsh("unset GEMINI_API_KEY; \(Shell.zitiert(pfad)) -p /usage </dev/null", sekunden: 25)
-        let gruppen = ["Gemini Models": "Gemini-Modelle", "Claude and GPT models": "Claude und GPT"]
         var limits: [Roh] = []
         let sauber = r.ausgabe.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
         for zeile in sauber.components(separatedBy: "\n") {
             let t = zeile.components(separatedBy: "\t").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard t.count == 4, t[2].hasSuffix("%"), let rest = Double(t[2].dropLast()) else { continue }
-            let reset = zeitpunkt(t[3])
-            guard reset > 0 else { continue }
+            guard t.count == 4, t[2].hasSuffix("%"), let rest = Double(t[2].dropLast().replacingOccurrences(of: ",", with: ".")), (0.0...100.0).contains(rest), let reset = agyReset(t[3]) else { continue }
             let art = t[1].lowercased()
             let fuenf = art.range(of: "(five|5)[ -]?hour", options: .regularExpression) != nil
             // Eine unbekannte Art nicht als Woche ausgeben: Name und Fenster wären falsch.
             guard fuenf || art.contains("week") else { continue }
-            limits.append(Roh(name: "\(gruppen[t[0]] ?? t[0]): \(fuenf ? "5-Stunden-Limit" : "Wochenlimit")", genutzt: ((100 - rest) * 10).rounded() / 10, fenster: fuenf ? stunden5 : woche, reset: reset, gelesen: jetzt))
+            limits.append(Roh(name: "\(agyGruppen[t[0]] ?? t[0]): \(fuenf ? "5-Stunden-Limit" : "Wochenlimit")", genutzt: ((100 - rest) * 1_000_000).rounded() / 1_000_000, fenster: fuenf ? stunden5 : woche, reset: reset, gelesen: jetzt))
         }
         if !limits.isEmpty { return ("Antigravity-CLI", limits) }
         let meldung = (r.ausgabe + r.fehler).trimmingCharacters(in: .whitespacesAndNewlines)
