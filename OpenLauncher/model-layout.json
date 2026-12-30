@@ -317,13 +317,6 @@
         "Ausgeblendet": false
       },
       {
-        "Slug": "stealth/space-bunny-alpha",
-        "Name": "Space Bunny Alpha",
-        "EigenerName": false,
-        "Eigen": true,
-        "Ausgeblendet": false
-      },
-      {
         "Slug": "nvidia/nemotron-3.5-super-vl:free",
         "Name": "NVIDIA Nemotron 3.5 Super VL Free",
         "EigenerName": false,
@@ -4007,7 +4000,9 @@
     "google": [],
     "moonshot": [],
     "opencode-zen-free": [],
-    "openrouter-free": [],
+    "openrouter-free": [
+      "stealth/space-bunny-alpha"
+    ],
     "openrouter": [],
     "nvidia": [],
     "lmstudio": []

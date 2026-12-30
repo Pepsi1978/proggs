@@ -110,6 +110,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedModel = visibleModels.FirstOrDefault(model => model.ProviderId == "anthropic" && model.Slug == StartModelSlug)
             ?? visibleModels.FirstOrDefault();
         _ = RefreshOpenRouterFreeModelsAsync();
+        _ = RefreshFreeCatalogModelsAsync();
         _ = RefreshLmStudioModelsAsync();
         WorkDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "proggs");
         _ = CheckOpenCodeUpdateAsync();
@@ -459,6 +460,21 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Gleicht beim Start die kostenlosen Modelle von OpenCode Zen und NVIDIA mit models.dev ab.</summary>
+    private async Task RefreshFreeCatalogModelsAsync()
+    {
+        try
+        {
+            _registry.SyncOpenCodeZenFreeModels(await _openCodeCatalog.GetFreeZenModelsAsync());
+            _registry.SyncNvidiaFreeModels(await _openCodeCatalog.GetFreeNvidiaModelsAsync());
+            RefreshHiddenModels();
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.Warn("MainViewModel", "RefreshFreeCatalogModelsAsync", $"Kostenlose Modelle bleiben beim letzten Stand: {ex.Message}");
+        }
+    }
+
     [RelayCommand]
     private async Task RefreshModelCatalogAsync()
     {
@@ -482,7 +498,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var freeZenModels = await _openCodeCatalog.GetFreeZenModelsAsync();
+            var freeZenModels = await _openCodeCatalog.GetFreeZenModelsAsync(forceRefresh: true);
             if (freeZenModels.Count > 0)
             {
                 _registry.SyncOpenCodeZenFreeModels(freeZenModels);
@@ -497,6 +513,25 @@ public sealed partial class MainViewModel : ObservableObject
         {
             failed.Add("OpenCode Zen Free");
             Logger.Instance.Warn("MainViewModel", "RefreshModelCatalogAsync", $"OpenCode-Zen-Katalog nicht aktualisiert: {ex.Message}");
+        }
+
+        try
+        {
+            var freeNvidiaModels = await _openCodeCatalog.GetFreeNvidiaModelsAsync();
+            if (freeNvidiaModels.Count > 0)
+            {
+                _registry.SyncNvidiaFreeModels(freeNvidiaModels);
+                updated.Add($"NVIDIA {freeNvidiaModels.Count}");
+            }
+            else
+            {
+                failed.Add("NVIDIA");
+            }
+        }
+        catch (Exception ex)
+        {
+            failed.Add("NVIDIA");
+            Logger.Instance.Warn("MainViewModel", "RefreshModelCatalogAsync", $"NVIDIA-Katalog nicht aktualisiert: {ex.Message}");
         }
 
         RefreshHiddenModels();

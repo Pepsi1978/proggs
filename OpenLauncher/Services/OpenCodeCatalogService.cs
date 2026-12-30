@@ -4,7 +4,7 @@ using OpenLauncher.Models;
 namespace OpenLauncher.Services;
 
 /// <summary>Liest den von OpenCode selbst verwendeten models.dev-Katalog und liefert die aktiven,
-/// kostenlosen Modelle des Providers OpenCode Zen.</summary>
+/// kostenlosen Modelle der Provider OpenCode Zen und NVIDIA.</summary>
 public sealed class OpenCodeCatalogService
 {
     private const string CatalogUrl = "https://models.dev/api.json";
@@ -43,12 +43,18 @@ public sealed class OpenCodeCatalogService
         return options.GetArrayLength() == 0 ? [] : null;
     }
 
-    public async Task<List<ModelEntry>> GetFreeZenModelsAsync(CancellationToken ct = default)
+    public Task<List<ModelEntry>> GetFreeZenModelsAsync(bool forceRefresh = false, CancellationToken ct = default) =>
+        GetFreeModelsAsync("opencode", "OpenCode Zen", forceRefresh, ct);
+
+    public Task<List<ModelEntry>> GetFreeNvidiaModelsAsync(bool forceRefresh = false, CancellationToken ct = default) =>
+        GetFreeModelsAsync(ModelEntry.NvidiaProviderId, "NVIDIA", forceRefresh, ct);
+
+    private static async Task<List<ModelEntry>> GetFreeModelsAsync(string providerId, string providerName, bool forceRefresh, CancellationToken ct)
     {
-        var json = await PublicCatalogHttp.GetAsync(CatalogUrl, ct).ConfigureAwait(false);
+        var json = await PublicCatalogHttp.GetAsync(CatalogUrl, ct, forceRefresh).ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
 
-        if (!document.RootElement.TryGetProperty("opencode", out var provider) ||
+        if (!document.RootElement.TryGetProperty(providerId, out var provider) ||
             !provider.TryGetProperty("models", out var modelsElement) ||
             modelsElement.ValueKind != JsonValueKind.Object)
             return [];
@@ -57,7 +63,7 @@ public sealed class OpenCodeCatalogService
         foreach (var property in modelsElement.EnumerateObject())
         {
             var item = property.Value;
-            if (!IsVisible(item) || !IsFree(item)) continue;
+            if (!IsVisible(item) || !IsFree(item) || !IsCodingModel(item)) continue;
 
             var id = ReadString(item, "id") ?? property.Name;
             if (id.StartsWith("opencode/", StringComparison.OrdinalIgnoreCase))
@@ -68,13 +74,13 @@ public sealed class OpenCodeCatalogService
             {
                 Slug = id,
                 DisplayName = ReadString(item, "name") ?? id,
-                ProviderId = "opencode",
-                ProviderName = "OpenCode Zen"
+                ProviderId = providerId,
+                ProviderName = providerName
             });
         }
 
         models.Sort((left, right) => string.Compare(left.DisplayName, right.DisplayName, StringComparison.OrdinalIgnoreCase));
-        Logger.Instance.Info("OpenCodeCatalogService", "GetFreeZenModelsAsync", $"{models.Count} kostenlose OpenCode-Zen-Modelle geladen");
+        Logger.Instance.Info("OpenCodeCatalogService", "GetFreeModelsAsync", $"{models.Count} kostenlose Modelle von {providerName} geladen");
         return models;
     }
 
@@ -84,6 +90,13 @@ public sealed class OpenCodeCatalogService
         return !string.Equals(status, "alpha", StringComparison.OrdinalIgnoreCase) &&
                !string.Equals(status, "deprecated", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>OpenCode braucht Werkzeugaufrufe und Textausgabe; Bild-, Sprach- und Pruefmodelle fallen weg.</summary>
+    private static bool IsCodingModel(JsonElement item) =>
+        item.TryGetProperty("tool_call", out var toolCall) && toolCall.ValueKind == JsonValueKind.True &&
+        item.TryGetProperty("modalities", out var modalities) && modalities.ValueKind == JsonValueKind.Object &&
+        modalities.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Array &&
+        output.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.String && value.GetString() == "text");
 
     private static bool IsFree(JsonElement item)
     {

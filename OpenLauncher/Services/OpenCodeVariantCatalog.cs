@@ -114,11 +114,10 @@ public static class OpenCodeVariantCatalog
 
     private static IReadOnlyList<string> GetOpenCodeZenLevels(string slug)
     {
-        if (slug == "gpt-5-nano") return [];
-        if (slug == "deepseek-v4-flash-free") return ["low", "medium", "high", "max"];
-        if (slug == "mimo-v2.5-free") return WidelySupported;
-        if (slug == "nemotron-3-ultra-free") return WidelySupported;
-        if (slug == "north-mini-code-free") return ["none", "high"];
+        if (slug == "deepseek-v4.1-flash-free") return ["low", "high", "max"];
+        if (slug == "hy4-flash-free") return ["none", "high"];
+        if (slug == "muse-ember-1.1-free") return ["minimal", "low", "medium", "high", "xhigh", "max"];
+        if (slug == "nemotron-3.5-super-vl-free") return ["none", "minimal", "low", "medium", "high", "xhigh"];
         return [];
     }
 
@@ -130,19 +129,19 @@ public static class OpenCodeVariantCatalog
     /// </summary>
     private static IReadOnlyList<string> GetNvidiaLevels(string slug) => slug switch
     {
-        "stepfun-ai/step-3.7-flash" => ["minimal", "low", "medium", "high", "xhigh", "max"],
-        "openai/gpt-oss-120b" or "openai/gpt-oss-20b" => WidelySupported,
-        "mistralai/mistral-medium-3.5-128b" => ["none", "high"],
-        "z-ai/glm-5.2"
-            or "minimaxai/minimax-m3"
-            or "google/gemma-4-31b-it"
-            or "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-            or "nvidia/nemotron-3-nano-30b-a3b"
-            or "nvidia/llama-3.1-nemotron-ultra-253b-v1"
-            or "nvidia/llama-3.3-nemotron-super-49b-v1.5"
-            or "nvidia/llama-3.3-nemotron-super-49b-v1"
-            or "nvidia/nvidia-nemotron-nano-9b-v2"
-            or "nvidia/llama-3.1-nemotron-nano-8b-v1" => ["none", "thinking"],
+        "z-ai/glm-5.3-flash" => ["low", "high", "max"],
+        "thinkingmachines/inkling-2-mini" => ["minimal", "low", "medium", "high", "xhigh", "max"],
+        "thinkingmachines/inkling-2-small" => ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        "moonshotai/kimi-k3.1-pro" => ["low", "high", "max"],
+        "poolside/laguna-xs-2.1" => ["none", "thinking"],
+        "minimaxai/minimax-m3.1-flash" => ["low", "medium", "high", "xhigh", "max"],
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" => ["none", "thinking"],
+        "nvidia/nemotron-3-ultra-550b-a55b" => ["none", "medium", "high"],
+        "nvidia/nemotron-3.5-bolt-e4b" => ["none", "thinking"],
+        "nvidia/nemotron-3.5-lightning-30b-a3b" => ["none", "thinking"],
+        "nvidia/nemotron-3.5-super-vl-120b-a12b" => ["none", "low", "high"],
+        "qwen/qwen4-35b-a3b" => ["none", "thinking"],
+        "stepfun-ai/step-5-preview" => ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         _ => []
     };
 
