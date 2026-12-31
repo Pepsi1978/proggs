@@ -299,6 +299,18 @@ Stand 19.12.2026, Claude Android 1.261217.19 auf dem Fold 8 mit Android 17.
 nur dessen Sprachtaste über die aktivierte Bedienungshilfe betätigen. Bei unklarer Oberfläche abbrechen.
 Ein Klick belegt noch keine laufende Sitzung. Nach Claude-Updates die Mikrofonübernahme und den App-Wechsel prüfen.
 
+### §19.1 Live-Knopf wird nicht immer gefunden ⭐ SELBST ERLEBT (Jarvis bis 1.8.1228, 31.12.2026, Claude 1.261228.19, Fold 8)
+
+**Symptom** Claude öffnet sich, das Sprachgespräch startet aber nicht, aufgeklappt nie.
+**Ursache** „Neuer Chat“ galt als Beweis für einen alten Chat. Aufgeklappt steht dieser Knopf dauerhaft in der Seitenleiste.
+**Abhilfe** Neuer Chat = Inkognito-Schalter anklickbar. Tastatur während der Suche mit `softKeyboardController.setShowMode(SHOW_MODE_HIDDEN)`
+unterdrücken. Fenster über `windows` suchen statt `rootInActiveWindow`. Zweiter Weg: `takeScreenshotOfWindow` (ab API 34, braucht
+`canTakeScreenshot`, liefert nur das Claude-Fenster ohne Tastatur und Einblendungen) und Kreis mit Strichen suchen (`LiveKnopfBild.kt`).
+**Falle** Eine Claude-Code-Sitzung hat denselben Knopf an derselben Stelle, das Feld heißt dort „Aufgabe beschreiben oder fragen“.
+Nach einem Sprachchat zeigt auch der alte Chat „Claude fragen“; der Inkognito-Schalter fehlt dort.
+**Testen** Fold per Befehl umschalten: `cmd device_state state 0|3|reset`, Drehung `wm fixed-to-user-rotation -d 0 enabled` plus
+`wm user-rotation -d 0 lock 0|1` (die App Nova Drehen stellt `accelerometer_rotation` sofort zurück). Danach je Display `-d 0` und `-d 1` auf `default` und `free`.
+
 ## §20 — „Hey Claude“ taub: Stimmprofil der anderen Phrase und `activePlaybackConfigurations` nie leer ⭐ SELBST ERLEBT (Jarvis 1.8.1132–1.8.1134, 19.12.2026)
 
 **Symptom 1** Der Spotter trifft, aber CAM++ weist Frank ab (0,32–0,46 statt Median 0,61), weil die Proben aus der Jarvis-Phrase stammen. **Abhilfe** Eigene, tiefere Grenze für kurze Rufe plus Nachdruck, Abweisungen ins Logbuch.
