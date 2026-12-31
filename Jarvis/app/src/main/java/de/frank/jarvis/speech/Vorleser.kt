@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** Was der Lautsprecher-Knopf gerade anzeigt (Baustein D 4.4). */
@@ -80,6 +81,9 @@ class Vorleser(
     /** Jarvis' Stimme ist zu hören oder kommt gleich. Angehaltenes Vorlesen ist still und kann das Weckwort nicht selbst auslösen. */
     val hoerbar: Flow<Boolean> = combine(_stand, _einschubLaeuft) { s, einschub -> istHoerbar(s.zustand, einschub) }
     val istHoerbar: Boolean get() = istHoerbar(_stand.value.zustand, _einschubLaeuft.value)
+    /** Von Hand pausiert und wirklich still (kein Telefonat, keine Rückfrage): Es darf einer späten Antwort Platz machen ([weichen]). */
+    val stillPausiert: Boolean get() = _stand.value.zustand == VorleseZustand.PAUSIERT && pausiert && !unterbrochen && !pausiertDurchFokus && !_einschubLaeuft.value
+
     private fun istHoerbar(zustand: VorleseZustand, einschub: Boolean) = when (zustand) {
         VorleseZustand.AUS -> false
         VorleseZustand.PAUSIERT -> einschub
@@ -98,6 +102,8 @@ class Vorleser(
     private var fokusAnfrage: AudioFocusRequest? = null
     /** Kennzeichen der gültigen Anfrage: Meldungen an eine abgelöste zählen nicht. */
     private var fokusKennung: Any? = null
+    /** Den gehaltenen Fokus hat ein Einschub geholt, nicht das Vorlesen. Nur auf dem Hauptfaden. */
+    private var fokusVomEinschub = false
 
     /** Wurde wegen eines Anrufs pausiert — danach wird von allein fortgesetzt. */
     private var pausiertDurchFokus = false
@@ -146,7 +152,7 @@ class Vorleser(
     private var lesung: Lesung? = null
 
     /** Angehaltenes Vorlesen, das einem Gespräch gewichen ist. [vonHand]: Frank hat es pausiert; sonst stand es nur wegen einer Rückfrage. */
-    private class Gemerkt(val lesung: Lesung, val absaetze: List<String>, val vonHand: Boolean, val fristen: HashMap<String, Long>, val danach: List<Danach>)
+    private class Gemerkt(val quelle: String, val lesung: Lesung, val absaetze: List<String>, val vonHand: Boolean, val fristen: HashMap<String, Long>, val danach: List<Danach>)
     private var gemerkt: Gemerkt? = null
     private var rueckkehr: Job? = null
 
@@ -173,7 +179,7 @@ class Vorleser(
             return
         }
         // Dasselbe noch einmal ausdrücklich gestartet: Die gemerkte alte Stelle ist damit überholt.
-        if (gemerkt?.lesung?.quelle == quelle) gemerkt = null
+        if (gemerkt?.quelle == quelle) gemerkt = null
         // Beim Wechsel auf eine andere Idee bleibt der Dienst stehen und wird gleich darauf
         // nur aktualisiert. Ihn zu beenden und im selben Atemzug neu zu starten, brachte die
         // App zum Absturz (ForegroundServiceDidNotStartInTimeException).
@@ -239,35 +245,50 @@ class Vorleser(
         val l = lesung
         if (_stand.value.zustand == VorleseZustand.PAUSIERT && l != null && verworfen == null && NUR_FUER_DEN_MOMENT.none(l.quelle::startsWith)) {
             val rest = l.rest()
-            if (rest.isNotEmpty()) gemerkt = Gemerkt(l, rest, pausiert, HashMap(haltBis), nachDemHalt.toList())
+            if (rest.isNotEmpty()) gemerkt = Gemerkt(
+                ohneNummer(l.quelle), l, rest, pausiert, HashMap(haltBis), nachDemHalt.map { Danach(ohneNummer(it.quelle), it.titel, it.text) },
+            )
         }
         stopp()
     }
 
-    /** Das Gespräch ist vorbei: Ein dafür gewichenes Vorlesen steht wieder angehalten da, sobald nichts anderes mehr spricht. */
+    /** „gespraech:3“ meint die dritte Nachricht des offenen Gesprächs; im nächsten Gespräch ist das eine andere. */
+    private fun ohneNummer(quelle: String) = if (GESPRAECH_NUMMER.matches(quelle)) "gespraech:alt:${System.nanoTime()}" else quelle
+
+    /**
+     * Das Gespräch ist vorbei: Ein dafür gewichenes Vorlesen steht wieder angehalten da, sobald nichts anderes mehr spricht oder
+     * zuhört. Darf jederzeit gerufen werden; ist nichts gemerkt oder läuft schon das nächste Gespräch, geschieht nichts bzw. wird gewartet.
+     */
     fun zurueckholen() {
         haupt.post {
             if (gemerkt == null) return@post
             rueckkehr?.cancel()
             rueckkehr = bereich.launch {
+                var andereAusgabe = false
                 while (true) {
                     _stand.first { it.zustand == VorleseZustand.AUS }
-                    // Zwischen dem ersten Satz einer Antwort und ihrem Rest steht der Zustand kurz auf „aus“.
-                    if (vorabQuelle == null) break
-                    delay(AUFNAHME_PRUEF_MS)
+                    val uebung = de.frank.jarvis.atem.AtemSitzung.offen ||
+                        de.frank.jarvis.mentalitaet.MentalitaetSpieler.let { it.aktiv && !it.stand.value.pausiert }
+                    if (uebung) andereAusgabe = true
+                    // Zwischen dem ersten Satz einer Antwort und ihrem Rest steht der Zustand kurz auf „aus“ ([vorabQuelle]). In der
+                    // Denkpause eines Gesprächs ist das Mikrofon frei, das Gespräch läuft aber noch.
+                    val gespraech = de.frank.jarvis.weckwort.Weckwort.belegt.value || GespraechsFokus.sprachmodus || GespraechsFokus.aufnahme
+                    if (vorabQuelle == null && !gespraech && !uebung) break
+                    delay(RUECKKEHR_PRUEF_MS)
                 }
                 val g = gemerkt ?: return@launch
                 gemerkt = null
-                stelleWiederHin(g)
+                // Nach einer Atemübung oder Mentalität nie von selbst weitersprechen: Frank könnte längst schlafen.
+                stelleWiederHin(g, vonHand = g.vonHand || andereAusgabe)
             }
         }
     }
 
-    private fun stelleWiederHin(g: Gemerkt) {
-        val l = Lesung(g.lesung.quelle, g.lesung.titel, g.absaetze, g.lesung.pauseMs, g.lesung.wahl)
+    private fun stelleWiederHin(g: Gemerkt, vonHand: Boolean) {
+        val l = Lesung(g.quelle, g.lesung.titel, g.absaetze, g.lesung.pauseMs, g.lesung.wahl)
         lesung = l
-        pausiert = g.vonHand
-        unterbrochen = !g.vonHand
+        pausiert = vonHand
+        unterbrochen = !vonHand
         zustandVorPause = VorleseZustand.LAEDT
         _stand.value = VorleseStand(
             zustand = VorleseZustand.PAUSIERT, quelle = l.quelle, titel = l.titel, absatzNummer = 1,
@@ -279,7 +300,7 @@ class Vorleser(
         VorleseDienst.aktualisiere(appContext, l.titel, 1, l.absaetze.size, pausiert = true)
         laufBeginn = System.currentTimeMillis()
         ersterTonGemessen = true
-        Logbuch.sprache("Angehaltenes Vorlesen wieder da", "absaetze=${l.absaetze.size} ${if (g.vonHand) "pausiert" else "nach Rückfrage"}")
+        Logbuch.sprache("Angehaltenes Vorlesen wieder da", "absaetze=${l.absaetze.size} ${if (vonHand) "pausiert" else "nach Rückfrage"}")
         starteLauf(laufNummer.incrementAndGet(), l.absaetze.sumOf { it.length }, l.absaetze.size) {
             // Erst beim Weiterlesen erzeugen: Solange es steht, wird keine Stimme auf Vorrat verbraucht.
             warteSolangePausiert()
@@ -294,6 +315,7 @@ class Vorleser(
     /** Der Rahmen eines Vorlese-Laufs: Nur der jeweils jüngste Lauf setzt den Zustand und räumt auf. */
     private fun starteLauf(meinLauf: Long, zeichen: Int, absaetze: Int, arbeit: suspend () -> Unit) {
         fun meiner() = laufNummer.get() == meinLauf
+        nachholenVergeblich = false
         laufenderJob = bereich.launch {
             try {
                 arbeit()
@@ -552,6 +574,7 @@ class Vorleser(
      * übersprungen. Nur ein Abbruch der ganzen Sitzung (Schlüssel fehlt) hält alles an.
      */
     private suspend fun hole(auftrag: Auftrag, wahl: StimmWahl?): List<File> {
+        val laengstFertig = auftrag.ergebnis.isCompleted
         val erstes = auftrag.ergebnis.await()
         erstes.getOrNull()?.let { return it }
         val grund = erstes.exceptionOrNull()
@@ -560,6 +583,22 @@ class Vorleser(
         // Ein Zeitlimit hat schon seine volle Frist gewartet: kein zweiter Versuch, sonst stünde das
         // Vorlesen (und mit ihm das Weckwort) noch einmal so lange still.
         if (grund is SyntheseZeitlimit) {
+            // Die Frist lief schon in der Vorausschau ab (Funkloch), und das Netz ist wieder da: einmal kurz nachholen. Gelingt das
+            // nicht, bleibt es für dieses Vorlesen dabei, sonst wartete jeder weitere Absatz erneut.
+            if (laengstFertig && grund.vomNetz && !nachholenVergeblich && de.frank.jarvis.observability.Netzlage.nutzbar()) {
+                val nachgeholt = try {
+                    withTimeoutOrNull(NACHHOL_FRIST_MS) { withContext(Dispatchers.IO) { synthetisiereMitTeilung(auftrag.text, wahl) } }
+                } catch (abbruch: CancellationException) {
+                    throw abbruch
+                } catch (abbruch: SyntheseAbbruch) {
+                    throw abbruch
+                } catch (zweiter: Exception) {
+                    letzterGrund = zweiter
+                    null
+                }
+                if (nachgeholt != null) return nachgeholt
+                nachholenVergeblich = true
+            }
             IdeenLog.warn("Vorleser", "hole", "Absatz übersprungen (Zeitlimit)", mapOf("chars" to auftrag.text.length))
             Logbuch.fehler("Vorlese-Absatz übersprungen", grund, "zeichen=${auftrag.text.length}")
             return emptyList()
@@ -620,6 +659,9 @@ class Vorleser(
 
     /** Letzte Ursache eines übersprungenen Absatzes: Ursache der Meldung, wenn gar nichts durchkam. */
     @Volatile private var letzterGrund: Throwable? = null
+
+    /** In diesem Vorlesen scheiterte schon ein Nachholen nach einer Netzfrist ([hole]). */
+    private var nachholenVergeblich = false
 
     /** Rückfall für Stimmen ohne Vorab-Erzeugung: Absatz für Absatz über den vorhandenen Player. */
     private suspend fun reihum(absaetze: List<String>, pauseMs: Long, lesung: Lesung) {
@@ -892,7 +934,10 @@ class Vorleser(
             bereich.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     einschubReihe.withLock {
-                        if (fokusAnfrage == null) fokusArt = AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                        if (fokusAnfrage == null) {
+                            fokusArt = AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                            fokusVomEinschub = true
+                        }
                         // Nur mit Tonfokus: Während eines Telefonats bleibt es still, das Vollbild der Rückfrage steht trotzdem.
                         if (!fordereFokusAn()) return@withLock
                         SprechText.absaetze(SprechText.fuerStimme(rohText)).forEach { absatz ->
@@ -908,8 +953,14 @@ class Vorleser(
                     einschubLaeufe.remove(coroutineContext[Job])
                     einschuebe--
                     haltNeuBewerten()
-                    // Der Einschub hat den Fokus selbst geholt, wenn kein Vorlesen mehr da ist: Sonst bliebe fremde Musik still.
-                    if (einschuebe == 0 && _stand.value.zustand == VorleseZustand.AUS) gibFokusFrei()
+                    // Der Einschub hat den Fokus selbst geholt, wenn kein Vorlesen mehr da ist oder ein pausiertes keinen hielt: Sonst
+                    // bliebe fremde Musik still. Weiter holt ihn neu, dann wieder in der Art des Vorlesens.
+                    if (einschuebe == 0) {
+                        val zustand = _stand.value.zustand
+                        if (zustand == VorleseZustand.AUS || (zustand == VorleseZustand.PAUSIERT && fokusVomEinschub)) gibFokusFrei()
+                        fokusVomEinschub = false
+                        lesung?.let { fokusArt = fokusArtFuer(it.quelle) }
+                    }
                     // Zuletzt: Läuft das Vorlesen gleich weiter, bleibt es ohne Lücke hörbar und das Weckwort springt nicht kurz an.
                     _einschubLaeuft.value = einschuebe > 0
                 }
@@ -1092,8 +1143,19 @@ class Vorleser(
         /** Wartezeit vor dem Wiederholversuch nach einem Netzfehler. */
         private const val NETZ_WIEDERHOLUNG_MS = 500L
 
-        /** Ansagen und Hörproben: nach einem Gespräch veraltet, sie kehren nicht zurück ([weichen]). */
-        private val NUR_FUER_DEN_MOMENT = listOf("ansage:", "abfahrt:", "probe")
+        /**
+         * Ansagen jeder Meldungsart ([Ansage]) und Hörproben: nach einem Gespräch veraltet, sie kehren nicht zurück ([weichen]).
+         * Agentenberichte und Ablage-Texte tragen dieselben Kennungen, sind aber Inhalt und bleiben.
+         */
+        private val NUR_FUER_DEN_MOMENT by lazy { de.frank.jarvis.meldung.Meldungsarten.alle.map { it.id }.filter { it != "agent" && it != "ablage" }.map { "$it:" } + listOf("modellwahl:", "probe") }
+
+        private val GESPRAECH_NUMMER = Regex("gespraech:\\d+")
+
+        /** Wie oft nachgesehen wird, ob ein gewichenes Vorlesen zurückkehren kann. */
+        private const val RUECKKEHR_PRUEF_MS = 1_000L
+
+        /** Höchstens so lange dauert ein nachgeholter Absatz, dessen Frist schon in der Vorausschau ablief. */
+        private const val NACHHOL_FRIST_MS = 20_000L
 
         /** Wie oft nachgesehen wird, ob die Aufnahme zu Ende ist, auf die das Vorlesen wartet. */
         private const val AUFNAHME_PRUEF_MS = 500L

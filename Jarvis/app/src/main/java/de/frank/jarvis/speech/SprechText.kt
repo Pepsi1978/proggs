@@ -148,8 +148,14 @@ object SprechText {
     private val PUNKTFOLGE = Regex("""(?<![\d.])\d+(?:\.\d+){2,}""")
     /** „1.500“, „1.234.567“ */
     private val TAUSENDER = Regex("""(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?!\.?\d)""")
+    /** „192.168.178.100“: genau vier Blöcke von 0 bis 255. Vor den Tausenderpunkten, sonst würde daraus eine Milliardenzahl. */
+    private val IP_ADRESSE = Regex("""(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\.?\d)""")
+    /** „6.30“ in „von 6.30 bis 7.30 Uhr“: Das „Uhr“ steht erst hinter der zweiten Zeit. */
+    private val UHRZEIT_SPANNE = Regex("""(?<![\d.:])(\d{1,2})\.(\d{2})(?=\s*(?:bis|und|-|–)\s*\d{1,2}[.:]\d{2}\s*Uhr\b)""")
+    /** Vor „5.4.26“: Mit so einem Wort davor ist es ein Datum, keine Versionsnummer. */
+    private val DATUM_VORWORT = Regex("""(?i)\b(?:am|vom|bis|seit|zum|den|dem|der|ab)\s+$""")
     /** „12.5.“, „12.05.2026“, „31.12.26“; ein angehängter Zahlenrest („1.8.633“) ist kein Datum. */
-    private val DATUM = Regex("""(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:(\d{4})(?!\.?\d)|(?<=\d{2}\.\d{2}\.)(\d{2})(?!\.?\d)|(?!\d))""")
+    private val DATUM = Regex("""(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:(\d{4})(?!\.?\d)|(\d{2})(?!\.?\d)|(?!\d))""")
     /** „14:30“, „14:30 Uhr“, „14.30 Uhr“; mit Punkt nur, wenn „Uhr“ folgt. */
     private val UHRZEIT = Regex("""(?<![\d.:])(\d{1,2})(?::(\d{2})(?![\d:])(?:\s*Uhr\b)?|\.(\d{2})\s*Uhr\b)""")
 
@@ -254,11 +260,17 @@ object SprechText {
         text = VERSION_GENANNT.replace(text) { it.groupValues[1] + it.groupValues[2].replace(".", " Punkt ") }
 
         // 12.5. oder 12.05.2026 → zwölfter Mai (zweitausendsechsundzwanzig)
+        val vorDatum = text
         text = DATUM.replace(text) { treffer ->
             val tag = treffer.groupValues[1].toIntOrNull() ?: return@replace treffer.value
             val monat = treffer.groupValues[2].toIntOrNull() ?: return@replace treffer.value
             if (tag !in 1..31 || monat !in 1..12) return@replace treffer.value
             val jahr = treffer.groupValues[3].ifEmpty { treffer.groupValues[4] }
+            // Zweistelliges Jahr: „5.12.26“ ja, „2.1.26“ könnte eine Version sein und braucht ein „am“ oder „vom“ davor.
+            if (jahr.length == 2) {
+                val stellen = treffer.groupValues[1].length + treffer.groupValues[2].length
+                if (stellen < 4 && !(stellen == 3 && jahr.toInt() in 20..35) && !DATUM_VORWORT.containsMatchIn(vorDatum.substring(0, treffer.range.first))) return@replace treffer.value
+            }
             // „1.8.1223“ ohne das Wort „Version“: Tag und Monat einstellig und kein Jahr unserer Zeit, also eine Versionsnummer.
             if (jahr.length == 4 && jahr < "1900" && treffer.groupValues[1].length == 1 && treffer.groupValues[2].length == 1) return@replace treffer.value
             buildString {
@@ -273,6 +285,8 @@ object SprechText {
         }
 
         // 1.500 → 1500; danach bleiben nur noch echte Punktfolgen übrig: 1.8.1223 → 1 Punkt 8 Punkt 1223
+        text = IP_ADRESSE.replace(text) { it.value.replace(".", " Punkt ") }
+        text = UHRZEIT_SPANNE.replace(text) { it.groupValues[1] + ":" + it.groupValues[2] }
         text = TAUSENDER.replace(text) { it.value.replace(".", "") }
         text = PUNKTFOLGE.replace(text) { it.value.replace(".", " Punkt ") }
 
@@ -285,12 +299,13 @@ object SprechText {
         }
 
         // 3,5 kg → drei Komma fünf Kilogramm
-        text = Regex("""\b(\d+),(\d+)\s*([a-zA-Z°]{1,4})?""").replace(text) { treffer ->
+        // Nur ein ganzes Wort kann die Einheit sein, und nur eine bekannte wird ersetzt: Sonst fehlte „2,5 Stunden“ der Wortanfang.
+        text = Regex("""\b(\d+),(\d+)(?:\s*([a-zA-Z°]{1,4})(?!\p{L}))?""").replace(text) { treffer ->
             val ganz = treffer.groupValues[1]
             val teil = treffer.groupValues[2]
             val einheit = EINHEITEN[treffer.groupValues[3]]
             val zahl = "$ganz Komma $teil"
-            if (einheit != null) "$zahl $einheit" else zahl
+            if (einheit != null) "$zahl $einheit" else zahl + treffer.value.substring(ganz.length + 1 + teil.length)
         }
 
         // 5 kg → fünf Kilogramm (Einheit hinter ganzer Zahl)

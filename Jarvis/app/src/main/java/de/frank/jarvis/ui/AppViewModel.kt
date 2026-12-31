@@ -2439,7 +2439,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val wach = getApplication<Application>().getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:zustellung")
             runCatching { wach.acquire(ZUSTELLUNG_WARTEN_MS + vorleseDauer(z.text) + 60_000L) }
             try {
-                zustellSperre.withLock { zustelle(z) }
+                // Hat pausiertes Vorlesen der Antwort Platz gemacht, steht es danach wieder da (nach einem Gespräch erst an dessen Ende).
+                zustellSperre.withLock { try { zustelle(z) } finally { vorleser.zurueckholen() } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2473,6 +2474,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Logbuch.sprache("Sprachzustellung", "${z.schluessel}: wird vorgelesen" + (hindernis?.let { ", danach kein Mikrofon: $it" }
             ?: ", danach ${z.modus.anzeige} wieder offen"))
         val text = z.ansage + "\n\n" + z.text + (hindernis?.let { "\n\n$it" } ?: "")
+        if (vorleser.stillPausiert) vorleser.weichen()
         vorlesenUndWarten(ZUSTELL_QUELLE + System.currentTimeMillis(), text)?.let { grund ->
             // Gestoppt (Frank, ein anderes Vorlesen) ist kein Fehler, heißt aber: nicht von selbst wieder zuhören.
             Logbuch.sprache("Sprachzustellung", "${z.schluessel}: nicht zu Ende vorgelesen ($grund)")
@@ -2489,7 +2491,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Nichts anderes spricht oder hört gerade zu. */
     private fun zustellungFrei(): Boolean =
         !nimmtAuf && !holtMikro && !schreibtMit && !navigiert && weckwortLauf?.isActive != true &&
-            vorleser.stand.value.zustand == de.frank.jarvis.speech.VorleseZustand.AUS
+            (vorleser.stand.value.zustand == de.frank.jarvis.speech.VorleseZustand.AUS || vorleser.stillPausiert)
 
     /**
      * Warum nach dem Vorlesen nicht wieder zugehört werden kann, als Satz zum Vorlesen; null = es geht. Android gibt das Mikrofon

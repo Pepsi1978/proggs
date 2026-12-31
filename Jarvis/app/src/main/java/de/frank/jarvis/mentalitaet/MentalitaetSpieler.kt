@@ -601,7 +601,8 @@ object MentalitaetSpieler {
     }
 
     private fun jarvisLaut(): Boolean =
-        vorleserAktiv() || runCatching { jarvisBeschaeftigt() }.getOrDefault(true) || runCatching { mikrofonBelegt() }.getOrDefault(true)
+        // Pausiertes Vorlesen ist still und hält den Start nicht auf.
+        Vorleser.aktuell()?.istHoerbar == true || runCatching { jarvisBeschaeftigt() }.getOrDefault(true) || runCatching { mikrofonBelegt() }.getOrDefault(true)
 
     /**
      * Wartet, bis Jarvis' Antwort zu Ende gesprochen und das Mikrofon frei ist (2 s Ruhe); liefert die Wartezeit in ms,

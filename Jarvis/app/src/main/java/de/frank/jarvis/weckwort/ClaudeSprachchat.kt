@@ -99,8 +99,9 @@ internal object ClaudeSprachchat {
     /**
      * Nach der Mikrofonfreigabe. Keine Koordinaten, kein Rückfall auf Diktat oder ASSIST.
      * [perWort]: vom Weckwort ausgelöst. Läuft dann schon ein Gespräch, bleibt „Hey Claude“ ohne jede Wirkung.
+     * [vorOeffnen] läuft erst, wenn Claude wirklich geöffnet wird.
      */
-    suspend fun starten(context: Context, perWort: Boolean = true) {
+    suspend fun starten(context: Context, perWort: Boolean = true, vorOeffnen: () -> Unit = {}) {
         val audio = context.getSystemService(AudioManager::class.java)
         fun belegt() = belegt(audio)
         // Bluetooth und der Audiotreiber können die Freigabe verzögert melden.
@@ -121,6 +122,7 @@ internal object ClaudeSprachchat {
         if (!erlaubt()) return
         if (!verfuegbar(context)) return fehler(context, "Die Claude-App kann den neuen Chat nicht öffnen.")
         status.value = "Öffne neuen Claude-Chat …"
+        vorOeffnen()
         dienst.startActivity(absicht())
         val beginn = SystemClock.elapsedRealtime()
         var geklickt = false

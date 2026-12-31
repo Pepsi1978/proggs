@@ -79,7 +79,7 @@ class WeckwortDienst : Service() {
     /** Sprachaktivitätserkennung (Silero, wie im Sprachmodus): hört Stimmen aus Lärm heraus. null = nicht ladbar. */
     @Volatile private var vad: SileroVad? = null
     private val modellSperre = Any()
-    private var vorleser: Vorleser? = null
+    @Volatile private var vorleser: Vorleser? = null
     @Volatile private var lauf: AtomicBoolean? = null
     private var faden: Thread? = null
     /** Der zuletzt gestartete Durchgang: Der nächste wartet erst auf ihn, so lesen nie zwei Fäden zugleich. */
@@ -384,7 +384,7 @@ class WeckwortDienst : Service() {
 
     /** Kann das Weckwort gerade über die Mikrofone des Anker gehört werden (Schalter, verbunden, keine fremde Musik, kein Telefonat)? */
     private fun ankerMoeglich(): Boolean {
-        if (Build.VERSION.SDK_INT < 31 || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn || Weckwort.nurHandy) return false
+        if (Build.VERSION.SDK_INT < 31 || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn || Weckwort.nurHandy || vorlesenPausiert()) return false
         if (SystemClock.elapsedRealtime() < ankerSperreBis || telefoniert()) return false
         // Spielt eine andere App Musik, bliebe sie sonst in Telefonqualität: dann lauscht das Handy.
         if (getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true) return false
@@ -536,7 +536,7 @@ class WeckwortDienst : Service() {
                     val wechsel = if (ueberAnker) {
                         val abgerissen = !de.frank.jarvis.audio.KonferenzMikrofon.kanalSteht(this)
                         if (abgerissen) ankerSperreBis = SystemClock.elapsedRealtime() + 30_000L
-                        abgerissen || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn || Weckwort.nurHandy || telefoniert() || de.frank.jarvis.audio.AnkerVerbindung.fremdesAudioGeraet(this) != null || getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true
+                        abgerissen || !Einstellungen.get(this).ankerWeckwort || Stimmprofil.lerntAn || ClaudeStimmprofil.lerntAn || Weckwort.nurHandy || vorlesenPausiert() || telefoniert() || de.frank.jarvis.audio.AnkerVerbindung.fremdesAudioGeraet(this) != null || getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true
                     } else ankerMoeglich()
                     if (wechsel) { neuStart = true; break }
                 }
@@ -904,6 +904,12 @@ class WeckwortDienst : Service() {
         }
     }
 
+    /**
+     * Pausiertes Vorlesen: Gelauscht wird dann nur über das Handy. Der Anker bleibt im Medien-Profil, sonst fehlten beim Weiterlesen die
+     * ersten Wörter, bis er vom Freisprechen zurückgeschaltet hat.
+     */
+    private fun vorlesenPausiert() = vorleser?.stand?.value?.zustand == VorleseZustand.PAUSIERT
+
     private suspend fun claudeRufen(perWort: Boolean = true) {
         if (claudeAktiv) return
         claudeAktiv = true
@@ -911,9 +917,10 @@ class WeckwortDienst : Service() {
             anhalten()
             if (Einstellungen.get(this).claudeAktiviert && !Weckwort.belegt.value &&
                 vorleser?.istHoerbar == false) {
-                // Pausiertes Vorlesen macht Claude Platz und steht nach dem Gespräch wieder da.
-                if (vorleser?.stand?.value?.zustand == VorleseZustand.PAUSIERT) vorleser?.weichen()
-                ClaudeSprachchat.starten(this, perWort)
+                ClaudeSprachchat.starten(this, perWort) {
+                    // Pausiertes Vorlesen macht Claude Platz und steht nach dem Gespräch wieder da.
+                    if (vorlesenPausiert()) vorleser?.weichen()
+                }
             } else Logbuch.system("Hey Claude", "ohne Wirkung: Jarvis spricht oder hält das Mikrofon")
         } catch (abbruch: kotlinx.coroutines.CancellationException) {
             throw abbruch
@@ -922,8 +929,7 @@ class WeckwortDienst : Service() {
             Logbuch.fehler("Hey Claude", fehler, melden = false)
         } finally {
             claudeAktiv = false
-            // Hat inzwischen ein Jarvis-Gespräch übernommen, holt dessen Ende das Vorlesen zurück.
-            if (!Weckwort.belegt.value) vorleser?.zurueckholen()
+            vorleser?.zurueckholen()
             if (gestartet && !Weckwort.belegt.value && vorleser?.istHoerbar == false) lauschen()
         }
     }
