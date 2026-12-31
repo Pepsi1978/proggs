@@ -3,7 +3,7 @@
 import sys, os, re, json, math, random, itertools, subprocess, csv, io, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frei_ruf
 from concurrent.futures import ThreadPoolExecutor
-F = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/') + '/proben/'; Z = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/eignung/'; O = Z + 'antw/'; os.makedirs(O, exist_ok=True); lies = lambda p: open(p, encoding='utf-8').read()
+F = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/') + '/proben/'; Z = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/eignung/'; O = Z + 'antw/'; PROBE = Z + 'probe/'; os.makedirs(O, exist_ok=True); os.makedirs(PROBE, exist_ok=True); lies = lambda p: open(p, encoding='utf-8').read()
 r = random.Random(12); LISTE = []; FALSCH = []
 for n in range(1, 141):
     x, y = r.randint(3200, 9000), r.randint(-4400, 3000); a, b = (x - 3134) // 1020, (y + 4461) // 1020; k = f'K{a:02d}_{b:02d}'
@@ -43,12 +43,27 @@ def code(t): c = re.findall(r'```(?:python|py)?\s*\n(.*?)```', t, re.S); return 
 
 
 def sicher(c):
-    import ast
-    for n in ast.walk(ast.parse(c)):
-        if isinstance(n, ast.Import) and any(a.name.split('.')[0] not in ERLAUBT for a in n.names): return False
-        if isinstance(n, ast.ImportFrom) and (n.module or '').split('.')[0] not in ERLAUBT: return False
-        if isinstance(n, ast.Name) and n.id in ('open', 'exec', 'eval', '__import__', 'compile', 'input', 'globals', 'getattr', 'setattr'): return False
-        if isinstance(n, ast.Attribute) and n.attr.startswith('__'): return False
+    """Fremder Programmcode darf nur rechnen: erlaubte Module und davon nur die öffentlichen Namen, keine Namen oder Attribute mit führendem Unterstrich, keine Funktionen, die an Dateien, Prozesse oder die Innereien kommen."""
+    import ast, importlib
+    offen = lambda m: {x for x in (getattr(importlib.import_module(m), '__all__', None) or dir(importlib.import_module(m))) if not x.startswith('_') and type(getattr(importlib.import_module(m), x, None)).__name__ != 'module'}
+    b = ast.parse(c); mod = {}; bases = set()
+    for n in ast.walk(b):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if a.name not in ERLAUBT: return False
+                mod[a.asname or a.name] = a.name
+        if isinstance(n, ast.ImportFrom):
+            if n.level or n.module not in ERLAUBT or n.module != '__future__' and any(a.name not in offen(n.module) for a in n.names): return False
+    for n in ast.walk(b):
+        if isinstance(n, ast.Attribute):
+            if n.attr.startswith('_') or n.attr in ('format_map', 'gi_frame', 'f_globals', 'f_back', 'cr_frame', 'tb_frame'): return False
+            if isinstance(n.value, ast.Name) and n.value.id in mod:
+                bases.add(id(n.value))
+                if n.attr not in offen(mod[n.value.id]): return False
+    for n in ast.walk(b):
+        if isinstance(n, ast.Name):
+            if n.id.startswith('__') and n.id not in ('__name__', '__all__') or n.id in ('open', 'exec', 'eval', 'compile', 'input', 'globals', 'locals', 'vars', 'dir', 'getattr', 'setattr', 'delattr', 'breakpoint', 'help', 'exit', 'quit', 'type', 'object', 'super', 'classmethod'): return False
+            if n.id in mod and id(n) not in bases: return False      # ein Modul nie weiterreichen (m = typing; m.sys …)
     return True
 
 
@@ -85,7 +100,7 @@ print('WERT', g / n)
 
 
 def fuehre(c):
-    try: return float(re.search(r'WERT ([\d.e-]+)', subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', c], capture_output=True, text=True, timeout=40, encoding='utf-8', cwd='D:/freie_helfer/probe_neu').stdout)[1])
+    try: return float(re.search(r'WERT ([\d.e-]+)', subprocess.run([sys.executable, '-I', '-S', '-X', 'utf8', '-c', c], capture_output=True, text=True, timeout=40, encoding='utf-8', cwd=PROBE, env={k: v for k, v in os.environ.items() if k.upper() in ('SYSTEMROOT', 'TEMP', 'TMP')}).stdout)[1])
     except Exception: return 0.
 
 
@@ -103,7 +118,7 @@ def werte(a, t):
             if not c or not sicher(c): return 0.
         except SyntaxError: return 0.
         if a == 'route': return fuehre(c + ROUTE)
-        q = lies(Z + 'freie_proben_pruefen.py').split("for m in ('hy4-flash-free'")[0]; p = 'D:/freie_helfer/probe_neu/_d.txt'; open(p, 'w', encoding='utf-8').write(c)
+        q = lies(F + 'pruefen.py').replace('@@LOESUNG@@', F + 'loesung.json').split("for m in ('hy4-flash-free'")[0]; p = PROBE + '_d.txt'; open(p, 'w', encoding='utf-8').write(c)
         return fuehre(q + f"\nx=pruefe(open({p!r},encoding='utf-8').read()); import re as _r; m=_r.match(r'(\\d+) von (\\d+)',x); print('WERT', int(m[1])/int(m[2]) if m else 0)")
     if a == 'korrektur':
         try: L = json.loads(re.search(r'\[.*\]', t, re.S)[0])

@@ -44,7 +44,8 @@ def rufe(k, thema, text, dat, zeit, netz=False):      # ein Lauf in der Sandbox:
             if grenze: return '', 'Tageslimit rate limit' if tag else 'Free usage limit', huelle
         q = re.sub(r'\x1b\[[0-9;]*m', '', open(a, encoding='utf-8', errors='replace').read()) if os.path.exists(a) and os.path.getmtime(a) >= ab - 2 else ''
         l = a[:-3] + '.log'; log = open(l, encoding='utf-8', errors='replace').read()[-1500:] if os.path.exists(l) else ''
-        if k in TEXT: log = 'Free usage limit' if not q and log.startswith(('HTTP', 'Timeout')) else ''      # überlastet oder Tageslimit: Auftrag bleibt liegen; sonst steht im Protokoll nur der Verbrauch
+        if k == 'glmflash' and q.strip(): open(S + 'GLMFLASH_GEHT', 'w').close()      # nur eine wirkliche Antwort zählt (Review 6)
+        if k in TEXT: log = 'Free usage limit' if not q and (re.match(r'HTTP|\w*(Timeout|Error|Disconnected|IncompleteRead)', log) or '(0 Zeichen gedacht)' in log) else ''      # überlastet oder Tageslimit: Auftrag bleibt liegen; sonst steht im Protokoll nur der Verbrauch
         return q, log, huelle
     finally: os.path.exists(auf) and os.remove(auf); laeuft.pop(k, None)
 
@@ -63,7 +64,7 @@ def auftrag(k):      # erster Auftrag der Leitung; True = erledigt, False = kein
     ab = time.time(); q, log, h = rufe(k, thema, t, dat, zeit, netz)
     if len(q.strip()) < 40 and 'Tageslimit' in log: return 'TAG'
     if len(q.strip()) < 40 and GRENZE.search(log): return None
-    if len(q.strip()) < 40:      # leere Antwort (31.12.2026: „dinge“ nach 510 s leer und trotzdem abgelegt): Auftrag bleibt, höchstens drei Versuche, hinten anstellen
+    if len(q.strip()) < 40 and 'LISTE FERTIG' not in q:      # leere Antwort; „KEIN FEHLER“ mit Schlusszeile ist eine Antwort (31.12.2026: „dinge“ nach 510 s leer und trotzdem abgelegt): Auftrag bleibt, höchstens drei Versuche, hinten anstellen
         v = int((re.search(r'~(\d)\.md$', f) or [0, 0])[1]) + 1; buch(f'{k} {thema}: LEERE ANTWORT, Versuch {v}, {time.time() - ab:.0f} s')
         if v < 3: os.replace(S + k + '/' + f, S + k + '/' + '9' + re.sub(r'~\d\.md$|\.md$', '', f).lstrip('9') + f'~{v}.md'); return True
         melde('FREIER HELFER LEER', f'{k} {thema}: dreimal keine Antwort, Auftrag an ein anderes Modell geben (liegt in schlange/fertig)')
@@ -77,7 +78,8 @@ def ausweichen(k):      # Helfer zum zweiten Mal in Folge gesperrt oder überlas
     for f in wartend(k):
         t = open(S + k + '/' + f, encoding='utf-8').read(); art = (re.search(r'^ART:[ \t]*(\w+)', t, re.M) or ['', ''])[1]; dat = (re.search(r'^DATEIEN:[ \t]*(.*)', t, re.M) or ['', ''])[1].split()
         if re.search(r'^NETZ:[ \t]*ja', t, re.M | re.I) or sum(os.path.getsize(d) for d in dat if os.path.isfile(d)) > 60000 or any(not os.path.isfile(d) for d in dat): continue
-        Z_ = [z for z in ('glmflash', 'inkling', 'supervl', 'qwen') + (('lightning', 'mini') if art == 'programmieren' else ()) if (z != 'glmflash' or not GR[z]['stufe'] and os.path.exists(S + 'GLMFLASH_GEHT')) and time.time() > GR[z]['bis'] and not (z == 'supervl' and art == 'codepruefung')]      # Super VL erfand beim Codeprüfen
+        import freiwacht; kann = [z for _, z in freiwacht.passt(art or freiwacht.art(t[:1500]))]      # nur wer diese Art gut kann (Review 6); sonst bleibt der Auftrag liegen
+        Z_ = [z for z in kann if z in TEXT and z != k and time.time() > GR[z]['bis']]
         if not Z_: return
         z = min(Z_, key=lambda x: len(wartend(x))); n = re.sub(r'^9(?=\d\d_)|~\d(?=\.md$)', '', f)
         if len(wartend(z)) >= 3 or os.path.exists(S + z + '/' + n): continue
@@ -145,11 +147,11 @@ def arbeite(k):
             if r == 'TAG':      # OpenRouter: Gratiskontingent des Tages verbraucht, auch Fehlversuche zählen. Neu ab 0 Uhr Weltzeit
                 t = time.time(); GR[k]['bis'] = t - t % 86400 + 86400 + 300; GR[k]['stufe'] = 2; buch(f"{k}: Tageskontingent bei OpenRouter verbraucht, neuer Versuch {time.strftime('%d.%m. %H:%M', time.localtime(GR[k]['bis']))}"); ausweichen(k); continue
             if r is None:
+                if k == 'glmflash' and os.path.exists(S + 'GLMFLASH_GEHT'): os.remove(S + 'GLMFLASH_GEHT')
                 g = GR[k]; g['bis'] = time.time() + (300 if k == 'glm' else (900, 1800, 3600)[min(g['stufe'], 2)]); g['stufe'] += 1; buch(f"{k}: Grenze des kostenlosen Plans, neuer Versuch {time.strftime('%H:%M', time.localtime(g['bis']))}")
                 if g['stufe'] >= 2: ausweichen(k)
                 if g['stufe'] == 1 and all(q['stufe'] for q in GR.values()): melde('FREIE HELFER AM LIMIT', 'alle; Aufträge bleiben liegen, jeder versucht es nach 15, 30, dann alle 60 min von selbst')
             elif r:
-                if k == 'glmflash': open(S + 'GLMFLASH_GEHT', 'w').close()
                 if GR[k]['stufe']: GR[k]['stufe'] = 0; buch(f'{k}: Grenze vorbei')
         except Exception as x: laeuft.pop(k, None); buch(f'{k} FEHLER {x!r}'[:300]); warte = time.time() + 60
 

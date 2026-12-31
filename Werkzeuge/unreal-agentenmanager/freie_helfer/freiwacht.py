@@ -19,7 +19,7 @@ STAERKEN = {
     'supervl': ('Nemotron 3.5 Super VL', {'programmieren': 2, 'rechnen': 1, 'listen': 1, 'text': 3}, 'NVIDIA, nur Text; Eignungstest 9 von 9, Codeprüfung früher mit Erfindungen'),
     'glmflash': ('GLM 5.3 Flash', {'programmieren': 1, 'codepruefung': 2, 'text': 2}, 'NVIDIA, nur Text (Vorgabe [286]: voll einsetzen, sobald es antwortet); am 31.12. noch stumm, Schlange versucht es von selbst'),
     'lightning': ('Nemotron 3.5 Lightning', {'programmieren': 2}, 'NVIDIA, nur Text; Eignungstest Programme und Korrekturen fehlerfrei, deutsche Texte schwach'),
-    'mini': ('Inkling 2 Mini', {'programmieren': 3, 'text': 3}, 'NVIDIA, nur Text; richtig, aber langsam'),
+    'mini': ('Inkling 2 Mini', {'programmieren': 2, 'rechnen': 2, 'text': 2}, 'NVIDIA, nur Text; Eignungstest 7 von 7 beantworteten richtig, 4 bis 5 min je Aufgabe'),
     'qwen': ('Qwen 4 35B', {'programmieren': 2, 'codepruefung': 3, 'rechnen': 3, 'text': 3}, 'NVIDIA, nur Text; 1 bis 5 min, bei Geometrie nachrechnen'),
     'mimo': ('MiMo', {'listen': 1}, 'langsam, nur ohne Eile'),
 }
@@ -55,14 +55,15 @@ def gross(t):      # mehr als 450 Zeilen Code in den mitgegebenen Dateien
     return bool(m) and sum(lies(x).count('\n') for x in m[1].split()) > 450
 
 
-def passt(a): return sorted((v[1][a], k) for k, v in STAERKEN.items() if a in v[1])
+def da(k): return k != 'glmflash' or os.path.exists(S + 'GLMFLASH_GEHT')      # stumm bis zur ersten echten Antwort, das Anklopfen läuft von selbst
+def passt(a): return sorted((v[1][a], k) for k, v in STAERKEN.items() if a in v[1] and da(k))
 
 
 def lage():      # je Modell: läuft gezielt?, wartende Aufträge, Grenze bis (Sekunden ab jetzt), Alter des letzten gezielten Auftrags
     t = lies(S + 'lebt.txt'); r = {}; q = time.localtime(); buch = lies(S + 'buch.txt').split('\n')[-2500:]
     lauf = dict(re.findall(r'(\w+) (\S+?)(?:,|$)', (re.search(r'läuft: ([^|]*)', t) or [0, ''])[1].strip())); gr = dict(re.findall(r'(\w+) bis (\d\d:\d\d)', t))
     for k in STAERKEN:
-        if k == 'glmflash' and not os.path.exists(S + 'GLMFLASH_GEHT'): continue      # stumm, Anklopfen läuft von selbst
+        if not da(k): continue
         try: w = sorted(f for f in os.listdir(S + k) if f.endswith('.md'))
         except OSError: w = []
         z = 0
@@ -71,7 +72,7 @@ def lage():      # je Modell: läuft gezielt?, wartende Aufträge, Grenze bis (S
                 z = time.mktime((q.tm_year - (int(x[3:5]) > q.tm_mon), int(x[3:5]), int(x[:2]), int(x[7:9]), int(x[10:12]), 0, 0, 0, -1)); break
         g = 0
         if k in gr:
-            g = (int(gr[k][:2]) * 60 + int(gr[k][3:]) - q.tm_hour * 60 - q.tm_min) * 60; g += 86400 if g < -43200 else 0
+            g = (int(gr[k][:2]) * 60 + int(gr[k][3:]) - q.tm_hour * 60 - q.tm_min) * 60; g += 86400 if g < -120 else 0      # lebt.txt nennt nur laufende Grenzen: eine vergangene Uhrzeit ist morgen (Review 6)
         v = lauf.get(k, ''); r[k] = dict(gezielt=bool(v) and not v.startswith('dauer'), lauf=v, wartet=w, grenze=max(0, g), alt=time.time() - z if z else 1e9)
     return r
 
