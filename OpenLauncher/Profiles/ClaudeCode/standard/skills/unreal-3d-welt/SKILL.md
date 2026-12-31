@@ -146,6 +146,15 @@ Der Kontextwächter mahnt bei 80, 90 und 95 % und schreibt selbst `Protokolle/NO
 
 ## 10. Wissen vor der Arbeit lesen
 
+**Automatisch bei JEDER neuen Aufgabe, ohne Aufforderung (Vorgabe des Besitzers, 31.12.2026):** Vor dem ersten Handgriff das passende Wissen abrufen, nie ganze Dateien einlesen.
+1. `python -X utf8 ~/proggs/Werkzeuge/unreal-wissen/wissen.py suche "<Aufgabe oder Symptom in Stichworten>"` nennt die passenden Abschnitte mit Kernsatz.
+2. Was passt, mit `… wissen.py zeig fehler:76 wolken:3` lesen (meist unter 1.000 Token je Abschnitt). Nichts Passendes: weiterarbeiten, nicht weitersuchen.
+3. Bei jedem Fehler, bevor nach der Ursache gesucht wird, dieselbe Suche mit dem Symptom. Bei einem neuen Bereich der Welt (Wald, Wasser, Himmel, Fahrzeuge …) zuerst `… wissen.py themen`.
+4. Jedem Helfer und jeder Partner-KI diese drei Zeilen in den Auftrag schreiben oder die gefundenen Abschnitte gleich mitgeben.
+5. Neue Lehren eintragen (Abschnitt „Lehren sofort festhalten“). Das Inhaltsverzeichnis `best-practices/gaming/unreal-wissen-index.md` erneuert sich von selbst.
+
+Für den Einstieg in ein ganzes Projekt zusätzlich:
+
 Vor dem ersten Schritt in einem Bereich den passenden Kurzcheck unter `~/proggs/best-practices/gaming` (`<name>-kurzcheck.md`) und
 `~/proggs/bugs/gaming/unreal-engine-kurzcheck.md` lesen: `naturwelt-bauen-regelwerk` (Grundregeln), `unreal-agentenmanagement-und-leistung`,
 `unreal-weltbau-leistung-und-stabilitaet`, `unreal-flackern-und-flimmern`, `unreal-bildqualitaet`, `fab-megascans-und-freie-inhalte`.

@@ -19,3 +19,4 @@ Alle Kontingente sind zum Zurücksetzen genau aufgebraucht, keine Reserve. „zu
 Keine Zugangsdaten eingeben, keine Lizenzen ohne Ja annehmen, nichts kaufen oder hochladen, keine Rohdaten gekaufter oder fremder Inhalte ins Repo, keine echten Kennzeichen, Gesichter oder persönlichen Angaben, nichts ohne Ja löschen oder installieren.
 ## 6. Eigenes dieses Projekts
 (Stil, Gegend, Zielwerte wie Bilder je Sekunde, Ordner, Bauweg)
+- **Zuerst Wissen abrufen, automatisch bei jeder Aufgabe und jedem Fehler:** `python -X utf8 ~/proggs/Werkzeuge/unreal-wissen/wissen.py suche "Stichworte oder Symptom"`, dann nur passende Abschnitte mit `zeig <Kennung>` lesen. Nie ganze Wissensdateien einlesen.

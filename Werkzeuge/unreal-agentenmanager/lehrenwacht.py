@@ -48,7 +48,10 @@ def pruefe(git=True):
     for k in O: g.setdefault(k,n)
     json.dump(g,open(S+'.neu','w',encoding='utf-8')); os.replace(S+'.neu',S)
     fehlt=[k for k in O if k not in L and g[k] and n-g[k]>=FRIST]; wartet=[k for k in O if k not in L and g[k] and n-g[k]<FRIST]; alt=[k for k in O if k not in L and not g[k]]
-    if git: F+=hochgeladen()
+    if git:
+        w=R+'Werkzeuge/unreal-wissen/wissen.py'      # Inhaltsverzeichnis des Wissens nachführen
+        if os.path.exists(w): subprocess.run([sys.executable,'-X','utf8',w,'index'],capture_output=True,timeout=40)
+        F+=hochgeladen()
     with open(P+'LEHRENSTAND.md','w',encoding='utf-8') as h: h.write(f'# LEHRENSTAND, {time.strftime("%d.%m.%Y, %H:%M")} Uhr (lehrenwacht.py)\nFestgehalten: {sum(k in L for k in O)} von {len(O)} gelösten oder gemessenen Punkten · fehlt: {len(fehlt)} · Frist läuft: {len(wartet)} · Altbestand ohne Eintrag: {len(alt)}\n'+''.join(f'- LEHRE FEHLT {k}: {O[k]}\n' for k in fehlt)+''.join(f'- {x}\n' for x in F)+(f'- Altbestand: {", ".join(alt)}\n' if alt else ''))
     return fehlt,F,wartet,alt,O,L
 if __name__=='__main__':
