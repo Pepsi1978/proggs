@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Messwerte für die wöchentliche Konsolidierung in einem Lauf (nur lesen, ~10 s).
+"""Messwerte für die wöchentliche Konsolidierung in einem Lauf (nur lesen, ~15 s).
 
 Aufruf:  python -X utf8 Werkzeuge/flaschenhals-konsolidierer/pruefen.py   (Mac, Server: python3)
 1. Orte: Gibt es jede Datei aus `ort`, stehen die Textanker aus `ruecknahme` noch darin?
-2. Dauerkontext: Bytes jeder MEMORY.md der Profile dieses Rechners, Länge der Skill-Beschreibung.
+2. Dauerkontext: was die jüngste Sitzung dieses Rechners vor der ersten Antwort geladen hat, je Quelle; dazu lokale MEMORY.md.
 3. Hook-Wartezeit: alle wartenden PreToolUse-Hooks ZUSAMMEN mit echter Eingabe. Sie laufen parallel, der langsamste bestimmt
    die Wartezeit; einen Hook allein zu messen führte am 12.12.2026 zu einer wirkungslosen Verbesserung (M92). Hooks aktiver Plugins
    fehlen hier (claude-security am 22.12.2026: ~62 ms, verlängert nichts).
@@ -24,14 +24,19 @@ SKILL = os.path.join(REPO, "OpenLauncher", "Profiles", "ClaudeCode", "standard",
 sys.path.insert(0, SKILL)
 import analyse as A  # noqa: E402
 
-DATEI = re.compile(r"(?:~/|\.)?[\w.\-{},*/ ]*?[\w\-]*\.(?:py|ps1|sh|md|json|swift|zshrc|gitignore)(?=$|[\s:,)(/§#])")
+DATEI = re.compile(r"(?:~/|\.)?[\w.\-{},*/ ]*?[\w\-]*\.(?:py|ps1|sh|mjs|kts|md|json|swift|zshrc|gitignore)(?=$|[\s:,)(/§#])")
 
 
 def orte(alle):
-    """Fehlende Dateien und Anker; Angaben ohne Repo-Pfad (Mac-Gedächtnis, Profilregeln) werden nur genannt."""
+    """Fehlende Dateien und Anker; Angaben ohne Repo-Pfad (Profilregeln) werden nur genannt. „Gedächtnis: name.md“ liegt seit dem
+    23.12.2026 auf Anthropics Servern: Das kann nur die Sitzung selbst lesen (memory_read), hier steht nur, was zu prüfen ist."""
+    gedaechtnis = {}
     for m in alle:
         texte, hinweise = [], []
         for o in m.get("ort", []):
+            if o.startswith("Gedächtnis: "):
+                gedaechtnis.setdefault(o.split()[1], []).append(m["id"])
+                continue
             t = DATEI.match(o)
             if not t:
                 hinweise.append(f"von Hand: {o[:90]}")
@@ -47,14 +52,42 @@ def orte(alle):
                 else:
                     hinweise.append(f"FEHLT: {q}")
         if m.get("status") not in ("überholt", "zurueckgenommen"):
-            for a in re.findall(r"'([^'…]{8,})'", m.get("ruecknahme", "")):
+            im_gedaechtnis = any(o.startswith("Gedächtnis: ") for o in m.get("ort", []))
+            for a in re.findall(r"'([^'…]{8,})'|„([^“…]{8,})“", m.get("ruecknahme", "")):
+                a = a[0] or a[1]
                 if texte and not any(a.rstrip(". ") in t for t in texte):
-                    hinweise.append(f"Anker prüfen: {a[:80]}")
+                    hinweise.append(f"Anker {'nicht im Repo, im Gedächtnis' if im_gedaechtnis else ''} prüfen: {a[:80]}")
         for h in hinweise:
             print(f"- {m['id']} {h}")
+    if gedaechtnis:
+        print("- Per memory_read prüfen: " + ", ".join(f"{n} ({' '.join(i)})" for n, i in sorted(gedaechtnis.items())))
+
+
+QUELLEN = {"account_memory_recall": "Gedächtnisliste", "skill_listing": "Skill-Liste", "mcp_instructions_delta": "MCP-Anleitungen",
+           "deferred_tools_delta": "Werkzeugnamen", "agent_listing_delta": "Agentenliste", "instructions": "CLAUDE.md"}
+
+
+def sitzungsstart():
+    """Zeichen je Quelle aus dem jüngsten Verlauf, der sie nennt (die laufende Sitzung zählt mit)."""
+    for p in sorted(A.alle_verlaeufe(), key=os.path.getmtime, reverse=True)[:10]:
+        summe = {}
+        with open(p, encoding="utf-8", errors="replace") as f:
+            for _, l in zip(range(80), f):
+                try:
+                    a = json.loads(l).get("attachment") or {}
+                except (ValueError, AttributeError):
+                    continue
+                if a.get("type") in QUELLEN:
+                    inhalt = a.get("content") or a.get("addedBlocks") or a.get("addedLines") or [d.get("content", "") for d in a.get("files", [])]
+                    summe[QUELLEN[a["type"]]] = summe.get(QUELLEN[a["type"]], 0) + sum(len(str(x)) for x in ([inhalt] if isinstance(inhalt, str) else inhalt))
+        if len(summe) >= 3:
+            print(f"- {sum(summe.values())} Zeichen beim Start von {os.path.basename(p)[:8]}: "
+                  + ", ".join(f"{k} {v}" for k, v in sorted(summe.items(), key=lambda x: -x[1])))
+            return
 
 
 def dauerkontext():
+    sitzungsstart()
     for k in A.PROFILORDNER:
         for p in glob.glob(os.path.join(k, "projects", "*", "memory", "MEMORY.md")):
             print(f"- {os.path.getsize(p)} B  {os.path.relpath(p, os.path.dirname(k))}")
@@ -99,7 +132,9 @@ def hookzeit(laeufe=5):
 
 
 def massnahmen(liste):
-    ber = [A.analysiere(p) for p in A.abgeschlossene(10 ** 6)]
+    pfade = A.abgeschlossene(10 ** 6)
+    A.vorladen(pfade)
+    ber = [A.analysiere(p) for p in pfade]
     print(f"{len(ber)} Arbeitssitzungen, übersprungen {A.UEBERSPRUNGEN}")
 
     def summe(teil, k):

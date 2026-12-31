@@ -173,6 +173,19 @@ def nur_lesen(a):
     return a["_nur_lesen"]
 
 
+def eingabetext(a):
+    """Befehl oder ganze Eingabe als Text, je Aufruf nur einmal gebildet."""
+    if "_text" not in a:
+        a["_text"] = str(a["eingabe"].get("command") or json.dumps(a["eingabe"], ensure_ascii=False))
+    return a["_text"]
+
+
+def eigene_daten(a):
+    if "_eigene" not in a:
+        a["_eigene"] = bool(EIGENE_DATEN.search(str(a["eingabe"].get("command") or "")))
+    return a["_eigene"]
+
+
 def _nur_lesen(a):
     """Lese-Werkzeug oder Shell-Befehl, dessen Teile alle nur lesen/suchen (cat, grep, git log …)."""
     if a["name"] in LESE_WERKZEUGE:
@@ -286,22 +299,92 @@ def kurz(name, eingabe, n=90):
 BILDDATEN = re.compile(rb'"[A-Za-z0-9+/=]{2000,}"')
 
 
-def lies(pfad, quelle):
-    zeilen = []
+STUECK = 32 << 20      # Bytes je Teilauftrag
+PARALLEL_AB = 80 << 20  # darunter lohnt der Start der Prozesse (~0,5 s) nicht
+TEXTRAND = 5000        # so viel Anfang und Ende eines Ergebnisses braucht ergebnis_eintragen
+_LAUFEND = {}          # Pfad -> Liste laufender Teilaufträge
+
+
+def schlank(d):
+    """Nur die Felder, die analysiere auswertet: Der Rest (toolUseResult, Denktext) verdoppelt Speicher und Übergabe zwischen Prozessen."""
+    inhalt = (d.get("message") or {}).get("content")
+    if isinstance(inhalt, list):
+        neu = []
+        for b in inhalt:
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                txt = text_von(b.get("content"))
+                b = {"type": "tool_result", "tool_use_id": b.get("tool_use_id"), "is_error": b.get("is_error"), "laenge": len(txt),
+                     "content": txt if len(txt) <= 2 * TEXTRAND else txt[:TEXTRAND] + txt[-TEXTRAND:]}
+            elif isinstance(b, dict) and d["type"] == "assistant" and b.get("type") != "tool_use":
+                b = {"type": b.get("type")}
+            neu.append(b)
+        inhalt = neu
+    elif d["type"] == "assistant":
+        inhalt = None
+    return {"type": d["type"], "timestamp": d["timestamp"], "isMeta": d.get("isMeta"), "message": {"content": inhalt}}
+
+
+def lies_stueck(pfad, start, ende):
+    """Zeilen, die in [start, ende) beginnen: ([schlanke Zeilen], {tool_use_id: Meldung gescheiterter Hintergrundläufe})."""
+    zeilen, gescheitert = [], {}
     # Binär lesen: erst die Bilder weg, dann dekodieren. "replace": die letzte Zeile einer laufenden Sitzung kann mitten in
     # einem Mehrbyte-Zeichen enden.
     with open(pfad, "rb") as f:
-        for l in f:
+        pos = start
+        if start:
+            f.seek(start - 1)
+            pos += len(f.readline()) - 1
+        while pos < ende:
+            l = f.readline()
+            if not l:
+                break
+            pos += len(l)
             if len(l) > 20000:
                 l = BILDDATEN.sub(b'""', l)
+            if b"<task-notification>" in l and b"<status>failed" in l:
+                for k, t in re.findall(r"<tool-use-id>(\w+)</tool-use-id>.*?<status>failed</status>.*?<summary>(.*?)</summary>", l.decode("utf-8", "replace")):
+                    gescheitert[k] = t.replace('\\"', '"')
             try:
                 d = json.loads(l.decode("utf-8", "replace"))
             except Exception:
                 continue
             if d.get("type") in ("user", "assistant") and d.get("timestamp"):
-                d["_quelle"] = quelle
-                zeilen.append(d)
-    return zeilen
+                zeilen.append(schlank(d))
+    return zeilen, gescheitert
+
+
+def dateien_von(pfad):
+    """Hauptverlauf und Subagenten-Verläufe einer Sitzung."""
+    sub_dir = os.path.join(pfad[:-6], "subagents")
+    subs = [os.path.join(sub_dir, f) for f in sorted(os.listdir(sub_dir)) if f.endswith(".jsonl")] if os.path.isdir(sub_dir) else []
+    return [pfad] + subs
+
+
+def vorladen(pfade):
+    """Große Verläufe in mehreren Prozessen lesen (31.12.2026: 9 GB in 67 s, eine Sitzung mit 1112 Subagenten; parallel ~10 s).
+    Höchstens 8 Prozesse und die Hälfte der Kerne: Daneben laufen Bauten und andere Sitzungen. Scheitert der Start, liest lies() selbst."""
+    dateien = [(d, os.path.getsize(d)) for p in pfade for d in dateien_von(p) if d not in _LAUFEND]
+    if sum(g for _, g in dateien) < PARALLEL_AB:
+        return
+    try:
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) // 2)))
+        for d, g in sorted(dateien, key=lambda x: -x[1]):
+            _LAUFEND[d] = [pool.submit(lies_stueck, d, s, s + STUECK) for s in range(0, max(g, 1), STUECK)]
+        pool.shutdown(wait=False)
+    except Exception:
+        _LAUFEND.clear()
+
+
+def lies(pfad):
+    """(Zeilen, gescheiterte Hintergrundläufe) eines Verlaufs, aus vorladen() oder direkt."""
+    try:
+        teile = [t.result() for t in _LAUFEND.pop(pfad, [])]
+    except Exception:
+        teile = []
+    if not teile:
+        return lies_stueck(pfad, 0, float("inf"))
+    return [z for t in teile for z in t[0]], {k: v for t in teile for k, v in t[1].items()}
 
 
 def ergebnis_eintragen(a, b, t):
@@ -309,7 +392,7 @@ def ergebnis_eintragen(a, b, t):
     a["ende"] = t
     txt = text_von(b.get("content"))
     a["fehler"] = bool(b.get("is_error"))  # vom Harness gesetzt: Exit-Code != 0, Edit-Fehlschlag, Ablehnung
-    a["ausgabe"] = len(txt)
+    a["ausgabe"] = b.get("laenge", len(txt))
     a["fehlertext"] = re.sub(r"\s+", " ", txt)[:120] if a["fehler"] else ""
     a["fehlertext_lang"] = re.sub(r"\s+", " ", txt)[:600] if a["fehler"] else ""
     a["fehlerklasse"] = fehlerklasse(txt[:600]) if a["fehler"] else ""
@@ -326,18 +409,6 @@ def hintergrund_fehler(start, txt):
     flach = re.sub(r"\s+", " ", txt)
     start.update(fehler=True, fehlertext=flach[-120:], fehlertext_lang=flach[-600:], fehlerklasse="Hintergrundlauf: " + fehlerklasse(txt[-600:]),
                  fehlerroh=start.get("roh") or txt, nur_status=bool(re.search(r"^Minute \d+ · |^Background command", txt.strip())))
-
-
-def meldungen(pfad):
-    """Abschlussmeldungen gescheiterter Hintergrundläufe {tool_use_id: Text}: Deren Ausgabedatei liest oft niemand."""
-    erg = {}
-    with open(pfad, "rb") as f:
-        for l in f:
-            if b"<task-notification>" in l and b"<status>failed" in l:
-                l = l.decode("utf-8", "replace")
-                for k, t in re.findall(r"<tool-use-id>(\w+)</tool-use-id>.*?<status>failed</status>.*?<summary>(.*?)</summary>", l):
-                    erg[k] = t.replace('\\"', '"')
-    return erg
 
 
 def hintergrund_zuordnen(alle):
@@ -375,13 +446,9 @@ def ist_reminder(txt):
 
 
 def analysiere(pfad):
-    haupt = lies(pfad, "haupt")
-    sub_dir = os.path.join(pfad[:-6], "subagents")
-    subs = []
-    if os.path.isdir(sub_dir):
-        for f in sorted(os.listdir(sub_dir)):
-            if f.endswith(".jsonl"):
-                subs.append((f, lies(os.path.join(sub_dir, f), f[:-6])))
+    vorladen([pfad])
+    haupt, gescheitert = lies(pfad)
+    subs = [(os.path.basename(f), lies(f)[0]) for f in dateien_von(pfad)[1:]]
 
     aufrufe = {}   # id -> dict
     reihenfolge = []
@@ -473,7 +540,7 @@ def analysiere(pfad):
                         ergebnis_eintragen(a, b, t)
     alle = [aufrufe[i] for i in reihenfolge + sub_reihe]
     hintergrund_zuordnen(alle)
-    for k, t in meldungen(pfad).items():
+    for k, t in gescheitert.items():
         if k in aufrufe and not aufrufe[k]["fehler"]:
             hintergrund_fehler(aufrufe[k], t)
 
@@ -545,7 +612,7 @@ def analysiere(pfad):
     m_treffer, m_details = {}, {}
     # Fehler mit Treffer einer Massnahme (werkzeug/fehler_am_aufruf beachtet) im Bericht als [bekannt: Mxx] markieren:
     # dann diese verbessern statt eine neue anlegen (19.12.2026: M85 doppelte M31, M84 M62, M60 M7).
-    bekannt = {}
+    bekannt, auswahl = {}, {}
     for mn in massnahmen():
         try:
             fr = re.compile(mn["fehler_regex"]) if mn.get("fehler_regex") else None
@@ -558,28 +625,26 @@ def analysiere(pfad):
         # An einen bestimmten Aufruf gebundene Massnahmen (M71: git pull) bleiben auch neben einem Zugriff auf die Liste messbar.
         eng = bool(ar and ar.pattern != "." and (mn.get("fehler_am_aufruf") or mn.get("auch_ohne_fehlerstatus")))
 
-        def im_werkzeug(a):
-            # werkzeug-Filter gilt immer; Lese-/Suchaufrufe zaehlen nie (Treffer im Quelltext), ausser die Massnahme
-            # betrifft den Suchbefehl selbst (auch_lesebefehle, z. B. M36: grep --include=*.kt in zsh)
-            if not eng and EIGENE_DATEN.search(str(a["eingabe"].get("command") or "")):
-                return False
-            return (mn.get("auch_lesebefehle") or not nur_lesen(a)) and (not wz or a["name"] in wz)
-
-        def passt(a):
-            if not ar or not im_werkzeug(a):
-                return False
-            roh = str(a["eingabe"].get("command") or json.dumps(a["eingabe"], ensure_ascii=False))
-            return bool(ar.search(roh)) and roh.count("\n") + 1 >= mn.get("min_zeilen", 0)
+        # werkzeug-Filter gilt immer; Lese-/Suchaufrufe zaehlen nie (Treffer im Quelltext), ausser die Massnahme
+        # betrifft den Suchbefehl selbst (auch_lesebefehle, z. B. M36: grep --include=*.kt in zsh). Viele Massnahmen teilen
+        # sich denselben Filter: einmal je Sitzung bilden (31.12.2026: 70 Massnahmen x 60.000 Aufrufe = 28 s).
+        filter_ = (frozenset(wz or ()), eng, bool(mn.get("auch_lesebefehle")))
+        if filter_ not in auswahl:
+            auswahl[filter_] = [a for a in alle if (not wz or a["name"] in wz) and (eng or not eigene_daten(a))
+                                and (mn.get("auch_lesebefehle") or not nur_lesen(a))]
+        im_werkzeug = auswahl[filter_]
+        passend = [a for a in im_werkzeug if ar.search(eingabetext(a))
+                   and eingabetext(a).count("\n") + 1 >= mn.get("min_zeilen", 0)] if ar else []
         # fehler_am_aufruf: nur Fehler genau der Aufrufe zählen, die auf aufruf_regex passen. Sonst zählt z. B. jede
         # berechtigte Bump-Sperre des Hooks als Fehler gegen jede Ausnahme mit demselben Text.
         # Ohne aufruf_regex gibt es nichts zu koppeln (sonst stünde still 0 F da).
         gekoppelt = bool(mn.get("fehler_am_aufruf") and ar)
         if mn.get("auch_ohne_fehlerstatus"):
             # Zeitlimit-Meldungen tragen is_error=False: alle Ergebnisse durchsuchen, aber nur der passenden Aufrufe
-            quelle = [a for a in alle if (passt(a) if ar else im_werkzeug(a))]
+            quelle = passend if ar else im_werkzeug
             feld = "roh"
         else:
-            quelle = [a for a in fehler if im_werkzeug(a) and (not gekoppelt or passt(a))]
+            quelle = [a for a in (passend if gekoppelt else im_werkzeug) if a["fehler"]]
             feld = "fehlerroh"
         treffer = []
         for a in quelle:
@@ -590,8 +655,7 @@ def analysiere(pfad):
                 treffer.append({"quelle": a["quelle"], "werkzeug": a["name"],
                                 "befehl": a["eingabe"].get("command") or a["eingabe"],
                                 "auszug": re.sub(r"\s+", " ", txt[max(0, mt.start() - 120):mt.end() + 120])})
-        n_a = sum(1 for a in alle if passt(a))
-        m_treffer[mn["id"]] = (len(treffer), n_a)
+        m_treffer[mn["id"]] = (len(treffer), len(passend))
         if treffer:
             m_details[mn["id"]] = treffer
 
@@ -769,8 +833,11 @@ if __name__ == "__main__":
         # keine andere Arbeitssitzung, bleibt der jeweils andere Teil trotzdem nutzbar.
         ziel = next((a for a in args if a not in ("--json", "--letzte")), None)
         ohne_id = ziel == "--diese" and not os.environ.get("CLAUDE_CODE_SESSION_ID")
-        eigene = analysiere(finde_datei(ziel)) if ziel and not ohne_id else None
-        berichte = [analysiere(p) for p in abgeschlossene(mehrere, leer_erlaubt=bool(eigene)) if not eigene or p != eigene["datei"]]
+        eigene = finde_datei(ziel) if ziel and not ohne_id else None
+        andere = [p for p in abgeschlossene(mehrere, leer_erlaubt=bool(eigene)) if p != eigene]
+        vorladen(([eigene] if eigene else []) + andere)
+        eigene = analysiere(eigene) if eigene else None
+        berichte = [analysiere(p) for p in andere]
         if als_json:
             print(json.dumps(([eigene] if eigene else []) + berichte, ensure_ascii=False, indent=1, default=str))
             sys.exit(0)
