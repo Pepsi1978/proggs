@@ -18,7 +18,7 @@ Budget: unter 3 min und 15k Tokens. Nichts Neues und keine Sofort-Korrektur (Sch
 python -X utf8 "<skills>/session-flaschenhals/analyse.py" --diese --letzte=15
 ```
 Mac und Hostinger-Server: `python3`. Zuerst diese Sitzung, darunter der Vergleich der 15 jüngsten Arbeitssitzungen aller drei
-Profile (ohne leere Tests und Konsolidierungen) samt Wirkung der Maßnahmen. Liest nur, ~1 s (Verläufe im GB-Bereich bis ~20 s), < 2k Tokens. `--json` liefert die
+Profile samt Wirkung der Maßnahmen. Liest nur, wenige Sekunden (9 GB Verläufe: ~12 s), < 2k Tokens. `--json` liefert die
 vollen Befehle hinter Fehlern und Treffern; eine Sitzungs-ID statt `--diese` wertet eine andere Sitzung aus.
 - `[bekannt: Mxx]` an einem Fehler: diese Maßnahme verbessern, keine neue.
 - „Hook-Sperren“: jede ansehen. Fehlalarm → Hook schärfen, er kostet jedes Mal eine Neuausgabe des Befehls.
@@ -32,7 +32,7 @@ vollen Befehle hinter Fehlern und Treffern; eine Sitzungs-ID statt `--diese` wer
   Befehl und jede Doppelarbeit, die Agent-Zeit gekostet hat, ist ein Kandidat, **auch einmalig**. Umsetzen, wenn eine knappe
   Maßnahme ihn künftig verhindert und das System dadurch nirgends langsamer wird. Normale Entwicklungsarbeit (roter Build, der
   gefixt wurde) ist kein Befund.
-- **Kontext-Kosten sind die Grenze.** Was in jeder Sitzung mitgeladen wird (MEMORY.md, Hook-Ausgaben), kostet jedes Mal; was nur
+- **Kontext-Kosten sind die Grenze.** Was in jeder Sitzung mitgeladen wird (Beschreibung jeder Gedächtnisnotiz, Hook-Ausgaben), kostet jedes Mal; was nur
   bei Bedarf gelesen wird (Skill, Almanach, Best Practice, Skript), fast nichts. Daher: **einmalig** → nur Hebel 1 und 2 aus
   Schritt 4, höchstens ~3 Zeilen je Stelle; **wiederkehrend** (≥ 2 Sitzungen, aktuelle mitgezählt, der Vergleich lässt sie weg) → auch Hebel 3. Nie lange
   Abschnitte, nie neue Pflichtlektüre.
@@ -61,8 +61,8 @@ Ursache nach Direktive 3 (`claude-code-setup/docs/rules/resilient-bugfixing.md`)
 Hebel in dieser Reihenfolge, der erste passende gewinnt:
 1. **Ursache im Werkzeug/Skript beheben** (Skill, Hook, Werkzeuge/…): kostet keinen Kontext.
 2. **Vorhandene Stelle ergänzen**, die nur bei Bedarf gelesen wird: passender Skill, Almanach unter `bugs/`, Best Practice.
-3. **Eine Zeile** im `MEMORY.md` des aktiven Profils (≤ 200 Zeichen, Detail in eigener Memory-Datei), nur bei wiederkehrenden
-   Befunden und nur, wenn Hebel 1 und 2 nicht greifen.
+3. **Gedächtnisnotiz** (vorhandene ergänzen, sonst neu; `description` ≤ 120 Zeichen, sie lädt in jeder Sitzung), nur bei
+   wiederkehrenden Befunden und nur, wenn Hebel 1 und 2 nicht greifen.
 
 Nie: neue Profilregeln, CLAUDE.md/AGENTS.md ändern, App-Code ändern, neue Pflicht-Lesedateien. Das nur als Vorschlag berichten.
 
@@ -88,19 +88,19 @@ nicht aushebeln, ein Ablauf keinem Hook widersprechen. Bei Hooks außerdem:
 ## 5. Funktionserhalt und Abschluss
 
 - Geänderte Skripte einmal ausführen (mindestens Syntaxprüfung), Diff lesen: nichts entfernt, nichts geschluckt.
-- Nur eigene Dateien vormerken (parallele Sitzungen!). Hat eine Datei fremde Änderungen (oft `MEMORY.md`), nur den eigenen Teil
+- Nur eigene Dateien vormerken (parallele Sitzungen!). Hat eine Datei fremde Änderungen, nur den eigenen Teil
   vormerken (`git hash-object -w` + `git update-index --cacheinfo`) und dann **`git commit` ohne Pfadangabe**: Mit Pfaden nimmt
   git die ganze Arbeitskopie der Datei mit. Vorher `git diff --cached --name-only` prüfen. Nachricht:
   `session-flaschenhals: <maßnahme>`, kein Versions-Bump. Danach
   `git fetch -q origin && git rebase --autostash origin/main && git push`; nie `git pull`, es scheitert neben einem parallelen
-  fetch, auch mit `origin main` (M71). Nur Versioniertes committen: Das Windows-Gedächtnis liegt im Repo, Mac- und
-  Server-Gedächtnis nur lokal.
+  fetch, auch mit `origin main` (M71). Das Gedächtnis liegt seit 23.12.2026 auf Anthropics Servern (Werkzeuge `mcp__memory__*`),
+  nicht mehr im Repo: nichts davon committen, in `ort` als `Gedächtnis: name.md` nennen.
 - **Überall wirksam:** Jede Maßnahme muss auf Windows, macOS und dem Hostinger-Server in allen OpenLauncher-Profilen (minimal,
   standard, strict) und für jedes Modell greifen, außer die Ursache gibt es nur auf einer Plattform (`plattform`). Dafür:
   - einen Hook in alle sechs `settings.json` (`ClaudeCode/*`, `ClaudeCodeMac/*`; der Server erzeugt seine aus `ClaudeCodeMac`);
   - Skriptvarianten (`.py`, `.sh`, `.ps1`) gleich ziehen, besser eine Logik mit Hüllen;
-  - Gedächtnis-Zeilen in eine Bedarfsdatei im Repo legen statt nur ins Windows-`MEMORY.md`. Am Mac und auf dem Server nie nur ins
-    lokale Gedächtnis schreiben: Das wird nicht abgeglichen, die anderen Rechner würden den Fehler wiederholen;
+  - eine Regel nie nur ins Gedächtnis (Windows und Mac teilen es, Codex und OpenCode sehen es nicht), der Inhalt gehört in eine
+    Bedarfsdatei. Notizen löschen darf nur Frank anstoßen;
   - liegt die Ursache in einem Launcher (`OpenLauncher`, `OpenLauncherMac`, `OpenLauncherServer`), alle drei angleichen.
 
   Was im Repo liegt, holen sich alle Rechner von selbst: vor jedem CLI-Start, der Server zusätzlich alle 5 Minuten. Codex und

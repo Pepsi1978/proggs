@@ -11,8 +11,7 @@
       ],
       "beleg": "40 Sitzungen bis 07.11.2026: 6 von 27 Bash-Heredocs mit mehr als 30 Zeilen scheiterten mit 'unexpected EOF while looking for matching', 0 von 76 kürzeren; betroffen 6 verschiedene Sitzungen. Jeder Fehlschlag kostete 4-41 s (meist ~30 s) plus das erneute Ausgeben des ganzen Skripts. Nachtrag 09.11.2026: trotz Gedächtniszeile erneut 1 Fehlschlag (Sitzung 4f767562, 60-Zeilen-Heredoc) -> Hook build-ablauf-guard.py blockt jetzt Bash-Heredocs ab 30 Zeilen unter Windows.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen], ohne Heredoc-Teil)",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz '**Lange Heredocs (M1, überholt')",
+        "Gedächtnis: lange-skripte-per-write.md (Absatz '**Lange Heredocs (M1, überholt')",
         "bugs/claude-tooling/python-windows.md §10.1 + Kurzcheck Nr. 16 (auch in python-windows-kurzcheck.md)",
         "claude-code-setup/hooks/build-ablauf-guard.py (Heredoc-Sperre entfernt, Kommentar vor dem Server-Block)"
       ],
@@ -40,18 +39,20 @@
       "ort": [
         "claude-code-setup/hooks/build-ablauf-guard.py (selbstmord; + .sh für Mac/Server; die .ps1-Hülle wurde am 19.11.2026 gelöscht)",
         "OpenLauncher/Profiles/ClaudeCode/{minimal,standard,strict}/settings.json (python -X utf8 direkt)",
-        "OpenLauncher/Profiles/ClaudeCodeMac/{minimal,standard,strict}/settings.json (auch Quelle des Servers)"
+        "OpenLauncher/Profiles/ClaudeCodeMac/{minimal,standard,strict}/settings.json (auch Quelle des Servers)",
+        "Werkzeuge/flaschenhals-konsolidierer/test_bau_guard.py (Tabelle: was blocken und was frei sein muss)"
       ],
       "werkzeug": "Bash",
       "aufruf_regex": "\\b(pkill|pgrep)\\b[^;&|\\n]*\\s-\\w*f",
       "fehler_regex": "Exit code 144",
       "pruefung": "Nach 10 weiteren Sitzungen: Exit 144 nachher = 0 -> wirkt. Blockt der Kill-Schutz echte Fälle fälschlich, Muster im Hook schärfen. Die Bump-Sperre desselben Hooks misst M42. Server 19.11.2026: Schalter mit Wert (pkill -u jarvis -f X, Exit 144 in d6a0f83e) werden jetzt übersprungen; python-Heredocs mit pkill-Text und Commit-Nachrichten nach einem Heredoc blocken nicht mehr (heredoc_filter behält die Endmarke).",
-      "ruecknahme": "Kill-Schutz: Aufruf von selbstmord() in main() von build-ablauf-guard.py entfernen. Ganzer Hook: Eintrag aus den sechs settings.json entfernen, Hook-Dateien (.py, .sh) löschen; Notaus sofort: leere Datei ~/.claude/build-ablauf-guard-disable.flag (gilt nur 2 Stunden ab Änderungszeit; der alte Ort im TEMP zählt mit derselben Frist). Windows-Lockerung für PowerShell (12.12.2026): die Zeilen mit VERSCHACHTELT in selbstmord() und die VERSCHACHTELT-Regex entfernen.",
+      "ruecknahme": "Kill-Schutz: Aufruf von selbstmord() in main() von build-ablauf-guard.py entfernen. Ganzer Hook: Eintrag aus den sechs settings.json entfernen, Hook-Dateien (.py, .sh) löschen; Notaus sofort: leere Datei ~/.claude/build-ablauf-guard-disable.flag (gilt nur 2 Stunden ab Änderungszeit; der alte Ort im TEMP zählt mit derselben Frist). Windows-Lockerung für PowerShell (12.12.2026): die Zeilen mit VERSCHACHTELT in selbstmord() und die VERSCHACHTELT-Regex entfernen. Freigabe für andere Prozesse (31.12.2026): die Bedingung mit nur_andere_prozesse in selbstmord() entfernen.",
       "kosten": "kein Kontext; je Bash/PowerShell-Aufruf unter Windows ~100 ms (python direkt aus settings.json, gemessen 12.11.2026; vorher pwsh-Wrapper ~360 ms)",
       "fehler_am_aufruf": true,
       "konsolidiert_2026-12-12": "Windows: 3 PowerShell-Sperren in 33 Sitzungen, alle Fehlalarme. Das PowerShell-Werkzeug übergibt den Befehl per Umgebungsvariable (CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT), die eigene pwsh trägt ihn nicht in der Befehlszeile (3 von 3 geprüft). CommandLine-Filter blockt unter Windows jetzt nur nach einer verschachtelten Shell (pwsh -Command, bash -c, cmd /c, VERSCHACHTELT). Bash-Teil (pkill/pgrep -f) unverändert: Bash fällt gelegentlich auf eval über die Befehlszeile zurück (2 von 13 Aufrufen), dann trägt die Shell den Text. Mac/Server nicht geändert (offen: dort Weg der Befehlsübergabe prüfen).",
       "konsolidiert_2026-12-19": "Mac: 10/40 Sitzungen mit pkill/pgrep -f, 0× Exit 144; 2 Sperren, beide echte Selbsttreffer (eb3738ef, 6d371baf). Übergabeweg am Mac geprüft: das Bash-Werkzeug startet `zsh -c 'source … && eval …'`, der Befehlstext steht in der Befehlszeile (`ps -o args= -p $$`), pkill -f träfe die eigene Shell. Kill-Schutz bleibt am Mac unverändert.",
-      "konsolidiert_2026-12-22": "Windows: Git Bash hat weder pkill noch pgrep, der Bash-Teil ist dort nur ein Hinweis; der PowerShell-Teil (verschachtelte Shell) bleibt, 4 Fälle geprüft, seit 12.12. keine Sperre."
+      "konsolidiert_2026-12-22": "Windows: Git Bash hat weder pkill noch pgrep, der Bash-Teil ist dort nur ein Hinweis; der PowerShell-Teil (verschachtelte Shell) bleibt, 4 Fälle geprüft, seit 12.12. keine Sperre.",
+      "konsolidiert_2026-12-31": "Windows: 98 Kill-Sperren in einer Sitzung (e09743b8, 23. bis 31.12.), 66 davon Fehlalarme: Der CommandLine-Filter war auf andere Programme (Name=python.exe) oder eine feste Prozess-ID begrenzt und konnte die eigene Shell nicht treffen. nur_andere_prozesse() gibt sie frei; die übrigen 32 (ohne Namen, Ziel bash.exe, pkill) blocken weiter. Meldung unter Windows nennt jetzt den freien Weg statt des Klammer-Tricks (pkill/pgrep gibt es in Git Bash nicht). Tests: test_bau_guard.py."
     },
     {
       "id": "M42",
@@ -59,7 +60,7 @@
       "datum": "2026-11-23T19:26",
       "status": {
         "mac": "wirkt",
-        "windows": "aktiv",
+        "windows": "wirkt",
         "linux": "aktiv"
       },
       "zusammengelegt": [
@@ -137,14 +138,15 @@
         "claude-code-setup/hooks/build-ablauf-guard.py (bau_ohne_bump, SCHREIBEN, eigener_bump_ungebaut)"
       ],
       "werkzeug": "Bash|PowerShell",
-      "aufruf_regex": "(?:(WriteAllText|Set-Content|Add-Content|Out-File|sed\\s+-i|\\btee\\b|write_text|json\\.dump|>>?)[^\\n]*versionslog\\.json[\\s\\S]*gradlew|versionslog\\.json[^\\n]*(WriteAllText|Set-Content|Out-File)[\\s\\S]*gradlew)|(?:versionslog\\.json[\\s\\S]*open\\([\\s\\S]*gradlew)|(?:versionslog[\\\\/]+eintrag\\.py[\\s\\S]*gradlew)|(?:(^|[;&|\\n({]\\s*)git(\\s+-[Cc]\\s+\\S+)*\\s+(?:pull|rebase)\\b[\\s\\S]*gradlew)",
+      "aufruf_regex": "\\A(?=[\\s\\S]*gradlew)[\\s\\S]*?(?:(?:(WriteAllText|Set-Content|Add-Content|Out-File|sed\\s+-i|\\btee\\b|write_text|json\\.dump|>>?)[^\\n]*versionslog\\.json[\\s\\S]*gradlew|versionslog\\.json[^\\n]*(WriteAllText|Set-Content|Out-File)[\\s\\S]*gradlew)|(?:versionslog\\.json[\\s\\S]*open\\([\\s\\S]*gradlew)|(?:versionslog[\\\\/]+eintrag\\.py[\\s\\S]*gradlew)|(?:(^|[;&|\\n({]\\s*)git(\\s+-[Cc]\\s+\\S+)*\\s+(?:pull|rebase)\\b[\\s\\S]*gradlew))",
       "fehler_regex": "erst die Version bumpen",
       "fehler_am_aufruf": true,
       "pruefung": "Gezählt wird ein STOPP nur bei Befehlen, die einer der Ausnahmen entsprechen (Versionslog im Befehl geschrieben, eintrag.py vor gradlew, git pull vor gradlew). Nach 10 Sitzungen 0 F -> wirkt. Die Ausnahme 'committeter Bump' (früher M20) ist nicht per Regex trennbar (jeder Bau passt): von Hand prüfen, dass nach eigenem Bump-Commit kein Fehlblock kommt. Datum = jüngste Teil-Ausnahme, damit 'nachher' alle Ausnahmen enthält. Hook-Test 12.11.2026 siehe zusammengelegt[M20].pruefung.",
       "ruecknahme": "Je Ausnahme einzeln laut zusammengelegt[].ruecknahme.",
       "kosten": "kein Kontext; ein stat je Bau-Befehl",
       "konsolidiert_2026-12-22": "M48 (ganz neue, unversionierte App) eingegliedert: weitere Ausnahme derselben Prüfung. Windows seit 12.12.2026: 0 Bump-Sperren. Fehlender Linux-Status ergänzt.",
-      "datum_vorher": "2026-11-12T11:14"
+      "datum_vorher": "2026-11-12T11:14",
+      "konsolidiert_2026-12-31": "Windows: 13/70 Sitzungen, 27 Befehle, 0 F -> wirkt. Die eine Bump-Sperre seit dem 22.12. (d937b621) war berechtigt. aufruf_regex verlangt zuerst gradlew: gleiche Treffer, aber ohne diesen Vorfilter kostete sie allein 8 s je Auswertung."
     },
     {
       "id": "M4",
@@ -210,7 +212,7 @@
       "titel": "Versionslog-Eintrag per Skript statt handgesetzter Nummer",
       "datum": "2026-12-22T13:30",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
@@ -219,16 +221,15 @@
         "Werkzeuge/versionslog/eintrag.py",
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/SKILL.md (Abschnitt Versionslog)",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 8)",
-        "Mac-Gedächtnis (lokal): MEMORY.md Zeile [Versionslog per Skript] und versionslog-per-skript.md",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [Versionslog])",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/versionslog-per-skript.md"
+        "Gedächtnis: versionslog-per-skript.md",
+        "Gedächtnis: versionslog-per-skript-f1701528.md (Mac-Fassung derselben Notiz)"
       ],
       "fehler_regex": "letzte versionCode \\(\\d+\\) muss größer sein",
       "aufruf_regex": "versionslog|gradlew",
       "werkzeug": "Bash|PowerShell",
       "pruefung": "fehler_regex zählt rote Builds wegen doppelter versionCode; nachher 0 erwartet. Der Fehler steht meist erst in der gelesenen Ausgabedatei des Hintergrundlaufs; analyse.py ordnet ihn seit 22.12.2026 dem Bau zu. Dazu von Hand: Befehle, die versionslog.json ohne eintrag.py schreiben (vorher am Mac 13 von 14, unter Windows 2 von 2 Sitzungen).",
-      "ruecknahme": "eintrag.py löschen und die drei Zeilen im apk-update-SKILL.md entfernen; in MEMORY.md die Zeile '- [Versionslog](versionslog-per-skript.md)' entfernen.",
-      "kosten": "eine Zeile Dauerkontext in MEMORY.md (Windows und Mac), Rest Bedarfsdatei und Skript",
+      "ruecknahme": "eintrag.py löschen und die drei Zeilen im apk-update-SKILL.md entfernen; Gedächtnisnotizen nur, wenn Frank es verlangt.",
+      "kosten": "zwei Zeilen Dauerkontext (Beschreibung zweier Gedächtnisnotizen), Rest Bedarfsdatei und Skript",
       "auch_ohne_fehlerstatus": true,
       "zusammengelegt": [
         {
@@ -250,7 +251,8 @@
       ],
       "konsolidiert_2026-12-19": "M60 (doppelter versionCode nach Rebase) eingegliedert: gleiche Ursache, handgeschriebener Eintrag statt eintrag.py. auch_ohne_fehlerstatus und aufruf_regex versionslog|gradlew, weil der Bauabbruch meist erst beim Lesen des Baulogs (Exit 0) sichtbar wird; vorher zählte M7 ihn nicht (0 F) und M60 schon (1 F am 18.12. 16:55). Mac: vor der Gedächtniszeile (18.12. 17:01) 13 Sitzungen mit Handeinträgen und 1 mit eintrag.py, danach 0 und 12. Mac wirkt seit der Gedächtniszeile vom 18.12. 17:01: 12 Sitzungen mit eintrag.py, 0 mit Handeintrag.",
       "konsolidiert_2026-12-22": "Windows wirkt -> aktiv: Beide Android-Sitzungen vom 22.12. bumpten von Hand, 420a7815 vergab 1152 doppelt (roter Bau). Ursache wie am Mac: Profilregel 19 lehrt den Handeintrag, eintrag.py steht nur in Bedarfsdateien. Am Mac half die Gedächtniszeile (13:1 -> 0:12), jetzt auch in Windows. Stünde der Skriptname in Regel 19 (Vorschlag an Frank), könnte die Zeile weg.",
-      "datum_vorher": "2026-11-10T16:33"
+      "datum_vorher": "2026-11-10T16:33",
+      "konsolidiert_2026-12-31": "Windows: 14/31 Sitzungen nachher, 0 doppelte Nummern -> wirkt. 11 von 12 bumpenden Sitzungen nutzten eintrag.py (vorher 3 von 4), 4 schrieben nur oder zusätzlich von Hand (b2eb0eae, 19432347, 4f1f4a88, 47004958). Gedächtnis liegt seit 23.12. auf dem Server, die Notiz gibt es dort doppelt (Windows- und Mac-Fassung)."
     },
     {
       "id": "M8",
@@ -298,17 +300,19 @@
       },
       "beleg": "Sitzung 9d83ba1b: mehrzeiliges str.replace auf EingabeBlase.kt (CRLF) scheiterte mit AssertionError, danach zerlegte ein sed-Flicken das Skript; ~2 min und 5 Aufrufe.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz **Ersetzskripte:**)",
+        "Gedächtnis: lange-skripte-per-write.md (Absatz **Ersetzskripte:**)",
         "bugs/claude-tooling/python-windows.md §10.2 + Kurzcheck Nr. 17 (alle Plattformen, auch python-windows-kurzcheck.md)"
       ],
       "werkzeug": "Bash",
       "aufruf_regex": "\\.replace\\(",
       "fehler_regex": "AssertionError",
-      "pruefung": "Nach 10 Sitzungen mit Ersetzskripten (str.replace im Bash-Befehl) kein AssertionError mehr -> wirkt. Skripte per Write und Aufruf sieht die Messung nicht.",
+      "pruefung": "Von Hand: AssertionError an einem mehrzeiligen str.replace, dessen Zieldatei CRLF hat.",
       "ruecknahme": "Absatz, der mit '**Ersetzskripte:**' beginnt, aus lange-skripte-per-write.md, §10.2 und die Kurzcheck-Zeile '| 17 | Ersetzskript auf Repo-Datei' aus python-windows.md und python-windows-kurzcheck.md entfernen.",
       "kosten": "kein Dauerkontext, nur Bedarfsdatei",
       "fehler_am_aufruf": true,
-      "konsolidiert_2026-12-22": "Windows: 14/38 Sitzungen, 95 Ersetzskripte, 0 echte F (der eine AssertionError in 01750ea0 kam von einer parallelen Sitzung, die Datei hatte kein CRLF, siehe M69) -> wirkt."
+      "konsolidiert_2026-12-22": "Windows: 14/38 Sitzungen, 95 Ersetzskripte, 0 echte F (der eine AssertionError in 01750ea0 kam von einer parallelen Sitzung, die Datei hatte kein CRLF, siehe M69) -> wirkt.",
+      "konsolidiert_2026-12-31": "fehler_regex traf jeden AssertionError: 10 F in 8488 Ersetzskripten, keiner wegen CRLF belegt (Suchtext fehlte, eigene Prüfungen im Spielprojekt). Darum messbar false, Einstufung unverändert.",
+      "messbar": false
     },
     {
       "id": "M12",
@@ -320,15 +324,14 @@
       ],
       "beleg": "Sitzung e52f3b2f: 2 PowerShell-Aufrufe mit U+201E/U+201C scheiterten am Parser (~1 min plus Umweg); in 2 von 40 Sitzungen.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absätze **PowerShell und deutsche Anführungszeichen**, **PowerShell-Fallen (Sitzung 6fc10676**, **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [PowerShell-Fallen])"
+        "Gedächtnis: lange-skripte-per-write.md (Absätze **PowerShell und deutsche Anführungszeichen**, **PowerShell-Fallen (Sitzung 6fc10676**, **PowerShell [IO.File] und Variablennamen (Sitzung 3320ad98**)"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "[„“]|\\.Replace\\(|function \\w\\(|\\[IO\\.File\\]::|\"[^\"\\n]*\\$(?!env:|script:|global:|using:|private:|local:)\\w+:[^:]",
       "fehler_regex": "Unerwartetes Token .„|Fehlender Eigenschaftsname nach Verweisoperator|Variablenverweis ist ungültig|Invoke-History|fehlt im Methodenaufruf|fehlt das Abschlusszeichen|Could not find a part of the path|Syntax für den Dateinamen, Verzeichnisnamen",
       "pruefung": "Nach 10 Sitzungen mit passenden PowerShell-Aufrufen kein solcher Fehler mehr -> wirkt.",
-      "ruecknahme": "Den Zusatz hinter '[PowerShell-Fallen](lange-skripte-per-write.md):' in MEMORY.md und den Absatz '**PowerShell und deutsche Anführungszeichen:**' aus lange-skripte-per-write.md entfernen; M15 und M24 je laut zusammengelegt[].ruecknahme.",
-      "kosten": "rund 80 Zeichen Dauerkontext in einer MEMORY.md-Zeile, Rest Bedarfsdatei",
+      "ruecknahme": "Den Absatz '**PowerShell und deutsche Anführungszeichen:**' aus lange-skripte-per-write.md entfernen; M15 und M24 je laut zusammengelegt[].ruecknahme.",
+      "kosten": "Beschreibung einer Gedächtnisnotiz (~140 Zeichen Dauerkontext), Rest nur bei Bedarf",
       "konsolidiert_2026-12-12": "Indexzeile heißt jetzt [PowerShell-Fallen] (Heredoc-Teil von M1 entfernt); Anker angepasst.",
       "zusammengelegt": [
         {
@@ -397,7 +400,11 @@
       "id": "M16",
       "titel": "jarvis-install (Windows): Delta-Upload wie am Mac und Abbruch, wenn origin/main schon einen neueren Jarvis hat",
       "datum": "2026-11-11T18:53",
-      "status": "aktiv",
+      "status": {
+        "windows": "wirkt",
+        "mac": "aktiv",
+        "linux": "aktiv"
+      },
       "beleg": "Sitzung db10fa32: 136-MB-Jarvis-APK mit 0,43 MB/s (zwei Sitzungen luden parallel über dasselbe 2,4-GHz-WLAN), zwei Warteläufe à 10 min ins Zeitlimit; der Tablet-Upload (1.8.630) war vergeudet, weil proggs-35 schon 1.8.631 gebaut und installiert hatte. | 22.12.2026, Sitzung d937b621: Das Delta lief unter Windows nie („Delta passte nicht“ bei jeder Installation): Python bekam /c/Users-Pfade ohne Umwandlung, plan.sh hatte CRLF. Behoben in Werkzeuge/apk-delta (cygpath, newline), gemessen 7,5 statt 144 MB und 6,7 statt 49 s.",
       "ort": [
         "Werkzeuge/jarvis-install/jarvis-install.ps1 (delta_push/delta_merken über Git Bash, origin/main-Prüfung)",
@@ -407,11 +414,13 @@
       "aufruf_regex": "jarvis-install\\.ps1",
       "fehler_regex": "did not complete within its [1-9]\\d{2,}s timeout",
       "min_zeilen": 1,
-      "pruefung": "Nach 10 Sitzungen mit jarvis-install: keine Zeitlimit-Meldung ab 100 s mehr (Verschieben nach 60 s ist seit M33 planmäßig und zählt nicht), Ausgabe 'Delta übertragen' erscheint -> wirkt.",
+      "pruefung": "Von Hand: Anteil „Delta übertragen“ gegen „Delta passte nicht“ in den Ausgaben von jarvis-install (22. bis 31.12.2026: 13 zu 4).",
       "ruecknahme": "In jarvis-install.ps1 die Zeilen mit gitBash/deltaSh/apkUnix und den origin/main-Block entfernen; in jarvis-install.sh den origin/main-Block.",
       "kosten": "kein Kontext; je Lauf ein git fetch (~1 s)",
       "fehler_am_aufruf": true,
-      "auch_ohne_fehlerstatus": true
+      "auch_ohne_fehlerstatus": true,
+      "konsolidiert_2026-12-31": "Windows: seit dem 22.12. 13x „Delta übertragen“, 4x ganze APK, kein Zeitlimit -> wirkt. Die Zeitlimit-Regex kann seit M33 (60 s) nicht mehr anschlagen, darum nur noch von Hand.",
+      "messbar": false
     },
     {
       "id": "M17",
@@ -420,7 +429,7 @@
       "status": "aktiv",
       "beleg": "Sitzung db10fa32: git add Jarvis/.../faehigkeit nahm VictronFaehigkeit.kt + Faehigkeit.kt einer parallelen Sitzung in Commit af845ca08 mit. | 22.12.2026, Sitzung 47004958: Pfadliste aus git diff --name-only -- Jarvis nahm vier fremde Cortex-Dateien in 6d0328e88 mit; Kurzcheck Nr. 2 ergänzt.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
+        "Gedächtnis: commit-nur-mit-pfaden.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 2, 11 und 18)"
       ],
       "werkzeug": "PowerShell",
@@ -466,7 +475,7 @@
       "id": "M18",
       "titel": "jarvis-install: Git-Bash-Aufrufe ohne Pfadumwandlung (MSYS_NO_PATHCONV)",
       "datum": "2026-11-11T19:15",
-      "status": "aktiv",
+      "status": "wirkt",
       "beleg": "Sitzung 0abaeb31: adb push nach \"C:/Program Files/Git/data/local/tmp/jarvis-install.apk\" statt /data/local/tmp, Installation hing ueber 10 min.",
       "ort": [
         "Werkzeuge/jarvis-install/jarvis-install.ps1"
@@ -479,7 +488,8 @@
       "kosten": "kein Kontext, nur Skript",
       "plattform": [
         "windows"
-      ]
+      ],
+      "konsolidiert_2026-12-31": "Windows: 14/70 Sitzungen, 36 Läufe, 0 F -> wirkt."
     },
     {
       "id": "M19",
@@ -508,7 +518,7 @@
       },
       "beleg": "Sitzung 3e1741cc: 3 Rebase-Konflikte in versionslog.json (je Neubau ~2-4 min), 1 Konfliktmarker in funktionen.md mitcommittet, eigener Korrektur-Commit. Korrektur 12.11.2026: Die erste Fassung bumpte nach dem Bau, das widersprach M2/M16 (APK mit alter versionCode, jarvis-install-Abbruch 645 gegen 644).",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Versionseintrag im Worktree erst direkt vor dem letzten Bau')",
+        "Gedächtnis: parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Versionseintrag im Worktree erst direkt vor dem letzten Bau')",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 6)",
         "Werkzeuge/versionslog/eintrag.py (entfernter_code)"
       ],
@@ -551,7 +561,7 @@
       "status": "zurueckgenommen",
       "beleg": "Sitzung 3e1741cc: 4× „Unbekannte auftrag_id“, Auftrag kam vom Tablet, MCP antwortet vom Handy Nachtrag 12.11.2026 (Sitzung 39a41959): erneut 5x 'Unbekannte auftrag_id', obwohl der Auftrag vom Handy kam und der MCP vom Handy antwortete und jarvis_status 'zuletzt bestaetigt durch Auftrag 3GMJF' zeigte: Ursache ist nicht das Tablet. Vorschlag an Frank: ProgrammierFaehigkeit sollte Auftraege, die nur der Server kennt, annehmen (App-Code, nicht durch diesen Skill).",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/jarvis-tablet-zweites-geraet.md (letzter Punkt)"
+        "Gedächtnis: jarvis-tablet-zweites-geraet.md (letzter Punkt)"
       ],
       "werkzeug": [
         "mcp__jarvis__programmier_fortschritt",
@@ -620,10 +630,11 @@
       "kosten": "kein Dauerkontext, ein adb-cat je Warterunde",
       "status": {
         "mac": "wirkt",
-        "windows": "aktiv",
+        "windows": "wirkt",
         "linux": "aktiv"
       },
-      "konsolidiert_2026-12-22": "Fehlender Linux-Status ergänzt (hieß dort STATUS FEHLT)."
+      "konsolidiert_2026-12-22": "Fehlender Linux-Status ergänzt (hieß dort STATUS FEHLT).",
+      "konsolidiert_2026-12-31": "Windows: 17/70 Sitzungen, 57 Läufe, 0 F -> wirkt."
     },
     {
       "id": "M28",
@@ -631,7 +642,7 @@
       "datum": "2026-11-13T12:16",
       "beleg": "941ce074: git rm designs.js, danach git add <6 Pfade inkl. designs.js> -> pathspec-Fehler, mit ';' verkettet lief der Commit nur mit der Löschung, zweiter Commit nötig.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
+        "Gedächtnis: commit-nur-mit-pfaden.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 3)"
       ],
       "werkzeug": "Bash|PowerShell",
@@ -699,7 +710,8 @@
         }
       ],
       "konsolidiert_2026-12-22": "M90 eingegliedert (seine Meldung half nicht, 420a7815 lief danach wieder hinein). Windows: 5 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per Heredoc, Stop-Process auf CLI-Testsitzungen). Grundregel bleibt „Handgriff + Launcher im Befehl = blocken“; frei ist nur eindeutig Harmloses. Die erste Fassung vom selben Tag löste Ziele selbst auf und ließ dadurch Umwege durch (Review: 12 Befunde), sie ist ersetzt. Geprüft: 115 Fälle (78 blocken), Replay 622 Befehle: nur die 8 alten Fehlalarme weichen ab, Mac 640 ohne Abweichung.",
-      "datum_vorher": "2026-11-13T18:41"
+      "datum_vorher": "2026-11-13T18:41",
+      "konsolidiert_2026-12-31": "Windows: 2 Sperren in 31 Sitzungen (745 Aufrufe), beide Fehlalarme. Behoben: Start-Process \"$z\\WindowsTerminal.exe\" (Variable nur als Ordner). Bewusst gelassen: Stop-Process auf Prozess-IDs neben Get-Process OpenLauncher (4f1f4a88), PIDs bleiben unklar. 118 Fälle in test_deploy_guard.py."
     },
     {
       "id": "M31",
@@ -817,7 +829,8 @@
         "mac",
         "linux"
       ],
-      "konsolidiert_2026-12-22": "Windows herausgenommen: Git Bash hat kein pgrep, die Ursache kann dort nicht auftreten. Hook unverändert."
+      "konsolidiert_2026-12-22": "Windows herausgenommen: Git Bash hat kein pgrep, die Ursache kann dort nicht auftreten. Hook unverändert.",
+      "konsolidiert_2026-12-31": "Der Hook blockt pgrep-Schleifen auch unter Windows (7x in e09743b8), dort zu Recht aus anderem Grund: pgrep fehlt, die Schleife endet sofort. Die Meldung sagt das jetzt."
     },
     {
       "id": "M35",
@@ -895,7 +908,7 @@
       "datum": "2026-12-12T14:06",
       "beleg": "afc7a472: git add von 99 Pfaden scheiterte an versioniertem opencode-setup/plugins/token-cost-sidebar/dist/pricing.ts (ignorierter Ordner), zweiter Aufruf mit git add -u nötig. 12.12.2026 (Mac, 8ac8121b): erneut, Ursache ~/.gitignore_global dist/; Repo-Ausnahme ergänzt.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/commit-nur-mit-pfaden.md",
+        "Gedächtnis: commit-nur-mit-pfaden.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 4)",
         ".gitignore (Ausnahme !opencode-setup/plugins/token-cost-sidebar/dist/)",
         "OpenLauncher/Profiles/ClaudeCode/minimal/.gitignore (Ausnahme projects/C--Users-barwa-proggs/memory/, 12.12.2026)"
@@ -916,7 +929,8 @@
       "datum_vorher": "2026-11-18T09:14",
       "konsolidiert_2026-12-12": "5 F nachher in 5 Sitzungen, alle durch minimal/.gitignore (*): Selbst die versionierte MEMORY.md wurde mit Exit 1 vorgemerkt (bricht add && commit), neue Gedächtnisdateien nie (7 lagen nur lokal, 5 davon im Index verlinkt). Ausnahme für den Gedächtnisordner eingetragen (Verläufe, Token, andere Projekte bleiben ignoriert, geprüft), die 5 verlinkten Dateien nachgetragen. datum auf den Fix gesetzt, damit nachher den neuen Stand misst.",
       "konsolidiert_2026-12-19": "Mac: 36/40 Sitzungen mit git add, 0 F.",
-      "konsolidiert_2026-12-22": "Windows: seit dem Fix vom 12.12. 11/13 Sitzungen mit git add, 0 F -> wirkt."
+      "konsolidiert_2026-12-22": "Windows: seit dem Fix vom 12.12. 11/13 Sitzungen mit git add, 0 F -> wirkt.",
+      "konsolidiert_2026-12-31": "Windows: 26/49 Sitzungen, 1 F (7cc051bf: neue Dateien aus find-Liste in ignoriertem vendor-Ordner, kein versioniertes Ziel): bleibt wirkt."
     },
     {
       "id": "M40",
@@ -949,14 +963,14 @@
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/apk-update/scripts/apk-update.ps1"
       ],
       "werkzeug": "Bash|PowerShell",
-      "fehler_regex": "die APK hat erst \\d+|Build veraltet\\?",
+      "fehler_regex": "Build veraltet\\?",
       "aufruf_regex": "jarvis-install|apk-update\\.ps1",
       "auch_ohne_fehlerstatus": true,
       "pruefung": "Nach 10 Sitzungen mit Android-Bau: keine Meldung 'die APK hat erst N-1' bzw. 'Build veraltet?' mehr, wenn der Eintrag per eintrag.py kam. Treffer von Hand gegen eine parallele Sitzung prüfen: dieselbe Jarvis-Meldung geben auch die Parallel-Prüfungen von M14/M16 aus.",
       "ruecknahme": "eintrag.py: die Zeile shutil.rmtree(... \".gradle\" / \"configuration-cache\" ...) samt Kommentar darüber entfernen; apk-update.ps1: laut zusammengelegt[M53].ruecknahme.",
       "kosten": "keine, Werkzeug-Änderung ohne Kontext",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
@@ -980,7 +994,8 @@
       "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache: Gradle-Konfigurations-Cache sieht den Versionslog nicht; Muster M42). datum = jüngste Teilmaßnahme. fehler_regex bleibt bei der Jarvis-Meldung (beide früheren Treffer liegen vor dem Stichtag, bca5256b ist der Ursprungsfall), ergänzt um Build veraltet? aus apk-update.",
       "konsolidiert_2026-12-19": "Mac: 25/40 Sitzungen mit jarvis-install/apk-update, 0 F.",
       "konsolidiert_2026-12-22": "Gedächtnisdatei gradle-config-cache-versionslog.md ging in versionslog-per-skript.md auf.",
-      "ergaenzt_2026-12-31": "Sitzung 19432347: Eintrag per eigenem Python-Skript statt eintrag.py, APK trug still 1.8.1223 statt 1.8.1226 (zweiter Bau, 33 s). Ursache in Jarvis behoben: app/build.gradle.kts liest den Versionslog über providers.fileContents (b9301b8cf). Die übrigen Apps lesen noch mit file(...), dort bleibt eintrag.py nötig."
+      "ergaenzt_2026-12-31": "Sitzung 19432347: Eintrag per eigenem Python-Skript statt eintrag.py, APK trug still 1.8.1223 statt 1.8.1226 (zweiter Bau, 33 s). Ursache in Jarvis behoben: app/build.gradle.kts liest den Versionslog über providers.fileContents (b9301b8cf). Die übrigen Apps lesen noch mit file(...), dort bleibt eintrag.py nötig.",
+      "konsolidiert_2026-12-31": "Windows: 17/70 Sitzungen, 0 echte F -> wirkt. Die 3 gezählten F waren die Schutzmeldung von M16 („Auf origin/main liegt schon …, die APK hat erst …“) neben einer parallelen Sitzung; fehler_regex zählt sie nicht mehr. In Jarvis ist die Ursache seit b9301b8cf behoben."
     },
     {
       "id": "M43",
@@ -1087,14 +1102,15 @@
     },
     {
       "id": "M50",
-      "titel": "Gerätetests am Handy über handy-use: keine blinden Tipp-Ketten, Bilder nur über H, Eigenheiten der Jarvis- und CAD-Ansicht",
+      "titel": "Gerätetests am Handy über handy-use: keine blinden Tipp-Ketten, Bilder nur über H, Klappen/Drehen per Befehl, Eigenheiten der Jarvis- und CAD-Ansicht",
       "datum": "2026-12-11T12:39",
       "beleg": "Sitzung b84998f9: Handytest per nacktem adb, Display-Fehler (Fold ohne -d), Tipps nach verschwundenem Vollbild öffneten ‚Gespräch löschen?‘ und tippten Text ins Feld, ca. 6 min Mehraufwand",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Punkt 'Keine blinden Tipp-Ketten', Zeile 'expand-notifications', Absatz 'Jarvis-Tests (11.12.2026)' samt CAD Skill)"
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md (Punkt 'Keine blinden Tipp-Ketten', Zeile 'expand-notifications', Absatz 'Jarvis-Tests (11.12.2026)' samt CAD Skill)",
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
       ],
-      "pruefung": "Automatisch zählt nur der abgelehnte Messlauf (M64). Von Hand: Gerätetests laden handy-use, kein Fehltipp nach einem Ansichtswechsel, kein nacktes screencap oder uiautomator dump.",
-      "ruecknahme": "In handy-use/SKILL.md den Punkt beginnend mit ‚Keine blinden Tipp-Ketten über einen Ansichtswechsel‘ entfernen.",
+      "pruefung": "Automatisch zählt nur der abgelehnte Messlauf (M64). Von Hand: Gerätetests laden handy-use, kein Fehltipp nach einem Ansichtswechsel, kein nacktes screencap oder uiautomator dump. M110: Kein settings put accelerometer_rotation zum Testen und kein adb pull einer fremden base.apk mehr",
+      "ruecknahme": "In handy-use/SKILL.md den Punkt beginnend mit ‚Keine blinden Tipp-Ketten über einen Ansichtswechsel‘ entfernen. M110 laut zusammengelegt[M110].ruecknahme.",
       "kosten": "eine Zeile in einer Bedarfsdatei",
       "status": "aktiv",
       "zusammengelegt": [
@@ -1142,6 +1158,20 @@
           "pruefung": "Von Hand: bei künftigen CAD-Gerätetests keine Fehldeutung durch gedrehte Ansicht.",
           "ruecknahme": "Satz „CAD Skill (14.12.2026): `scroll` wischt …“ aus handy-use/SKILL.md entfernen.",
           "kosten": "nur bei Bedarf gelesen"
+        },
+        {
+          "id": "M110",
+          "titel": "Fold klappen/drehen per Befehl und Texte fremder Apps ohne ganze APK",
+          "datum": "2026-12-31T16:24",
+          "beleg": "Sitzung 56467388: sechs Aufrufe für wirkungslose oder hängen gebliebene Drehung, 60 s Zeitlimit beim Ziehen einer 74-MB-APK über den Tunnel; das Sprachpaket (0,8 MB) lag nach Sekunden vor",
+          "ort": [
+            "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
+          ],
+          "messbar": false,
+          "pruefung": "Kein settings put accelerometer_rotation zum Testen und kein adb pull einer fremden base.apk mehr",
+          "ruecknahme": "Punkte „Klappen und Drehen per Befehl testen“ und „Texte aus einer fremden App“ in handy-use/SKILL.md entfernen",
+          "kosten": "2 Zeilen, nur beim Handy-Skill gelesen",
+          "status": "zusammengelegt in M50 (2026-12-31)"
         }
       ],
       "werkzeug": "Bash",
@@ -1149,7 +1179,8 @@
       "fehler_regex": "abgelehnt: Jarvis ist vorn",
       "auch_ohne_fehlerstatus": true,
       "konsolidiert_2026-12-22": "M56, M64 (Kurzpfad in ort berichtigt) und M73 eingegliedert: gleiche Datei, gleiche Ursache. M65 bleibt eigen (nur Mac-Gedächtnis).",
-      "datum_vorher": "2026-11-24T11:46"
+      "datum_vorher": "2026-11-24T11:46",
+      "konsolidiert_2026-12-31": "M110 eingegliedert: gleiche Datei, gleicher Arbeitsgang."
     },
     {
       "id": "M51",
@@ -1209,8 +1240,8 @@
       "beleg": "Sitzung 45e9f1a8: git commit -q -F - @'...'@ im PowerShell-Tool -> pathspec did not match; pull/push liefen per ; trotzdem weiter, ein Zusatzlauf",
       "ort": [
         "claude-code-setup/hooks/build-ablauf-guard.py (PS_COMMIT_HERESTRING)",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/bash-commit-heredoc-syntax.md",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/lange-skripte-per-write.md (Absatz '**git commit im PowerShell-Werkzeug', M70)"
+        "Gedächtnis: bash-commit-heredoc-syntax.md",
+        "Gedächtnis: lange-skripte-per-write.md (Absatz '**git commit im PowerShell-Werkzeug', M70)"
       ],
       "werkzeug": "PowerShell",
       "aufruf_regex": "git commit[^\\n]*-F -",
@@ -1258,15 +1289,14 @@
       "beleg": "Sitzung 82113f4f: navigate auf file:// abgelehnt, danach Kill per Befehlsmuster vom Hook geblockt; 4 Zusatzaufrufe, ca. 1 min.",
       "ort": [
         "bugs/gaming/spielkarten-koordinaten.md (Abschnitt '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen')",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/html-immer-in-chrome-oeffnen.md (Punkt '- Selbst ansehen im Chrome-Werkzeug')",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/MEMORY.md (Zeile [HTML], Zusatz ~40 Zeichen)"
+        "Gedächtnis: html-immer-in-chrome-oeffnen.md (Punkt '- Selbst ansehen im Chrome-Werkzeug')"
       ],
       "werkzeug": "mcp__claude-in-chrome__navigate",
       "aufruf_regex": "file:///",
       "fehler_regex": "Can't interact with browser-internal or unparseable URLs",
       "pruefung": "Nach 10 Sitzungen mit lokalen HTML-Tests: keine file://-Ablehnung mehr -> wirkt.",
-      "ruecknahme": "Abschnitt, der mit '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen' beginnt, aus bugs/gaming/spielkarten-koordinaten.md entfernen. Dazu den Punkt '- Selbst ansehen im Chrome-Werkzeug' aus html-immer-in-chrome-oeffnen.md und den Zusatz '; selbst ansehen per http.server, nie file://' aus der MEMORY.md-Zeile [HTML] entfernen.",
-      "kosten": "~40 Zeichen Dauerkontext in der Zeile [HTML], Rest Bedarfsdateien",
+      "ruecknahme": "Abschnitt, der mit '## 6. Lokale Web-Oberfläche im Browser-Werkzeug ansehen' beginnt, aus bugs/gaming/spielkarten-koordinaten.md entfernen. Dazu den Punkt '- Selbst ansehen im Chrome-Werkzeug' aus der Gedächtnisnotiz html-immer-in-chrome-oeffnen entfernen.",
+      "kosten": "kein eigener Dauerkontext, Bedarfsdatei und Gedächtnisnotiz",
       "datum_vorher": "2026-12-07T19:23",
       "konsolidiert_2026-12-12": "Wirkungslos am alten Ort: 1 F nachher (a99d3b9e, 09.12., 3D-Druck-Vorschau), der Hinweis stand nur im Gaming-Almanach. Jetzt in der HTML-Gedächtnisdatei und als kurzer Zusatz in deren Indexzeile (wiederkehrend, 2 Sitzungen -> Hebel 3 erlaubt)."
     },
@@ -1325,7 +1355,7 @@
       "datum": "2026-12-11T13:05",
       "beleg": "Sitzung 2747cb2c: screencap ohne Display-ID lieferte Text statt Bild (1 Fehler, 3 Aufrufe), uiautomator-Dump leer, Wisch traf Franks gerade geöffnete App; ca. 2 min",
       "ort": [
-        "Mac-Gedächtnis: MEMORY.md Zeile 'Gerätetests am Handy' und geraetetests-am-handy.md"
+        "Gedächtnis: geraetetests-am-handy.md"
       ],
       "messbar": false,
       "pruefung": "Laufen Gerätetests am Handy über handy-use (Skill-Aufruf vor adb input/screencap)? Rohe adb-Bedienung ohne Skill = wirkungslos.",
@@ -1374,7 +1404,7 @@
       "messbar": false,
       "beleg": "Sitzung 01750ea0: Flaschenhals-Konsolidierer baute auf der noch unkommittierten KI-Modelle-Karte auf und änderte ki_modelle.py; die parallele Sitzung überschrieb die Datei, ~4 min Umbau auf ein eigenständiges Skript. Dazu 1.3.119 gleichzeitig vergeben, eigener Commit ohne Versionssprung, Nachzieh-Commit nötig.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md",
+        "Gedächtnis: parallele-sitzung-nimmt-dateien-mit.md",
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck 12, 13)"
       ],
       "pruefung": "Von Hand: In späteren Sitzungen keine überschriebenen Änderungen an fremden ??/M-Vorlagen und keine Commits ohne eigenen Versionssprung nach Rebase.",
@@ -1387,7 +1417,7 @@
       "titel": "git pull scheitert neben parallelem fetch („Cannot rebase onto multiple branches“), auch mit origin main: fetch + rebase --autostash origin/main",
       "datum": "2026-12-22T13:30",
       "status": {
-        "windows": "aktiv",
+        "windows": "wirkt",
         "mac": "wirkt",
         "linux": "aktiv"
       },
@@ -1409,13 +1439,18 @@
       "ruecknahme": "Kurzcheck-Zeile '| 14 | `git pull --rebase` meldet' aus bugs/werkzeuge/git-parallele-sitzungen.md entfernen und an den übrigen Orten 'rebase --autostash origin/main' wieder durch 'pull --rebase --autostash' ersetzen.",
       "kosten": "kein Dauerkontext, eine Zeile in Skill und Almanach",
       "konsolidiert_2026-12-22": "Der bisherige Rat (origin main anhängen) war falsch: Am 22.12. 13:18 scheiterte genau dieser Aufruf. Nachgestellt mit drei parallelen fetch-Schleifen: pull 20/48 Fehler, pull origin main 20/48, fetch + rebase origin/main 0/36. pull liest .git/FETCH_HEAD, in das jeder parallele fetch desselben Checkouts schreibt; rebase liest nur die Referenz.",
-      "datum_vorher": "2026-12-12T14:45"
+      "datum_vorher": "2026-12-12T14:45",
+      "konsolidiert_2026-12-31": "Windows: 13/31 Sitzungen nachher, 52 Aufrufe, 0 F -> wirkt."
     },
     {
       "id": "M72",
       "titel": "WPF-Testprojekt ohne System.IO: CS0103 File/Path",
       "datum": "2026-12-13T19:39",
-      "status": {"windows": "wirkt", "mac": "aktiv", "linux": "aktiv"},
+      "status": {
+        "windows": "wirkt",
+        "mac": "aktiv",
+        "linux": "aktiv"
+      },
       "beleg": "Sitzung b205e0b7 (JarvisWindows-Portierung): zwei Wegwerf-Konsolen mit UseWPF scheiterten an CS0103 'File'/'Path' (je ein Zusatzbau, ~1 min); das WPF-SDK entfernt System.IO aus den impliziten Usings.",
       "ort": [
         "bugs/desktop/dotnet-csharp-kurzcheck.md (Kurzcheck Nr. 18)"
@@ -1458,7 +1493,7 @@
       "status": "aktiv",
       "beleg": "Sitzung 885283d2: winget install MoonshotAI.KimiCodeCLI, DO*.tmp blieb 2 min bei 0 Bytes (~2,5 min Agentzeit), offizielles install.ps1 war in 20 s fertig.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/dieser-rechner-installationswege.md"
+        "Gedächtnis: dieser-rechner-installationswege.md"
       ],
       "plattform": [
         "windows"
@@ -1654,7 +1689,7 @@
         "bugs/werkzeuge/git-parallele-sitzungen.md (Kurzcheck Nr. 5 und 16)",
         "JarvisMac/build.sh (Momentaufnahme QUELLEN)",
         "bugs/desktop/swift-appkit-kurzcheck.md (Kurzcheck Nr. 23, verweist auf Nr. 16)",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Vor dem Bauen ebenso')"
+        "Gedächtnis: parallele-sitzung-nimmt-dateien-mit.md (Punkt 'Vor dem Bauen ebenso')"
       ],
       "fehler_regex": "input file .{0,300}was modified during the build",
       "werkzeug": "Bash|PowerShell",
@@ -1777,7 +1812,7 @@
       "id": "M92",
       "titel": "Hook-Wartezeit je Shell-Aufruf: Emulator- und Research-Wächter starten pwsh nur noch bei Bezug (Vorfilter in der Hook-Zeile)",
       "datum": "2026-12-22T13:30",
-      "status": "aktiv",
+      "status": "wirkt",
       "plattform": [
         "windows"
       ],
@@ -1788,25 +1823,31 @@
       "messbar": false,
       "pruefung": "Von Hand: python -X utf8 Werkzeuge/flaschenhals-konsolidierer/pruefen.py nennt die Wartezeit aller Hooks zusammen; unter 120 ms (Profil minimal) -> wirkt. Nie einen Hook allein messen.",
       "ruecknahme": "In den drei settings.json bei beiden Hooks alles vor pwsh (ab i=$(cat) bis zum senkrechten Strich) und das Ende ;; esac entfernen.",
-      "kosten": "kein Kontext. Der Vorfilter ist eine Obermenge der Sperrbedingung (Wort emulator bzw. research/firecrawl, Schreibweise egal); 16 Eingaben alt gegen neu mit gleicher Entscheidung."
+      "kosten": "kein Kontext. Der Vorfilter ist eine Obermenge der Sperrbedingung (Wort emulator bzw. research/firecrawl, Schreibweise egal); 16 Eingaben alt gegen neu mit gleicher Entscheidung.",
+      "konsolidiert_2026-12-31": "72 ms (Bash) und 68 ms (PowerShell) für alle Hooks zusammen, 120 ms unter Last -> wirkt."
     },
     {
       "id": "M93",
       "titel": "Kein Berater (Advisor) mehr, weder in Aufträgen noch in Profilen oder Skills (Frank)",
       "datum": "2026-12-22T14:48",
-      "status": "aktiv",
+      "status": {
+        "windows": "wirkt",
+        "mac": "aktiv",
+        "linux": "aktiv"
+      },
       "beleg": "Sitzung 9bc4c123: zwei advisor-Aufrufe liefen je 6,0 min ins Zeitlimit (12 min). Anthropic schaltet ihn im Abo am 05.01.2027 ab. Frank, 22.12.2026: überall entfernen, auch in Zukunft nicht mehr.",
       "ort": [
         "Werkzeuge/flaschenhals-konsolidierer/auftrag-vorlage.md",
         "Werkzeuge/updatezentrale-optimierer/auftrag-vorlage.md",
         "Werkzeuge/updatezentrale-portierer/auftrag-vorlage.md",
         "Werkzeuge/jarvis-verteilung/jarvis_verteilung.py",
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/berater-abgeschafft.md"
+        "Gedächtnis: berater-abgeschafft.md"
       ],
       "messbar": false,
       "pruefung": "Von Hand: advisorModel steht in keiner settings.json; die Tests der vier Aufträge schlagen an, sobald einer den Berater wieder nennt.",
       "ruecknahme": "Nur auf Franks ausdrücklichen Wunsch.",
-      "kosten": "keine, Gedächtniszeile ersetzt eine ältere"
+      "kosten": "keine, Gedächtniszeile ersetzt eine ältere",
+      "konsolidiert_2026-12-31": "advisorModel steht in keiner settings.json der Profile -> wirkt."
     },
     {
       "id": "M94",
@@ -1818,7 +1859,7 @@
       ],
       "beleg": "Sitzung 9bc4c123: zwei Fenster bei Frank, ein Testlauf hing 2 min. Gleiche Ursache wie apk-update „origin/main ist nicht verfügbar“ (22.10.2026, 20 Apps), bisher ungeklärt. Get-Command git in pwsh aus dem Bash-Werkzeug: C:\\Users\\barwa\\.local\\bin\\git; Hooks sind nicht betroffen (Git\\ucrt64\\bin\\git.exe). 23.12.2026 (Sitzung d2822ba9, Fenster kam erneut): Ursache am Power-PC beseitigt, die toten Codex-Hüllen liegen außerhalb des PATH in ~/.local/share/git-huelle-alt-2026-12-23; andere Windows-Rechner bei Bedarf ebenso.",
       "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/minimal/projects/C--Users-barwa-proggs/memory/apk-update-nicht-aus-git-bash.md",
+        "Gedächtnis: apk-update-nicht-aus-git-bash.md",
         "bugs/werkzeuge/agenten-shell-aliase.md (Bug 4)"
       ],
       "werkzeug": "Bash",
@@ -1828,7 +1869,8 @@
       "fehler_am_aufruf": true,
       "pruefung": "Nach 10 Sitzungen kein solcher Fehler -> wirkt. Entfernt Frank die Hüllen, ist die Ursache weg -> überholt.",
       "ruecknahme": "Abschnitt '## Bug 4: PowerShell-Skript mit `git` aus Git Bash gestartet' aus agenten-shell-aliase.md entfernen.",
-      "kosten": "drei Zeilen in einer Bedarfsdatei"
+      "kosten": "drei Zeilen in einer Bedarfsdatei",
+      "konsolidiert_2026-12-31": "Windows: 5/29 Sitzungen, 0 F. Am Power-PC ist die Ursache weg; bleibt aktiv, bis der HP-Laptop geprüft ist (Get-Command git -All ohne Treffer ohne .exe)."
     },
     {
       "id": "M95",
@@ -1852,17 +1894,50 @@
     },
     {
       "id": "M96",
-      "titel": "brain-api: Testrezept neben dem laufenden Dienst und Ausgaben ohne VERSION-Riesenzeilen",
+      "titel": "Cortex-Deploy (DEPLOY.md): Testrezept neben dem laufenden Dienst, Rechte der Backup-Skripte, abgekoppelter Start",
       "datum": "2026-12-22T16:13",
       "status": "aktiv",
       "messbar": false,
       "beleg": "Sitzung d937b621: vier Ausgaben von brain-api/app.py mit zusammen über 100k Zeichen, davon gut ein Drittel VERSION-Zeilen; Testcontainer-Aufruf von Hand zusammengesucht (~2 min).",
       "ort": [
-        "second-brain-server/DEPLOY.md"
+        "second-brain-server/DEPLOY.md",
+        "second-brain-server/scripts/brain-backup.sh"
       ],
-      "pruefung": "Nächste brain-api-Sitzung: keine Ausgabe über 15k Zeichen aus app.py, Test direkt mit dem Rezept.",
-      "ruecknahme": "In DEPLOY.md den Punkt „0. **Schnell arbeiten:**“ entfernen.",
-      "kosten": "3 Zeilen, nur bei Arbeit am Cortex-Server gelesen"
+      "pruefung": "Nächste brain-api-Sitzung: keine Ausgabe über 15k Zeichen aus app.py, Test direkt mit dem Rezept. M104: git ls-files -s second-brain-server/scripts/brain-backup.sh zeigt 100755, auf dem VPS zeigt ls -l ein x M105: ssh -f-Aufruf aus DEPLOY.md kehrt sofort zurück, /tmp/deploy.log endet mit ENDE 0",
+      "ruecknahme": "In DEPLOY.md den Punkt „0. **Schnell arbeiten:**“ entfernen. M104 laut zusammengelegt[M104].ruecknahme. M105 laut zusammengelegt[M105].ruecknahme.",
+      "kosten": "3 Zeilen, nur bei Arbeit am Cortex-Server gelesen",
+      "zusammengelegt": [
+        {
+          "id": "M104",
+          "titel": "Cortex-Deploy: Rechte der Backup-Skripte nach dem Hochladen prüfen, Dateien im Repo ausführbar",
+          "datum": "2026-12-24T12:30",
+          "beleg": "Mac, Sitzung 8d8cca6c, 24.12.2026: tar vom Mac nahm brain-backup.sh das x-Recht, das Backup um 4 Uhr wäre still ausgefallen; Bau der fünf Dienste 2 min",
+          "ort": [
+            "second-brain-server/DEPLOY.md",
+            "second-brain-server/scripts/brain-backup.sh"
+          ],
+          "messbar": false,
+          "pruefung": "git ls-files -s second-brain-server/scripts/brain-backup.sh zeigt 100755, auf dem VPS zeigt ls -l ein x",
+          "ruecknahme": "In DEPLOY.md den Satz ab „Danach Rechte prüfen:“ entfernen",
+          "kosten": "2 Zeilen in einer Bedarfsdatei",
+          "status": "zusammengelegt in M96 (2026-12-31)"
+        },
+        {
+          "id": "M105",
+          "titel": "Cortex-Deploy abgekoppelt starten: ssh -f mit < /dev/null",
+          "datum": "2026-12-24T15:34",
+          "beleg": "Mac, Sitzung 65ce8d2e, 24.12.2026: ssh mit nohup … & hing über 60 s bis zum Bauende, derselbe Weg mit ssh -f und < /dev/null kam sofort zurück",
+          "ort": [
+            "second-brain-server/DEPLOY.md"
+          ],
+          "messbar": false,
+          "pruefung": "ssh -f-Aufruf aus DEPLOY.md kehrt sofort zurück, /tmp/deploy.log endet mit ENDE 0",
+          "ruecknahme": "In DEPLOY.md die Zeile ab „Abgekoppelt starten:“ entfernen",
+          "kosten": "1 Zeile in einer Bedarfsdatei",
+          "status": "zusammengelegt in M96 (2026-12-31)"
+        }
+      ],
+      "konsolidiert_2026-12-31": "M104, M105 eingegliedert: gleiche Datei, gleicher Arbeitsgang."
     },
     {
       "id": "M97",
@@ -1977,35 +2052,6 @@
       "status": "aktiv"
     },
     {
-      "id": "M104",
-      "titel": "Cortex-Deploy: Rechte der Backup-Skripte nach dem Hochladen prüfen, Dateien im Repo ausführbar",
-      "datum": "2026-12-24T12:30",
-      "beleg": "Mac, Sitzung 8d8cca6c, 24.12.2026: tar vom Mac nahm brain-backup.sh das x-Recht, das Backup um 4 Uhr wäre still ausgefallen; Bau der fünf Dienste 2 min",
-      "ort": [
-        "second-brain-server/DEPLOY.md",
-        "second-brain-server/scripts/brain-backup.sh"
-      ],
-      "messbar": false,
-      "pruefung": "git ls-files -s second-brain-server/scripts/brain-backup.sh zeigt 100755, auf dem VPS zeigt ls -l ein x",
-      "ruecknahme": "In DEPLOY.md den Satz ab „Danach Rechte prüfen:“ entfernen",
-      "kosten": "2 Zeilen in einer Bedarfsdatei",
-      "status": "aktiv"
-    },
-    {
-      "id": "M105",
-      "titel": "Cortex-Deploy abgekoppelt starten: ssh -f mit < /dev/null",
-      "datum": "2026-12-24T15:34",
-      "beleg": "Mac, Sitzung 65ce8d2e, 24.12.2026: ssh mit nohup … & hing über 60 s bis zum Bauende, derselbe Weg mit ssh -f und < /dev/null kam sofort zurück",
-      "ort": [
-        "second-brain-server/DEPLOY.md"
-      ],
-      "messbar": false,
-      "pruefung": "ssh -f-Aufruf aus DEPLOY.md kehrt sofort zurück, /tmp/deploy.log endet mit ENDE 0",
-      "ruecknahme": "In DEPLOY.md die Zeile ab „Abgekoppelt starten:“ entfernen",
-      "kosten": "1 Zeile in einer Bedarfsdatei",
-      "status": "aktiv"
-    },
-    {
       "id": "M106",
       "titel": "adb-wlan.sh: adbzeit wartet nicht mehr das volle Zeitlimit ab und liest nie aus der Geräteliste, zweites Gerät wird erkannt",
       "datum": "2026-12-25T09:45",
@@ -2039,17 +2085,19 @@
     },
     {
       "id": "M108",
-      "titel": "analyse.py lief bei GB-großen Verläufen über 60 s und belegte 4,7 GB",
-      "datum": "2026-12-27T17:01",
-      "beleg": "Power-PC, Sitzung 26920f4b: --letzte=15 nach 60 s nicht fertig (Verlauf e09743b8: 1,1 GB, 86 % eingebettete Bilder); danach 19,9 s, 6 Vergleichssitzungen mit gleichem Ergebnis",
+      "titel": "analyse.py bei GB-großen Verläufen: parallel lesen, Filter und Texte nur einmal bilden",
+      "datum": "2026-12-31T17:50",
+      "beleg": "Power-PC, Sitzung 26920f4b: --letzte=15 nach 60 s nicht fertig (Verlauf e09743b8: 1,1 GB, 86 % eingebettete Bilder); danach 19,9 s, 6 Vergleichssitzungen mit gleichem Ergebnis | 31.12.2026: Verlauf auf 9 GB gewachsen (1112 Subagenten), --letzte=40 wieder 67 s, --letzte=15 am Ende jeder Sitzung ebenso; jetzt 12 s, alle 40 Sitzungen mit identischem Ergebnis.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/analyse.py"
       ],
       "messbar": false,
       "pruefung": "Eigenaufwand am Ende der Ausgabe von --letzte=15: unter 40 s",
-      "ruecknahme": "BILDDATEN und _nur_lesen in analyse.py entfernen",
+      "ruecknahme": "In analyse.py BILDDATEN, _nur_lesen und vorladen() samt Aufrufen entfernen.",
       "kosten": "keine",
-      "status": "aktiv"
+      "status": "aktiv",
+      "datum_vorher": "2026-12-27T17:01",
+      "konsolidiert_2026-12-31": "Lesen in höchstens 8 Prozessen (vorladen, lies_stueck, schlank); Maßnahmen teilen sich die Vorauswahl der Aufrufe."
     },
     {
       "id": "M109",
@@ -2063,20 +2111,6 @@
       "pruefung": "Kein grep -rn über ~/proggs oder .. mehr unter den langen Werkzeugläufen",
       "ruecknahme": "Tabellenzeile mit „grep -rn X ~/proggs“ entfernen",
       "kosten": "1 Zeile, nur bei Bedarf gelesen",
-      "status": "aktiv"
-    },
-    {
-      "id": "M110",
-      "titel": "Fold klappen/drehen per Befehl und Texte fremder Apps ohne ganze APK",
-      "datum": "2026-12-31T16:24",
-      "beleg": "Sitzung 56467388: sechs Aufrufe für wirkungslose oder hängen gebliebene Drehung, 60 s Zeitlimit beim Ziehen einer 74-MB-APK über den Tunnel; das Sprachpaket (0,8 MB) lag nach Sekunden vor",
-      "ort": [
-        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
-      ],
-      "messbar": false,
-      "pruefung": "Kein settings put accelerometer_rotation zum Testen und kein adb pull einer fremden base.apk mehr",
-      "ruecknahme": "Punkte „Klappen und Drehen per Befehl testen“ und „Texte aus einer fremden App“ in handy-use/SKILL.md entfernen",
-      "kosten": "2 Zeilen, nur beim Handy-Skill gelesen",
       "status": "aktiv"
     }
   ]

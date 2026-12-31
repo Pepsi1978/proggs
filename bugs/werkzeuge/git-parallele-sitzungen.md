@@ -1,16 +1,16 @@
 # Git im gemeinsamen Repo: parallele Sitzungen, Vormerken, Worktree-Bau
 
-Stand: 22.12.2026 (git 2.5x, Windows/macOS/Hostinger-Server; gilt für alle Rechner und CLIs)
+Stand: 31.12.2026 (git 2.5x, Windows/macOS/Hostinger-Server; gilt für alle Rechner und CLIs)
 
 Im Repo `~/proggs` laufen oft mehrere Sitzungen gleichzeitig. Die Fallen hier kosten jeweils einen
-Zusatz-Commit oder einen Fehlbau. Herkunft: Windows-Gedächtnis (`commit-nur-mit-pfaden`,
-`parallele-sitzung-nimmt-dateien-mit`), hier für Mac und Server abgelegt, die dieses Gedächtnis nicht laden.
+Zusatz-Commit oder einen Fehlbau. Dieselben Regeln stehen im Claude-Gedächtnis (`commit-nur-mit-pfaden`,
+`parallele-sitzung-nimmt-dateien-mit`); hier für alle CLIs, die es nicht laden (Codex, OpenCode).
 
 ## ⚡ Kurzcheck
 
 | # | Situation | Sofort-Regel |
 |---|-----------|--------------|
-| 1 | Datei hat fremde Änderungen (oft `MEMORY.md`) | Nur den eigenen Stand vormerken (`git hash-object -w` + `git update-index --cacheinfo`), `git diff --cached --name-only` prüfen, dann `git commit` **ohne** Pfade. `git commit -- <pfad>` nimmt die ganze Arbeitskopie mit. |
+| 1 | Datei hat fremde Änderungen | Nur den eigenen Stand vormerken (`git hash-object -w` + `git update-index --cacheinfo`), `git diff --cached --name-only` prüfen, dann `git commit` **ohne** Pfade. `git commit -- <pfad>` nimmt die ganze Arbeitskopie mit. |
 | 2 | Vormerken | Nie einen Ordner (`git add <ordner>`), nur einzelne Dateien: Er nimmt halbfertige Dateien paralleler Sitzungen mit (M17). Auch die Pfadliste nie aus `git diff --name-only -- <ordner>` bilden: eigene Dateien einzeln nennen (22.12.2026: vier fremde Cortex-Dateien in 6d0328e88 gepusht). |
 | 3 | `git add` nach `git rm` | Gelöschte Pfade nicht erneut nennen: `git add` bricht sonst komplett ab („pathspec … did not match“), und ein mit `;` verketteter Commit enthält nur die Löschung. `add && commit` verketten (M28). |
 | 4 | Pfad liegt in einem `.gitignore`-Ordner, ist aber versioniert | `git add -u -- <pfade>`: ein normales `git add` bricht komplett ab („paths are ignored by one of your .gitignore files“) (M39). |

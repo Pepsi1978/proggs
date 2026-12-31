@@ -1,6 +1,6 @@
 # Prüfrunden je Rechner (Bedarfsdatei: nur bei einer Konsolidierung oder Hook-Änderung lesen)
 
-Gekürzt am 22.12.2026. Die ausführlichen Protokolle vom 19.11., 12.12. und 19.12.2026 stehen im Git-Verlauf dieser Datei.
+Gekürzt am 22.12.2026, ergänzt am 31.12.2026. Die ausführlichen Protokolle vom 19.11., 12.12. und 19.12.2026 stehen im Git-Verlauf dieser Datei.
 
 ## Umgebung und Übergabeweg
 
@@ -11,6 +11,7 @@ Gekürzt am 22.12.2026. Die ausführlichen Protokolle vom 19.11., 12.12. und 19.
 | Hostinger (Ubuntu 24.04) | bash: `/bin/bash -c 'source …snapshot… && eval …'` | nicht nachgemessen (siehe Offen) | `python3` 3.12.3 | TZ Europe/Berlin, lsof und fuser da, procps zeigt CPU nur in ganzen Sekunden (deshalb `/proc`). Handy und Tablet gleichzeitig im Tunnel. Kein OpenLauncher |
 
 Folge: Sperren gegen Selbsttreffer (M2 Kill-Schutz, M34 Warteschleife) sind nur sinnvoll, wo der Text in der Befehlszeile steht.
+Unter Windows trägt ihn immer die verschachtelte `powershell -Command "…"`, die eigene Bash nur selten.
 
 ## Gesichert (nicht erneut prüfen)
 
@@ -19,6 +20,8 @@ Folge: Sperren gegen Selbsttreffer (M2 Kill-Schutz, M34 Warteschleife) sind nur 
   können den Versionslog schreiben, M5); Heredocs an bash/pwsh werden geprüft; Schalter
   mit Wert (`pkill -u jarvis -f X`) werden übersprungen; adb-Pfad in Anführungszeichen wird erkannt. Windows 22.12.: 13 von 13
   Eingaben richtig (pwsh-Heredoc mit Stop-Process blockt, Python-Heredoc mit Kill- oder adb-Text frei).
+- Kill-Schutz: `Werkzeuge/flaschenhals-konsolidierer/test_bau_guard.py`. Frei ist ein CommandLine-Filter, der per Name auf andere Programme
+  oder per `ProcessId=` begrenzt ist (Replay 31.12.: 66 von 98 Sperren frei, 32 bleiben).
 - Lauf-Wächter: CPU als Zuwachs je Prozess, zsh-Hülle zählt nicht, adb-Schritte = ÜBERTRÄGT, flock-Warten (Server) und
   Overlay-Wartezeile (höchstens 10 min) = WARTET. Windows 22.12.: 31 echte Prüfungen ohne falsches HÄNGER?, Overlay-Zeile auch im
   Hintergrundlauf des PowerShell-Werkzeugs WARTET. Ein stiller 400-MB-Push am Mac heißt LÄUFT, das ist richtig.
