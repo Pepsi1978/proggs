@@ -818,3 +818,6 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 68. Geländeabtrag läuft unter der Straße aus: Grube vor der Einfahrt (selbst erlebt, 31.12.2026, 07:52 Uhr)
 **Symptom:** Zwischen Zufahrt und Parkplatz fällt das Gelände auf zehn Metern um bis zu 2,7 m ab, obwohl jede Prüfung „Boden liegt unter der Platte“ bestanden war. **Ursache:** Eine hohe Böschung musste neben der Platte weg; der Abtrag wurde als Zahl (0,45 m je 2 m) nach allen Seiten verteilt und grub auch dort, wo das Gelände schon auf Straßenhöhe lag. Geprüft wurde nur „nicht zu hoch“, nie „nicht zu tief“. **Abhilfe:** den auslaufenden Abtrag immer nach unten begrenzen, `neu = max(alt - abtrag, min(alt, Plattenhöhe des nächsten Punkts))`, und in der Prüfung beide Richtungen zählen. **Lehre:** einen neuen Ort nie nur an seinen Schauplätzen abnehmen, sondern auf dem Weg, auf dem der Spieler ankommt: einmal am Stück bis zum Ziel fahren und die Höhe je Sekunde mitschreiben.
+
+## 69. Falsche EULA-Fassung gelesen (Webrecherche, 31.12.2026)
+**Symptom:** `unrealengine.com/eula/unreal` zeigt noch Update 22, obwohl für UE 5.9 die Fassung vom 10.12.2026 gilt. **Ursache:** alte Adresse. **Abhilfe:** `https://www.unrealengine.com/eula/unrealengine` lesen und mit dem Änderungsprotokoll abgleichen. Automatische Abrufe bekommen dort HTTP 403, im Browser geht es.

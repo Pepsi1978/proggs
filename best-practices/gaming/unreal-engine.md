@@ -181,3 +181,9 @@ Community (nicht von Epic bestätigt):
 - [SK59] https://github.com/chongdashu/unreal-5.9-skill/blob/main/.claude/skills/unreal-5-9/SKILL.md (5.9.0, unter macOS erprobt)
 
 - **Doppelt genutzte Bildkanäle brauchen einen Wächter** (selbst erlebt, 30.12.2026, 10:00 Uhr): Trägt ein Kanal je nach Ort zweierlei (hier Walddichte abseits der Straßen, Grabenwasser an Straßen), wird jede später gebaute Straße falsch gelesen: spiegelnde Wasserflächen mit geraden Kanten an 21 Orten. Nach jeder Änderung am Straßennetz den Kanal dort bereinigen und prüfen, dass null falsche Zellen bleiben. Fallen beim Bauen per Python: `bugs/gaming/unreal-engine.md`, Abschnitt 50.
+
+## Lizenzen und KI-Training (Webrecherche, 31.12.2026 12:51, keine Rechtsberatung)
+- **Engine:** Epic hat mit EULA-Update 22 (30.10.2026) das Verbot gestrichen, Engine und Quelltext als Trainingsmaterial für generative KI zu nutzen. UE 5.9 läuft unter der EULA vom 10.12.2026. https://www.unrealengine.com/eula-change-log/unreal
+- **Eigener C++-Code** gehört einem selbst, auch wenn er die Engine aufruft; aus Epic-Vorlagen abgeleiteter Code nicht.
+- **Fab und Megascans:** Rohdateien nie einzeln weitergeben, mit „NoAI“ markierte Inhalte nie in Trainingsdaten. Gerenderte Bilder und Videos dürfen gezeigt werden. https://www.fab.com/eula
+- **Sonniss-Klänge (Lizenz 2.0 ab 27.08.2026):** jede Nutzung für KI-Training untersagt. https://sonniss.com/gdc-bundle-license/

@@ -13,3 +13,4 @@ Volltext: `unreal-engine.md`
 - Megaplants in Massen: gemeinsames `DynamicWindData`, große Zellen. Weltweite Streu: Landscape Grass Types.
 - Absturzsicher bauen: Wächter für USER-Objekte und Speicher, Ausgänge und Shading Model im Material zuletzt, unveränderte Karten nicht neu einlesen (Volltext Abschnitt 10).
 - Himmel: Sonne konstant 120.000 lx, Wetter nur über Wolken und Nebel; eine Windquelle für alles.
+- Lizenzen: Engine und eigener Code dürfen seit 30.10.2026 fürs KI-Training genutzt werden, Fab-Rohdateien, NoAI-Inhalte und Sonniss-Klänge nicht (Volltext, letzter Abschnitt).
