@@ -791,3 +791,12 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 59. Kommentar mitten in einer langen Zeile verschluckt den Rest (selbst erlebt, 31.12.2026, 00:50 Uhr)
 **Symptom:** alle Fahrradklänge stumm, Bau ohne Warnung. **Ursache:** Ein automatisch eingesetztes `// …` stand vor weiteren Anweisungen derselben Zeile. **Abhilfe:** eingesetzte Kommentare immer ans Zeilenende; nach jedem Textersatz die neue Zeile ganz ansehen. Gefunden von zwei unabhängigen Codeprüfungen, nicht vom Übersetzer.
+
+## 60. Neue Stoffinstanz ist weiß: Beim Wechsel des Elternstoffs gehen die Bilder verloren (selbst erlebt, 5.9.0, 31.12.2026, 01:55 Uhr)
+**Symptom:** einzelne Steine im Spiel fast weiß wie Papier, Helligkeitsregler ohne sichtbare Wirkung. **Ursache:** Instanz kopiert und danach per `set_material_instance_parent` auf einen anderen Elternstoff gesetzt; die Bildfelder standen danach auf `T_DefaultColor`, `T_DefaultNormal`, `T_DefaultMasks`. Kein Fehler im Protokoll. **Abhilfe:** nach jedem Wechsel alle Bildfelder prüfen (Name beginnt mit `T_Default`) und aus dem Vorbild übernehmen; einmal alle Instanzen des Projekts damit durchsuchen.
+
+## 61. HLSL im Custom-Knoten: `for(int k…)` und später `float k` beißen sich (selbst erlebt, 5.9.0, 31.12.2026, 01:54 Uhr)
+**Symptom:** „redefinition of 'k' with a different type: 'float' vs 'int'“, der Stoff übersetzt nicht. **Ursache:** Der Schleifenzähler gilt im Material-HLSL bis zum Ende der Funktion weiter. **Abhilfe:** Schleifenzähler immer eindeutig benennen. Ein Python-Bauskript, das den Fehler abfängt und ohne diesen Stoff weiterbaut, meldet erst viel später etwas Irreführendes: Abbruch direkt nach dem ersten Übersetzungsfehler.
+
+## 62. Bildrate an der falschen Stelle gemessen (selbst erlebt, 31.12.2026, 01:33 Uhr)
+**Symptom:** „neuer Boden kostet 4 fps“, in Wahrheit stand die Figur an einem anderen Ort, weil der Befehl zum Einsteigen stumm abgelehnt wurde. **Abhilfe:** bei jeder Messung das Bild des Messorts mitspeichern und ansehen, bevor die Zahl mit einem alten Wert verglichen wird.
