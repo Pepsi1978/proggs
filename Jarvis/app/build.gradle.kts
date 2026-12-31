@@ -12,7 +12,9 @@ plugins {
 // Version kommt aus dem Versionslog (app/src/main/assets/versionslog.json, neuester Eintrag unten).
 // Die Datei liegt als Asset in der APK, damit UpdateStation Verlauf und Neuerungen anzeigen kann.
 @Suppress("UNCHECKED_CAST")
-val versionslogEintraege = ((groovy.json.JsonSlurper().parse(file("src/main/assets/versionslog.json"), "UTF-8") as Map<String, Any>)["eintraege"] as List<Map<String, Any>>)
+// Über providers gelesen: Nur so bemerkt Gradles Konfigurationscache einen neuen Eintrag. Mit file(...) bekam die APK still die alte Version.
+val versionslogText = String(providers.fileContents(layout.projectDirectory.file("src/main/assets/versionslog.json")).asBytes.get(), Charsets.UTF_8)
+val versionslogEintraege = ((groovy.json.JsonSlurper().parseText(versionslogText) as Map<String, Any>)["eintraege"] as List<Map<String, Any>>)
 val versionslogAktuell = versionslogEintraege.last()
 
 // Ohne höheren versionCode erkennt UpdateStation das Update nicht. Geprüft werden nur die letzten zwei Einträge:
