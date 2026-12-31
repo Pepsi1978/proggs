@@ -61,6 +61,8 @@ TAB = [  # (Handgriffe erwartet, Werkzeug, cwd, Befehl)
     ("Starten", P, R, r"$exe='C:\Users\barwa\proggs\OpenLauncher\bin\Release\OpenLauncher.exe'; Start-Process $exe"),
     ("Starten", P, R, r"Invoke-Item C:\Users\barwa\proggs\OpenLauncher\bin\Release"),
     ("Starten", P, R, "Start-Process OpenLauncher"),
+    ("Starten", P, R, r'$z="$env:LOCALAPPDATA\OpenLauncher\bin"; Start-Process "$z\OpenLauncher.exe"'),
+    ("Starten", P, R, r'$z="$env:LOCALAPPDATA\OpenLauncher"; Start-Process "$z\$name.exe"'),
     ("Starten", P, R, r"Start-Process dotnet -ArgumentList 'build','OpenLauncher\OpenLauncher.csproj'"),
     ("Bauen+Beenden+Starten", P, R, r"Stop-Process -Name OpenLauncher; dotnet build OpenLauncher\OpenLauncher.csproj -c Release; Start-Process OpenLauncher\bin\Release\OpenLauncher.exe"),
     # --- muss frei sein
@@ -68,6 +70,7 @@ TAB = [  # (Handgriffe erwartet, Werkzeug, cwd, Befehl)
     ("", B, R, "pwsh -NoProfile -File OpenLauncher/update-launcher.ps1"),
     ("", P, R, r"Start-Process pwsh -ArgumentList '-File','C:\Users\barwa\proggs\OpenLauncher\update-launcher.ps1'"),
     ("", P, R, "Get-Process OpenLauncher | Select-Object Id,StartTime"),
+    ("", P, R, r'$z="$env:LOCALAPPDATA\OpenLauncher\terminal-zweitstart"; Start-Process "$z\WindowsTerminal.exe" -ArgumentList "-w new pwsh.exe"'),
     ("", P, R, r"Get-Item OpenLauncher\bin\Release\net8.0-windows10.0.19041.0\win-x64\OpenLauncher.exe | Select-Object LastWriteTime"),
     ("", P, R, r'dotnet build OpenLauncher\OpenLauncher.csproj -c Release -o "$env:TEMP\claude\ol-check"'),
     ("", B, R, 'D="C:/Users/barwa/AppData/Local/Temp/ol-pruefbau"; dotnet build OpenLauncher/OpenLauncher.csproj -c Release -o "$D" --nologo -v q 2>&1 > "$TEMP/ol.log"'),

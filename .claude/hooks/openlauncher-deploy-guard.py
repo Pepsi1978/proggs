@@ -121,7 +121,7 @@ WORT = r'(?:"[^"]*"|\'[^\']*\'|[^\s;&|,"\']+)'
 NAMEN = WORT + r'(?:\s*,\s*' + WORT + r')*'
 UNKLAR = re.compile(r'[$({`*]')
 WEGWERF = re.compile(r'(?:^|[\\/$:%{"\'\s])(?:temp|tmp|scratchpad)(?=[\\/%}"\'\s]|$)', re.I)  # als Ordner oder Variable, nicht in "template"
-INTERPRETER = {'dotnet', 'msbuild', 'cmd', 'pwsh', 'powershell', 'bash', 'sh', 'wsl', 'wt', 'start', 'conhost'}
+INTERPRETER = {'dotnet', 'msbuild', 'cmd', 'pwsh', 'powershell', 'bash', 'sh', 'wsl', 'wt', 'windowsterminal', 'start', 'conhost'}
 
 
 def leer(text, a, b):
@@ -220,6 +220,8 @@ def starten_harmlos(cmd, sicht, m, ps):
         return True
     p = re.search(r'-FilePath\s+(' + WORT + ')', stueck, re.I) or re.match(r'[\w-]+\s+(' + WORT + ')', stueck)
     programm = re.sub(r'["\']', '', p.group(1)) if p else ''
+    # Variable nur als Ordner vor einem wörtlichen Programmnamen ("$z\\WindowsTerminal.exe"): Der Name entscheidet, was startet.
+    programm = re.sub(r'^\$(?:env:)?\w+[\\/](?=[\w .-]+\.exe$)', '', programm, flags=re.I)
     if not re.match(r'Start-Process|saps|Invoke-Item', stueck, re.I) or not programm or programm[0] == '-' or UNKLAR.search(programm) \
             or re.search(r'OpenLauncher(?:\.exe|\.lnk)?$|OpenLauncher[\\/]+bin\b', programm, re.I) and not re.match(r'\w+:.*OpenLauncher$', programm):
         return False
