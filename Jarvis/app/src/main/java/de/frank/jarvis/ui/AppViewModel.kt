@@ -213,6 +213,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         /** Gezielte Suche: einmal mit Claude Opus 5.6 wiederholen (Ziel und Bestand für Opus); [nadelFehlt] = Opus oder Suchwerkzeug fehlt, Antwort ist dieser Text. */
         @Volatile var nadelNeustart: Pair<String, String>? = null
         @Volatile var nadelFehlt: String? = null
+        /** Kennung von Franks Nachricht für den Löschschutz (siehe LoeschSchutz.Lauf). */
+        var loeschLauf: Any? = null
         var schritt by mutableStateOf("")
         /** Das Tokenlimit-Fenster dieser Runde wartet auf Franks Entscheidung. */
         var wartet by mutableStateOf(false)
@@ -704,8 +706,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true } +
             (nadelLauf ?: kotlin.coroutines.EmptyCoroutineContext)
         // Dieselbe Nachricht behält ihre Kennung über Modellwechsel und „Erneut versuchen“ hinweg: Nur eine neue Nachricht von Frank bestätigt ein Löschen.
-        val loeschLauf = de.frank.jarvis.faehigkeit.LoeschSchutz.Lauf(Triple(id, frage, gespraech.getOrNull(frage)?.text))
-        runde.job = viewModelScope.launch(astraKontext + loeschLauf + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
+        val loeschLauf = Triple(id, frage, gespraech.getOrNull(frage)?.text)
+        runde.loeschLauf = loeschLauf
+        runde.job = viewModelScope.launch(astraKontext + de.frank.jarvis.faehigkeit.LoeschSchutz.Lauf(loeschLauf) + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
             var art = "antwort"
             val antwort = try {
                 val videoFrage = if (text == ANHANG_PLATZHALTER) "" else text
@@ -789,7 +792,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         val nadel = runde.nadelNeustart
                         val schon = erledigtNotiz("Diese Frage lief eben schon mit einem anderen Modell. Schon erledigt und NICHT noch einmal ausführen", runde.erledigt)
                         // Gezielte Suche: Fehlt Opus oder das Suchwerkzeug, sagt Jarvis genau das (nie still mit einem anderen Modell).
-                        if (runde.nadelFehlt != null) { art = "antwort"; ergebnis = runde.nadelFehlt!!; break }
+                        // Dieser Text ersetzt die Antwort samt einer Lösch-Rückfrage darin: Sie gilt nicht als gestellt.
+                        if (runde.nadelFehlt != null) { art = "antwort"; ergebnis = runde.nadelFehlt!!; de.frank.jarvis.faehigkeit.LoeschSchutz.verwerfe(loeschLauf); break }
                         if (runde.astraNeustart && !astraGelaufen && art != "fehler" && !laufAbgebrochen) {
                             runde.astraNeustart = false
                             astraGelaufen = true
@@ -1080,6 +1084,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else if (runde.sitzung == sitzungId) sprichRunde(WAHL_QUELLE + runde.sitzung + ":" + runde.beginn, karte)
             return
         }
+        if (art != "fehler") runde.loeschLauf?.let(de.frank.jarvis.faehigkeit.LoeschSchutz::zugestellt)
         // Fehlermeldungen gehen nicht ans Modell: Was in der Runde schon erledigt wurde, hängt deshalb an der Frage
         // (wie bei einem Abbruch), sonst führte „versuch es nochmal“ alles ein zweites Mal aus.
         val frageNotiz = if (art == "fehler") erledigtNotiz("Bereits erledigt, bevor die Runde abbrach", runde.erledigt) else ""

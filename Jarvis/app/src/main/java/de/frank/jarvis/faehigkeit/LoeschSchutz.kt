@@ -57,7 +57,10 @@ object LoeschSchutz {
         class Halt(val ergebnis: Ergebnis) : Entscheidung()
     }
 
-    private class Offen(val werkzeug: String, val schluessel: String, val zeit: Long, val lauf: Any?, val gespraech: String?, val vorschau: String?)
+    private class Offen(val werkzeug: String, val schluessel: String, @Volatile var zeit: Long, val lauf: Any?, val gespraech: String?, val vorschau: String?) {
+        /** Nur im eigenen Gespräch: Die Antwort mit der Rückfrage steht bei Frank ([zugestellt]). Vorher bestätigt keine Nachricht von ihm etwas. */
+        @Volatile var gestellt = false
+    }
     private class Verbraucht(val werkzeug: String, val schluessel: String, val zeit: Long) { @Volatile var ergebnis: String? = null }
 
     private val verbraucht = ConcurrentHashMap<String, Verbraucht>()
@@ -186,10 +189,13 @@ object LoeschSchutz {
         if (treffer != null) {
             val (k, o) = treffer
             when {
-                // Auch ein Neustart derselben Nachricht (Astra, Opus, „Erneut versuchen“) landet hier: Er kennt die Rückfrage nicht, deshalb steht sie noch einmal dabei.
                 weg is Weg.Gespraech && o.lauf == lauf -> return Entscheidung.Halt(Ergebnis(
-                    "NOCH NICHTS GELÖSCHT: Erst Frank fragen, ob er das wirklich will ($was" + (o.vorschau?.let { "; betroffen: $it" } ?: "") +
-                        "), und seine Antwort abwarten; ruf das Werkzeug erst nach seinem Ja wieder auf.", fehler = true, keineAenderung = true))
+                    "NOCH NICHTS GELÖSCHT: Erst Frank fragen und seine Antwort abwarten; ruf das Werkzeug erst nach seinem Ja wieder auf.", fehler = true, keineAenderung = true))
+                // Die Runde endete, bevor Frank die Rückfrage bekam (abgebrochen, Fehler): Sein wiederholtes „Lösch …“ ist kein Ja darauf.
+                weg is Weg.Gespraech && !o.gestellt -> {
+                    offen.remove(k)
+                    return frage(w, sauber, was, schluessel, jetzt, lauf, gespraech, vorschau(), "")
+                }
                 weg is Weg.Gespraech && antwort(weg.franksWorte) == false -> {
                     offen.remove(k)
                     return Entscheidung.Halt(Ergebnis("NICHTS GELÖSCHT: Frank hat nicht zugestimmt. Bestätige kurz, dass nichts gelöscht wurde.", keineAenderung = true))
@@ -242,6 +248,12 @@ object LoeschSchutz {
 
     /** Für Werkzeuge mit eigenen Zusatzprüfungen: Hat Frank dieses Löschen schon über die zentrale Rückfrage bestätigt? */
     fun bestaetigt(a: JSONObject): Boolean = a.optBoolean(FRANK_HAT_BESTAETIGT, false)
+
+    /** Ein Lauf zur Nachricht [lauf] beginnt, auch als Neustart: Rückfragen eines früheren Laufs derselben Nachricht gelten nicht mehr, er fragt selbst neu. */
+    fun verwerfe(lauf: Any) { offen.entries.removeIf { it.value.lauf == lauf } }
+
+    /** Die Antwort zur Nachricht [lauf] steht im Gespräch: Ab jetzt kann Franks nächste Nachricht ihre Rückfragen bestätigen, und erst ab jetzt läuft deren Frist. */
+    fun zugestellt(lauf: Any) { offen.values.forEach { if (it.lauf == lauf) { it.zeit = System.currentTimeMillis(); it.gestellt = true } } }
 
     /**
      * Kennzeichnet eine Nachricht von Frank für [Weg.Gespraech]. Gleiche [kennung] = dieselbe Nachricht, auch wenn sie nach einem Modellwechsel

@@ -236,6 +236,7 @@ class JarvisAgent(context: Context) {
         // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf (die Kennung setzt die Runde und gilt auch für ihre Neustarts);
         // sein Ja in der nächsten Nachricht bestätigt. Hintergrundläufe löschen nie.
         val loeschLauf = currentCoroutineContext()[de.frank.jarvis.faehigkeit.LoeschSchutz.Lauf]?.kennung ?: Any()
+        if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.verwerfe(loeschLauf)
         val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(loeschLauf, gespraechId, worte?.aktuell ?: auftrag) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
         // Langzeitgedächtnis (Cortex): sofort nebenher suchen, abgeholt wird erst nach dem Gesamtbild. Die Tagesauswertung sucht nicht, ihr Auftrag ist ein Datenblatt.
         val langzeitSuche = if (einstellungen.cortexAn && (if (rolle != null) einstellungen.cortexAgenten else lernen)) HINTERGRUND.async {
