@@ -38,3 +38,6 @@ NVIDIA trainiert mit den Eingaben an diese kostenlosen Modelle: vorher den Besit
 
 ## Feste Grenzen
 Kein Schreibrecht, nur Kopien. Nie dorthin: Fotos und Angaben von Personen, Kennzeichen, Schlüssel, gekaufte oder lizenzierte Rohdateien. Nie `--auto`, nie `--share`. Je Modell eine eigene Datenbank (`frei.sh` macht das), sonst „database is locked“.
+
+## freiwacht.py: kostenlose Modelle nie ungenutzt lassen
+Prüft, ob jedes kostenlose Modell gezielte Arbeit hat, ob ein Auftrag zu seinen Stärken passt und ob bestätigte Funde liegen bleiben, und schlägt offene Aufgaben vor. `python -X utf8 freiwacht.py` zeigt die Lage, `freiwacht.py passt "<Beschreibung>"` nennt vor jedem bezahlten Helfer das passende kostenlose Modell. Einbau: in `helferwacht.py` nach `w.runde()` die Zeile `B += freiwacht.fuer_waechter()`, in der Startprüfung `freiwacht.pruefe()`. Ordner über `FREI_ORDNER` und `FREI_PROJEKT`. Stärken stehen nur in `STAERKEN`, nach jeder Probe nachführen.
