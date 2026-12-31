@@ -40,10 +40,11 @@ Windows `python -X utf8 Werkzeuge/flaschenhals-konsolidierer/konsolidierer.py <b
 
 ## Prüfwerkzeuge für die Sitzung
 
-- `pruefen.py` (~10 s, liest nur): fehlende Dateien und Rücknahme-Anker, Bytes aller `MEMORY.md`, Wartezeit aller PreToolUse-Hooks
-  zusammen, Vorher/Nachher-Zahlen jeder Maßnahme über alle Arbeitssitzungen dieses Rechners.
-- `test_deploy_guard.py`: was der OpenLauncher-Wächter blocken und freigeben muss. Neuer Fehlalarm → Fall dort aufnehmen.
+- `pruefen.py` (~15 s, liest nur): fehlende Dateien und Rücknahme-Anker, beim Sitzungsstart geladene Zeichen je Quelle, Wartezeit aller
+  PreToolUse-Hooks zusammen, Vorher/Nachher-Zahlen jeder Maßnahme über alle Arbeitssitzungen dieses Rechners.
+- `test_deploy_guard.py` (OpenLauncher-Wächter) und `test_bau_guard.py` (Kill-Schutz im Bau-Wächter): was blocken und was frei sein muss.
+  Neuer Fehlalarm → Fall dort aufnehmen.
 
 ## Tests
 
-`python -X utf8 -m unittest test_konsolidierer test_deploy_guard` (ohne git und Netz: `FLASCHENHALS_SIM`, `FLASCHENHALS_MODELS`).
+`python -X utf8 -m unittest test_konsolidierer test_deploy_guard test_bau_guard` (ohne git und Netz: `FLASCHENHALS_SIM`, `FLASCHENHALS_MODELS`).

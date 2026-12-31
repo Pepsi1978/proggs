@@ -75,12 +75,17 @@ HINWEIS_BUMP = (
     "Geaenderte Dateien: {dateien}\n\n"
     + NOTAUS_ZEILE
 )
+WINDOWS_KILL = (
+    "  Windows: pkill/pgrep gibt es in Git Bash nicht. Prozessnamen mitfiltern, dann ist der Befehl frei:\n"
+    "  powershell -NoProfile -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='python.exe'\\\" | ? CommandLine -match 'X' | % { Stop-Process -Id \\$_.ProcessId -Force }\"\n"
+)
 HINWEIS_KILL = (
     "STOPP - dieses Beenden trifft die eigene Shell.\n\n"
     "Das Muster \"{muster}\" steht woertlich in deinem Befehl. Das Werkzeug laeuft als "
     "'bash -c <befehl>' bzw. eigener PowerShell-Prozess, deshalb findet {werkzeug} auch die "
     "ausfuehrende Shell und beendet sie mit (Exit 144, der Rest des Befehls laeuft nie).\n\n"
     "Stattdessen:\n"
+    + (WINDOWS_KILL if os.name == 'nt' else "")
     + ("  Gradle-Bau abbrechen: den Hintergrundlauf mit TaskStop beenden (Server: Gradle-Daemons nie beenden, kein --stop)\n"
        if sys.platform.startswith('linux') else "  Gradle-Bau beenden:  ./gradlew --stop   (Windows: .\\gradlew.bat --stop)\n") +
     "  Sonst Klammer-Trick: pkill -f \"[g]radlew assembleDebug\"  (das Muster passt dann nicht auf sich selbst)\n"
@@ -97,7 +102,8 @@ HINWEIS_WARTEN = (
     "Stattdessen: Den Bau direkt starten (bash gradlew assembleDebug -q). Wird er in den Hintergrund verschoben, meldet sich das\n"
     "Werkzeug beim Ende selbst. Danach jede Minute sichtbar pruefen:\n"
     "Werkzeuge/lauf-waechter/minute.py <ausgabedatei> <minute>. Sonst auf das Ergebnis pruefen (APK neuer als der Start), nie auf\n"
-    "Prozessnamen, oder den Klammer-Trick nutzen: pgrep -f \"[g]radlew assembleDebug\".\n\n"
+    + ("Prozessnamen (pgrep gibt es in Git Bash nicht, die Schleife endet sofort).\n\n" if os.name == 'nt' else
+       "Prozessnamen, oder den Klammer-Trick nutzen: pgrep -f \"[g]radlew assembleDebug\".\n\n")
     + NOTAUS_ZEILE
 )
 
@@ -255,6 +261,45 @@ def pfad(p, basis):
     return os.path.normpath(p if os.path.isabs(p) else os.path.join(basis, p))
 
 
+SHELL_NAMEN = ('bash.exe', 'sh.exe', 'cmd.exe', 'pwsh.exe', 'powershell.exe', 'bash', 'sh', 'cmd', 'pwsh', 'powershell')
+NAME_FILTER = re.compile(r'(?<![\w.])(?:\$_\.)?(?:Process)?Name[\\"\']*\s*(=|-eq|-in|-like|-match|like)\s*((?:\s*,?\s*\\?["\'][^"\']*["\'])+)', re.I)
+
+
+def nur_andere_prozesse(cmd, m):
+    """True, wenn die Abfrage um den CommandLine-Filter m die eigene Shell sicher ausschließt: Name auf andere Programme begrenzt
+    (Name='python.exe') oder eine feste Prozess-ID abgefragt. 66 der 98 Sperren vom 23. bis 31.12.2026 waren solche Fehlalarme (M2)."""
+    anfang = max((x.start() for x in re.finditer(r'Get-CimInstance|\bgcim\b|Get-WmiObject|\bgwmi\b', cmd[:m.start()], re.I)), default=-1)
+    if anfang < 0:
+        return False
+    ende = re.compile(r'\n|\|\s*(?:%|ForEach|Stop-Process|Invoke-CimMethod)|Stop-Process|taskkill|Terminate', re.I).search(cmd, m.end())
+    abfrage = cmd[anfang:ende.start() if ende else len(cmd)].replace('\\$', '$')
+    # "oder" hebt die Begrenzung auf, außer beide Seiten prüfen nur die Befehlszeile.
+    ohne_cmdline = re.sub(r'(?:\$_\.)?CommandLine\s+-(?:not)?(?:like|match)\s+\\?(?:"[^"]*"|\'[^\']*\')', 'CMDLINE', abfrage, flags=re.I)
+    filter_ = re.search(r'-Filter\s+(\\?["\'])(.*?)\1', ohne_cmdline, re.I | re.S)
+    wql, rest = (filter_.group(2), ohne_cmdline[:filter_.start()] + ohne_cmdline[filter_.end():]) if filter_ else ('', ohne_cmdline)
+    if re.fullmatch(r'\s*ProcessId\s*=\s*(?:\d+|\$\w+)\s*', wql, re.I):
+        return True
+    if re.search(r'CommandLine', wql, re.I):
+        return False
+    if filter_ and re.fullmatch(r'\s*Name\s*(?:=|like)\s*[^\s]+(?:\s+or\s+Name\s*(?:=|like)\s*[^\s]+)*\s*', wql, re.I):
+        text = wql
+    elif re.search(r'-not\b|!\s*[($]', rest, re.I) or re.search(r'-or\b', re.sub(r'CMDLINE(?:\s*-or\s*CMDLINE)+', 'CMDLINE', rest), re.I):
+        return False
+    else:
+        text = rest
+    treffer = NAME_FILTER.findall(text)
+    if not treffer:
+        return False
+    for art, werte in treffer:
+        for wert in re.findall(r'["\']([^"\'\\]*)\\?["\']', werte):
+            if not wert or '$' in wert[:-1] or art.lower() != '-match' and re.search(r'[?\[$]', wert):
+                return False
+            muster = wert if art.lower() == '-match' else '^' + re.escape(wert).replace(r'\*', '.*').replace('%', '.*') + '$'
+            if any(re.search(muster, n, re.I) for n in SHELL_NAMEN):
+                return False
+    return True
+
+
 def selbstmord(cmd, powershell=False):
     # Nur Heredocs an eine Shell zählen; python-/node-Heredocs sind Daten (Server a662036e/3429c693: massnahmen.json mit dem
     # Text pkill -f "gradlew assembleDebug" per python3 - <<EOF geschrieben und geblockt). Wie warte_schleife().
@@ -280,7 +325,8 @@ def selbstmord(cmd, powershell=False):
         # verschachtelten Shell davor, deren Befehlszeile den Text trägt.
         if powershell and os.name == 'nt' and not VERSCHACHTELT.search(cmd[:m.start()]):
             continue
-        if re.search(r'Stop-Process|Terminate|taskkill|\.Kill\(', maskiert, re.IGNORECASE) and '[' not in m.group(1):
+        if re.search(r'Stop-Process|Terminate|taskkill|\.Kill\(', maskiert, re.IGNORECASE) and '[' not in m.group(1) \
+                and not nur_andere_prozesse(cmd, m):
             return m.group(1), 'der CommandLine-Filter'
     return None
 
