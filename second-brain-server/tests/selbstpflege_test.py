@@ -308,4 +308,22 @@ leer(); lege("Alt", "Anderes.", ["Auto"]); KORB += [{"urteil": "neu"}]; G.merke_
 pruefe("technische Zweitkategorie bleibt beim ausdrücklichen Merken", E[did("Kotlin")]["categories"] == ["Ziele", "Programmierung"])
 pruefe("Stämme: gleich und verschieden", G._kat_stamm("Filme") == G._kat_stamm("Film") and G._kat_stamm("Idee") == G._kat_stamm("Ideen") and G._kat_stamm("Ziele 2026") != G._kat_stamm("Ziele 2027") and G._kat_stamm("KI") != G._kat_stamm("KI/KI-Arbeitsweise"))
 
+# Höchstens ein Stand im Titel (31.12.2026: „…, Stand 31.12.2026, 15:56 Uhr, Stand 31.12.2026, 15:56 Uhr“ nach zwei Ergänzungen)
+UHR = ["31.12.2026, 15:56 Uhr"]; wann_alt, L.wann = L.wann, lambda iso: UHR[0]
+Z = "Ziel: Jarvis vollständig per Sprache bedienen"; S = lambda: next(iter(E.values()))["title"]
+def ergaenze(titel_vom_modell, zeit): UHR[0] = zeit; KORB.append({"urteil": "ergaenzen", "eintrag": "A", "titel": titel_vom_modell, "text": S() and next(iter(E.values()))["text"] + " Und mehr."}); return M(text="Frank möchte noch mehr.", titel="Mehr")
+leer(); lege(Z, "Frank bedient Jarvis per Sprache.", stand=AB)
+for t in ("31.12.2026, 15:56 Uhr", "31.12.2026, 15:59 Uhr", "01.01.2027, 08:00 Uhr"): r = ergaenze(f"{S()}, Stand {t}", t)
+pruefe("mehrfaches Ergänzen hängt keinen Stand an einen Titel ohne Stand", len(E) == 1 and S() == Z == r["titel"] and next(iter(E.values()))["text"].count("Und mehr.") == 3)
+leer(); lege(f"{Z}, Stand 31.12.2026, 15:56 Uhr, Stand 31.12.2026, 15:56 Uhr", "Frank bedient Jarvis per Sprache.", stand=AB)
+for i, t in enumerate(("31.12.2026, 16:10 Uhr", "31.12.2026, 16:20 Uhr", "31.12.2026, 16:30 Uhr")):
+    vor = S(); r = ergaenze([S() + ", Stand " + t, Z, ""][i], t); pruefe(f"vorhandener Stand wird ersetzt, Runde {i + 1}", len(E) == 1 and S() == r["titel"] == f"{Z}, Stand {t}" and r["titel_vorher"] == vor)
+leer(); lege("Bericht (Stand Mai 2026)", "x" * 7000, stand=AB); UHR[0] = "31.12.2026, 17:00 Uhr"; KORB += [{"urteil": "ergaenzen", "eintrag": "A", "titel": "Bericht", "text": "kurz"}]; r = M(text="Noch ein Befund dazu.", titel="Befund")
+pruefe("angehängte Angabe an langen Eintrag ersetzt den Stand und meldet den neuen Titel", len(E) == 1 and S() == r["titel"] == "Bericht, Stand 31.12.2026, 17:00 Uhr" and r["art"] == "ergaenzt")
+leer(); lege("L" * 170 + ", Stand Mai 2026", "Frank hat das.", stand=AB); ergaenze("", UHR[0]); pruefe("langer Titel: der Stand bleibt ganz", len(S()) == 180 and S().endswith(", Stand 31.12.2026, 17:00 Uhr"))
+leer(); a = lege("Rad, Stand Mai 2026", "Frank hat ein Rad.", stand=AB); G.bearbeite(a, "", "Rad, Stand Mai 2026", "Frank hat zwei Räder."); pruefe("von Hand bearbeitet bleibt der Titel", S() == "Rad, Stand Mai 2026")
+pruefe("neuer Eintrag: von mehreren bleibt der letzte Stand", G._ein_stand("X, Stand 1.1.2026, Stand 2.1.2026, 9:05 Uhr") == "X, Stand 2.1.2026, 9:05 Uhr" and G._ein_stand("X – Stand Mai 2026") == "X – Stand Mai 2026" and G._ein_stand("Konto-Stand 2026") == "Konto-Stand 2026" == G._ohne_stand("Konto-Stand 2026"))
+pruefe("Stand-Erkennung ist in beiden Diensten gleich", all(z in (Path(__file__).resolve().parents[1] / "brain-api/app.py").read_text("utf-8") for z in Path(G.__file__).read_text("utf-8").splitlines() if z.startswith(("_MONAT = ", "_STAND_SUFFIX = "))))
+L.wann = wann_alt
+
 print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)
