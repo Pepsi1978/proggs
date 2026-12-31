@@ -331,6 +331,9 @@ Genau der EntropieReductor-Fall (`skMapsKeyFile.readText()` in `build.gradle.kts
 `providers.systemProperty(...)`) statt direkt lesen; ODER den Task mit
 `notCompatibleWithConfigurationCache("Grund")` markieren; ODER (wie EntropieReductor) bewusst
 `configuration-cache=false` lassen. NICHT das Feature (Key-Einlesen) entfernen.
+**Still und ohne Report (Jarvis, 31.12.2026):** `JsonSlurper().parse(file(...))` erkennt Gradle nicht als Eingabe: Die APK bekam nach einem neuen
+Versionslog-Eintrag die alte Version. FIX: `providers.fileContents(layout.projectDirectory.file(...)).asBytes.get()`; sonst Einträge nur per
+`Werkzeuge/versionslog/eintrag.py` (räumt den Cache). Vor dem Installieren `versionCode` in `output-metadata.json` ansehen.
 **Quelle:** docs.gradle.org/current/userguide/configuration_cache_debugging.html
 
 ### 5.3 CC ist sensitiv auf Aenderung von Gradle-Property-WERTEN

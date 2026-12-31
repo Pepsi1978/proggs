@@ -979,7 +979,8 @@
       "datum_vorher": "2026-11-19T16:32",
       "konsolidiert_2026-12-12": "Mit M53 zusammengelegt (gleiche Ursache: Gradle-Konfigurations-Cache sieht den Versionslog nicht; Muster M42). datum = jüngste Teilmaßnahme. fehler_regex bleibt bei der Jarvis-Meldung (beide früheren Treffer liegen vor dem Stichtag, bca5256b ist der Ursprungsfall), ergänzt um Build veraltet? aus apk-update.",
       "konsolidiert_2026-12-19": "Mac: 25/40 Sitzungen mit jarvis-install/apk-update, 0 F.",
-      "konsolidiert_2026-12-22": "Gedächtnisdatei gradle-config-cache-versionslog.md ging in versionslog-per-skript.md auf."
+      "konsolidiert_2026-12-22": "Gedächtnisdatei gradle-config-cache-versionslog.md ging in versionslog-per-skript.md auf.",
+      "ergaenzt_2026-12-31": "Sitzung 19432347: Eintrag per eigenem Python-Skript statt eintrag.py, APK trug still 1.8.1223 statt 1.8.1226 (zweiter Bau, 33 s). Ursache in Jarvis behoben: app/build.gradle.kts liest den Versionslog über providers.fileContents (b9301b8cf). Die übrigen Apps lesen noch mit file(...), dort bleibt eintrag.py nötig."
     },
     {
       "id": "M43",
