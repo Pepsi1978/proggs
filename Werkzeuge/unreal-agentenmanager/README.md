@@ -14,6 +14,10 @@ Dieser Ordner ist die gemeinsame Quelle. Die normalen Python-Module bilden den K
 
 Vier kostenlose Modelle arbeiten in einer Sandbox rund um die Uhr mit. Einrichten, Stärken und Grenzen: `freie_helfer/README.md`.
 
+## Lehrenwächter (in jedem Projekt)
+
+`lehrenwacht.py` läuft in jeder Startprüfung mit. Er liest den Fahrplan und meldet „LEHRE FEHLT“, wenn ein im Spiel geprüfter, gemessener oder verworfener Punkt nach 30 Minuten noch nicht in `Protokolle/LEHREN.md` steht, wenn die dort genannte Datei oder der Abschnitt fehlt oder wenn Lehren noch nicht hochgeladen sind. Ziel: Kein Fehler wird im nächsten Spiel ein zweites Mal gesucht. Für Projekte mit anderem Fahrplan `lehren.json` neben das Skript legen (Felder stehen im Kopf der Datei).
+
 ## Partner-KI Kimi (Kimi Code CLI, optional)
 
 Kimi (`@moonshot-ai/kimi-code`, Standardmodell `kimi-code/k3.2-flash`, Denkstufe `high` über `KIMI_MODEL_THINKING_EFFORT`) ist als vierter Helfer fest integriert. **Ohne Kimi auf dem Rechner oder ohne `"kimi"` in `kontingent.quellen` läuft alles exakt wie bisher.**

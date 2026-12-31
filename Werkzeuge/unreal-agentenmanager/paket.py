@@ -13,6 +13,7 @@ KERN={
     'kontingentwacht': 'kontingentwacht.py plan_kontingent.py',
     'partner_schlange': 'partner_schlange.py partner.py partner.sh',
     'startpruefung': 'startpruefung.py starthaken.py alles_starten.ps1 autostart_einrichten.ps1',
+    'lehren': 'lehrenwacht.py',
     'fotos':'',
     'schreibrecht': 'schreibrecht.py',
     'rechnen': 'trockenlauf/kette_schein.sh trockenlauf/kette_umbau.py rechnen.py rechnen_vorpruefung.py karte_leihen.py blender_karte.py unreal_lage.py',

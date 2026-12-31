@@ -182,6 +182,15 @@ if __name__ == '__main__':
         z.append(('Notizen sichern', zust, 'letzte erfolgreiche Sicherung'))
         if zust != 'läuft':
             tun.append(f'Notizensicherung {zust}, Log prüfen. Bei Stillstand im Werkzeugordner bash notizen_sichern.sh dauer {t}')
+    try:      # Lehrenwächter: gelöste Punkte müssen projektübergreifend festgehalten sein
+        import lehrenwacht
+        fehlt, lf = lehrenwacht.pruefe()[:2]
+        z.append(('Lehrenwächter', 'FEHLT' if fehlt or lf else 'läuft', f'{len(fehlt)} Lehren fehlen, {len(lf)} Hinweise' if fehlt or lf else 'alle Lehren festgehalten'))
+        for k in fehlt[:5]:
+            tun.append(f'LEHRE FEHLT {k}: Symptom, Ursache, was half (mit Zahl) in bugs/gaming/unreal-engine.md oder best-practices/gaming eintragen, hochladen, in Protokolle/LEHREN.md vermerken')
+        tun.extend(f'Lehren: {x}' for x in lf[:4])
+    except Exception as exc:
+        z.append(('Lehrenwächter', 'STEHT', str(exc)[:90]))
     r = alt(PROTOKOLLE + 'RECHNERSTAND.md')
     z.append(('Rechnerwacht', 'läuft' if r < 300 else 'STEHT', f'Stand vor {r:.0f} s'))
     if r >= 300:

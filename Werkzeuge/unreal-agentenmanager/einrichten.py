@@ -137,6 +137,7 @@ if __name__ == '__main__':
     with open(HIER + 'vorlagen/regelpruefung.txt', encoding='utf-8') as f:
         lege(wurzel + '/Zwischenspeicher/regelpruefung.txt', f.read().replace('{werkzeug}', ziel.rstrip('/')))
     lege(wurzel + '/realitaetsagenten.md', quelle=HIER + 'vorlagen/realitaetsagenten.md')
+    lege(wurzel + '/Protokolle/LEHREN.md', quelle=HIER + 'vorlagen/LEHREN.md')
     print(('ANGELEGT' if w.los else 'TROCKENLAUF, würde anlegen') + f': {len(neu)} Dateien in {wurzel}'); [print('  ', p) for p in neu if not p.startswith(ziel)]
     [print('   gibt es schon mit anderem Inhalt, bleibt:', p) for p in anders]; [print('HINWEIS:', q) for q in hinweis]
     print(f'Partner Astra/Neon: {"voller Zugriff, ohne Rückfragen" if w.partner_frei else "nur eigener Ordner (voller Zugriff mit --partner-frei)"}; Kimi: immer ohne Projektschreibrecht, nur für bestandene Aufgabenarten')

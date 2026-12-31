@@ -115,6 +115,8 @@ Sinnvoll ausschöpfen, nicht verbrennen: Jeder Auftrag muss den Fahrplan, die Re
 
 „Erledigt“ heißt: im Spiel gesehen. Einzelheiten zu Bauzügen und Prüffahrten: `references/ablauf.md`.
 
+**Lehren sofort festhalten (Vorgabe des Besitzers, 31.12.2026):** Sobald ein schwieriger Fix funktioniert, ein Weg für mehr fps oder bessere Optik nach Nachbesserung klappt oder ein Hebel gemessen und verworfen wird: Symptom, Ursache, was nicht half, was am Ende half (mit Zahl) in `~/proggs/bugs/gaming/unreal-engine.md` bzw. `~/proggs/best-practices/gaming/` eintragen, hochladen und in `Protokolle/LEHREN.md` vermerken. Der Lehrenwächter (`lehrenwacht.py`, Teil der Startprüfung) meldet „LEHRE FEHLT“. Vor jedem neuen Weltteil dort zuerst nachlesen, damit es gleich beim ersten Mal stimmt.
+
 ## 7. Alarme und Rechner
 
 - Alarme kommen als „WACHT: …“ über den Monitor. Jeden sofort klären; Bedeutung und Gegenmittel stehen in der README der Werkzeuge.
