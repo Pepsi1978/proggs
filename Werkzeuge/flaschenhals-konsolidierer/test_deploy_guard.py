@@ -72,6 +72,7 @@ TAB = [  # (Handgriffe erwartet, Werkzeug, cwd, Befehl)
     ("", P, R, r"Start-Process pwsh -ArgumentList '-File','C:\Users\barwa\proggs\OpenLauncher\update-launcher.ps1'"),
     ("", P, R, "Get-Process OpenLauncher | Select-Object Id,StartTime"),
     ("", P, R, r'$z="$env:LOCALAPPDATA\OpenLauncher\terminal-zweitstart"; Start-Process "$z\WindowsTerminal.exe" -ArgumentList "-w new pwsh.exe"'),
+    ("", P, R, r'Start-Process "C:\Users\barwa\AppData\Local\OpenLauncher\terminal-zweitstart\WindowsTerminal.exe" -ArgumentList "-w new pwsh.exe"'),
     ("", P, R, r"Get-Item OpenLauncher\bin\Release\net8.0-windows10.0.19041.0\win-x64\OpenLauncher.exe | Select-Object LastWriteTime"),
     ("", P, R, r'dotnet build OpenLauncher\OpenLauncher.csproj -c Release -o "$env:TEMP\claude\ol-check"'),
     ("", B, R, 'D="C:/Users/barwa/AppData/Local/Temp/ol-pruefbau"; dotnet build OpenLauncher/OpenLauncher.csproj -c Release -o "$D" --nologo -v q 2>&1 > "$TEMP/ol.log"'),

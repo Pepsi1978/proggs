@@ -228,7 +228,8 @@ def starten_harmlos(cmd, sicht, m, ps):
     if not re.match(r'Start-Process|saps|Invoke-Item', stueck, re.I) or not programm or programm[0] == '-' or UNKLAR.search(programm) \
             or re.search(r'OpenLauncher(?:\.exe|\.lnk)?$|OpenLauncher[\\/]+bin\b', programm, re.I) and not re.match(r'\w+:.*OpenLauncher$', programm):
         return False
-    return re.sub(r'\.exe$', '', re.split(r'[\\/]', programm)[-1].lower()) not in INTERPRETER or not ERWAEHNT.search(stueck)
+    return re.sub(r'\.exe$', '', re.split(r'[\\/]', programm)[-1].lower()) not in INTERPRETER \
+        or not ERWAEHNT.search(stueck[:p.start(1)] + stueck[p.end(1):])  # der Ordner des Programms selbst zählt nicht
 
 
 def im_launcherordner(cwd, sicht, m):

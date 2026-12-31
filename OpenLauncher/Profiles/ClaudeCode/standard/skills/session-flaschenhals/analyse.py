@@ -360,6 +360,19 @@ def dateien_von(pfad):
     return [pfad] + subs
 
 
+def _mit_eltern_enden():
+    """Arbeiter beenden sich, wenn die Auswertung hart abgebrochen wird: Unter Windows blieben sonst alle 8 stehen (31.12.2026)."""
+    import multiprocessing
+    import threading
+    eltern = multiprocessing.parent_process()
+
+    def warte():
+        eltern.join()
+        os._exit(1)
+    if eltern:
+        threading.Thread(target=warte, daemon=True).start()
+
+
 def vorladen(pfade):
     """Große Verläufe in mehreren Prozessen lesen (31.12.2026: 9 GB in 67 s, eine Sitzung mit 1112 Subagenten; parallel ~10 s).
     Höchstens 8 Prozesse und die Hälfte der Kerne: Daneben laufen Bauten und andere Sitzungen. Scheitert der Start, liest lies() selbst."""
@@ -368,7 +381,7 @@ def vorladen(pfade):
         return
     try:
         from concurrent.futures import ProcessPoolExecutor
-        pool = ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) // 2)))
+        pool = ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) // 2)), initializer=_mit_eltern_enden)
         for d, g in sorted(dateien, key=lambda x: -x[1]):
             _LAUFEND[d] = [pool.submit(lies_stueck, d, s, s + STUECK) for s in range(0, max(g, 1), STUECK)]
         pool.shutdown(wait=False)

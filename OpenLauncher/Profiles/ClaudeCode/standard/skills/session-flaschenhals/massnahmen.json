@@ -711,7 +711,7 @@
       ],
       "konsolidiert_2026-12-22": "M90 eingegliedert (seine Meldung half nicht, 420a7815 lief danach wieder hinein). Windows: 5 Sperren seit 12.12., alle Fehlalarme (python-Heredoc mit Pfadtext, -o \"$D\" mit TEMP-Pfad aus demselben Befehl, Skriptdatei per Heredoc, Stop-Process auf CLI-Testsitzungen). Grundregel bleibt „Handgriff + Launcher im Befehl = blocken“; frei ist nur eindeutig Harmloses. Die erste Fassung vom selben Tag löste Ziele selbst auf und ließ dadurch Umwege durch (Review: 12 Befunde), sie ist ersetzt. Geprüft: 115 Fälle (78 blocken), Replay 622 Befehle: nur die 8 alten Fehlalarme weichen ab, Mac 640 ohne Abweichung.",
       "datum_vorher": "2026-11-13T18:41",
-      "konsolidiert_2026-12-31": "Windows: 2 Sperren in 31 Sitzungen (745 Aufrufe), beide Fehlalarme. Behoben: Start-Process \"$z\\WindowsTerminal.exe\" (Variable nur als Ordner). Bewusst gelassen: Stop-Process auf Prozess-IDs neben Get-Process OpenLauncher (4f1f4a88), PIDs bleiben unklar. 119 Fälle in test_deploy_guard.py."
+      "konsolidiert_2026-12-31": "Windows: 2 Sperren in 31 Sitzungen (745 Aufrufe), beide Fehlalarme. Behoben: Start-Process \"$z\\WindowsTerminal.exe\" (Variable nur als Ordner). Bewusst gelassen: Stop-Process auf Prozess-IDs neben Get-Process OpenLauncher (4f1f4a88), PIDs bleiben unklar. 120 Fälle in test_deploy_guard.py."
     },
     {
       "id": "M31",
@@ -2086,7 +2086,7 @@
     {
       "id": "M108",
       "titel": "analyse.py bei GB-großen Verläufen: parallel lesen, Filter und Texte nur einmal bilden",
-      "datum": "2026-12-31T17:50",
+      "datum": "2026-12-31T17:44",
       "beleg": "Power-PC, Sitzung 26920f4b: --letzte=15 nach 60 s nicht fertig (Verlauf e09743b8: 1,1 GB, 86 % eingebettete Bilder); danach 19,9 s, 6 Vergleichssitzungen mit gleichem Ergebnis | 31.12.2026: Verlauf auf 9 GB gewachsen (1112 Subagenten), --letzte=40 wieder 67 s, --letzte=15 am Ende jeder Sitzung ebenso; jetzt 12 s, alle 40 Sitzungen mit identischem Ergebnis.",
       "ort": [
         "OpenLauncher/Profiles/ClaudeCode/standard/skills/session-flaschenhals/analyse.py"

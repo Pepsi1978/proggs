@@ -38,6 +38,11 @@ TAB = [  # (blockt?, Befehl im Bash-Werkzeug)
     (True, A + r""" -Filter \"ProcessId=\$PID\" | ? { \$_.CommandLine -match 'x.py' }""" + Z),
     (True, A + r""" -Filter \"ProcessId=\$i\" | ? { \$_.CommandLine -match 'x.py' }""" + Z),
     (True, r"""python -c "import os; os.system('...'); Get-CimInstance Win32_Process | ? { \$_.Name -eq 'python.exe' -and \$_.CommandLine -match 'x.py' }""" + Z),
+    (True, A + r" | ? { \$_.Name -match 'bash\.exe' -and \$_.CommandLine -match 'x.sh' }" + Z),
+    (True, A + r" | ? { \$_.Name -match '^(powershell|pwsh)\.exe$' -and \$_.CommandLine -match 'x.sh' }" + Z),
+    (True, A + r" | ? { \$_.Name -in 'python.exe',\$sh -and \$_.CommandLine -match 'x.sh' }" + Z),
+    (True, A + r""" -Filter \"Name like 'p_sh.exe'\" | ? { \$_.CommandLine -match 'x.sh' }""" + Z),
+    (True, A + r" | ? { \$_.Name -match '(?<a>python)' -and \$_.CommandLine -match 'x.sh' }" + Z),
     (True, 'pkill -f blick.py; ls'),
     # --- andere Prozesse, muss frei sein
     (False, A + r""" -Filter \"Name='python.exe'\" | ? { \$_.CommandLine -match 'boden_einzel' }""" + Z),
@@ -49,6 +54,7 @@ TAB = [  # (blockt?, Befehl im Bash-Werkzeug)
     (False, A + r""" -Filter 'ProcessId=43924' | ? { \$_.CommandLine -match 'Kornsjoe' }""" + Z),
     (False, r"""powershell -Command "\$p=Get-CimInstance Win32_Process -Filter 'ProcessId=59220'; if(\$p.CommandLine -match 'marke9'){ Stop-Process -Id 59220 }" """),
     (False, A + r" | ? { \$_.Name -eq 'python.exe' -and (\$_.CommandLine -match 'a.py' -or \$_.CommandLine -match 'b.py') }" + Z),
+    (False, A + r" | ? { \$_.Name -match '^python\.exe$' -and \$_.CommandLine -match 'x.py' }" + Z),
     (False, "git commit -m \"pkill -f x beendet nichts\""),
     (False, "taskkill //IM blender.exe //F"),
 ]

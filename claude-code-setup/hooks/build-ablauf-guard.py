@@ -278,16 +278,24 @@ def ohne_escape(text):
 
 def keine_shell(text):
     """True, wenn text mindestens einen Namensvergleich enthält und keiner davon auf eine Shell passen kann."""
-    treffer = NAME_FILTER.findall(text)
-    for art, werte in treffer:
-        for wert in re.findall(r'["\']([^"\']*)["\']', werte):
-            regex = art.lower() == '-match'
-            if not wert or '$' in wert[:-1] or not regex and re.search(r'[?\[$]', wert):
+    gefunden = False
+    for t in NAME_FILTER.finditer(text):
+        art, werte = t.group(1).lower(), re.findall(r'["\']([^"\']*)["\']', t.group(2))
+        if not werte or re.match(r'\s*,', text[t.end():]):
+            return False  # Liste geht mit einer Variablen weiter: -in 'python.exe',$x
+        for wert in werte:
+            regex = art == '-match'
+            # Platzhalter von -like und WQL (? [ ] _) und Variablen bleiben unklar.
+            if not wert or '$' in wert[:-1] or not regex and re.search(r'[?\[$]', wert) or 'like' in art and '_' in wert:
                 return False
             muster = wert if regex else '^' + re.escape(wert).replace(r'\*', '.*').replace('%', '.*') + '$'
-            if any(re.search(muster, n, re.I) for n in SHELL_NAMEN):
+            try:
+                if any(re.search(muster, n, re.I) for n in SHELL_NAMEN):
+                    return False
+            except re.error:
                 return False
-    return bool(treffer)
+            gefunden = True
+    return gefunden
 
 
 def nur_andere_prozesse(cmd, m):
