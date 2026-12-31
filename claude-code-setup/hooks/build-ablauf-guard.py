@@ -77,7 +77,7 @@ HINWEIS_BUMP = (
 )
 WINDOWS_KILL = (
     "  Windows: pkill/pgrep gibt es in Git Bash nicht. Prozessnamen mitfiltern, dann ist der Befehl frei:\n"
-    "  powershell -NoProfile -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='python.exe'\\\" | ? CommandLine -match 'X' | % { Stop-Process -Id \\$_.ProcessId -Force }\"\n"
+    "  powershell -NoProfile -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='python.exe'\\\" | ? CommandLine -match 'X' | % {{ Stop-Process -Id \\$_.ProcessId -Force }}\"\n"
 )
 HINWEIS_KILL = (
     "STOPP - dieses Beenden trifft die eigene Shell.\n\n"
@@ -265,39 +265,63 @@ SHELL_NAMEN = ('bash.exe', 'sh.exe', 'cmd.exe', 'pwsh.exe', 'powershell.exe', 'b
 NAME_FILTER = re.compile(r'(?<![\w.])(?:\$_\.)?(?:Process)?Name[\\"\']*\s*(=|-eq|-in|-like|-match|like)\s*((?:\s*,?\s*\\?["\'][^"\']*["\'])+)', re.I)
 
 
-def nur_andere_prozesse(cmd, m):
-    """True, wenn die Abfrage um den CommandLine-Filter m die eigene Shell sicher ausschließt: Name auf andere Programme begrenzt
-    (Name='python.exe') oder eine feste Prozess-ID abgefragt. 66 der 98 Sperren vom 23. bis 31.12.2026 waren solche Fehlalarme (M2)."""
-    anfang = max((x.start() for x in re.finditer(r'Get-CimInstance|\bgcim\b|Get-WmiObject|\bgwmi\b', cmd[:m.start()], re.I)), default=-1)
-    if anfang < 0:
-        return False
-    ende = re.compile(r'\n|\|\s*(?:%|ForEach|Stop-Process|Invoke-CimMethod)|Stop-Process|taskkill|Terminate', re.I).search(cmd, m.end())
-    abfrage = cmd[anfang:ende.start() if ende else len(cmd)].replace('\\$', '$')
-    # "oder" hebt die Begrenzung auf, außer beide Seiten prüfen nur die Befehlszeile.
-    ohne_cmdline = re.sub(r'(?:\$_\.)?CommandLine\s+-(?:not)?(?:like|match)\s+\\?(?:"[^"]*"|\'[^\']*\')', 'CMDLINE', abfrage, flags=re.I)
-    filter_ = re.search(r'-Filter\s+(\\?["\'])(.*?)\1', ohne_cmdline, re.I | re.S)
-    wql, rest = (filter_.group(2), ohne_cmdline[:filter_.start()] + ohne_cmdline[filter_.end():]) if filter_ else ('', ohne_cmdline)
-    if re.fullmatch(r'\s*ProcessId\s*=\s*(?:\d+|\$\w+)\s*', wql, re.I):
-        return True
-    if re.search(r'CommandLine', wql, re.I):
-        return False
-    if filter_ and re.fullmatch(r'\s*Name\s*(?:=|like)\s*[^\s]+(?:\s+or\s+Name\s*(?:=|like)\s*[^\s]+)*\s*', wql, re.I):
-        text = wql
-    elif re.search(r'-not\b|!\s*[($]', rest, re.I) or re.search(r'-or\b', re.sub(r'CMDLINE(?:\s*-or\s*CMDLINE)+', 'CMDLINE', rest), re.I):
-        return False
-    else:
-        text = rest
+CMDLINE_VERGLEICH = re.compile(r'(?:\$_\.)?CommandLine\s+-(?:not)?(?:like|match)\s+(?:"[^"]*"|\'[^\']*\')', re.I)
+WQL_NAMEN = re.compile(r'\s*Name\s*(?:=|like)\s*["\'][^"\']+["\'](?:\s+or\s+Name\s*(?:=|like)\s*["\'][^"\']+["\'])*\s*', re.I)
+ABFRAGE = re.compile(r'Get-CimInstance|\bgcim\b|Get-WmiObject|\bgwmi\b|Get-Process|\bgps\b', re.I)
+INTERPRETER_TEXT = re.compile(r'\b(?:py|python[\w.]*|node)(?:\.exe)?["\']?\s+(?:-\S+\s+(?:utf8\s+)?)*?-\w*[ce]\b', re.I)
+
+
+def ohne_escape(text):
+    """Mit Backslash geschützte Anführungs- und Dollarzeichen des Bash-Texts so lesen, wie die innere PowerShell sie sieht."""
+    return re.sub(r'\\(["\'$])', r'\1', text)
+
+
+def keine_shell(text):
+    """True, wenn text mindestens einen Namensvergleich enthält und keiner davon auf eine Shell passen kann."""
     treffer = NAME_FILTER.findall(text)
-    if not treffer:
-        return False
     for art, werte in treffer:
-        for wert in re.findall(r'["\']([^"\'\\]*)\\?["\']', werte):
-            if not wert or '$' in wert[:-1] or art.lower() != '-match' and re.search(r'[?\[$]', wert):
+        for wert in re.findall(r'["\']([^"\']*)["\']', werte):
+            regex = art.lower() == '-match'
+            if not wert or '$' in wert[:-1] or not regex and re.search(r'[?\[$]', wert):
                 return False
-            muster = wert if art.lower() == '-match' else '^' + re.escape(wert).replace(r'\*', '.*').replace('%', '.*') + '$'
+            muster = wert if regex else '^' + re.escape(wert).replace(r'\*', '.*').replace('%', '.*') + '$'
             if any(re.search(muster, n, re.I) for n in SHELL_NAMEN):
                 return False
-    return True
+    return bool(treffer)
+
+
+def nur_andere_prozesse(cmd, m):
+    """True nur für drei wörtliche Formen, die die eigene Shell sicher ausschließen; alles andere bleibt geblockt (Fehlalarme M2):
+    1) … -Filter "Name='python.exe'" | ? { … CommandLine -match 'x' … }   der Filter gilt für alles dahinter
+    2) … | ? { $_.Name -eq 'python.exe' -and $_.CommandLine -match 'x' }   ohne -not; -or nur geklammert zwischen Befehlszeilen
+    3) $p = … -Filter 'ProcessId=123'; if ($p.CommandLine -match 'x') …     feste Zahl, keine Variable"""
+    # python -c und node -e tragen den Suchtext selbst in der Befehlszeile und heißen dann python.exe bzw. node.exe.
+    if INTERPRETER_TEXT.search(cmd[:m.start()]):
+        return False
+    anfang = max((x.start() for x in ABFRAGE.finditer(cmd[:m.start()])), default=-1)
+    if anfang < 0:
+        return False
+    kopf = ohne_escape(cmd[anfang:m.start()])
+    pid = re.match(r'\S+\s+Win32_Process\s+-Filter\s+(["\'])\s*ProcessId\s*=\s*\d+\s*\1\s*(;?)', kopf, re.I)
+    if pid and pid.group(2):
+        variable = re.search(r'\$(\w+)\s*=\s*$', ohne_escape(cmd[:anfang]))
+        v = r'\$' + variable.group(1) if variable else r'(?!)'
+        return bool(re.fullmatch(r'\s*if\s*\(\s*(?:' + v + r'\s+-and\s+)?' + v + r'\.', kopf[pid.end():], re.I))
+    if re.search(r'[;\n]', kopf) or not re.match(r'\S+\s+Win32_Process\b', kopf, re.I):
+        return False
+    if pid:
+        return True
+    filter_ = re.match(r'\S+\s+Win32_Process\s+-Filter\s+(?:"([^"|]*)"|\'([^\'|]*)\')\s*\|', kopf, re.I)
+    if filter_:
+        wql = filter_.group(1) or filter_.group(2) or ''
+        return bool(WQL_NAMEN.fullmatch(wql)) and keine_shell(wql)
+    block = re.fullmatch(r'\S+\s+Win32_Process\s*\|\s*(?:\?|where|Where-Object)\s*\{([^{}|]*)', kopf, re.I)
+    ende = re.compile(r'[{};\n]|\|(?![^"\'{}]*["\'])').search(cmd, m.end())
+    if not block or not ende or ende.group(0) != '}':
+        return False
+    ausdruck = CMDLINE_VERGLEICH.sub('CMDLINE', block.group(1) + ohne_escape(cmd[m.start():ende.start()]))
+    ausdruck = re.sub(r'\(\s*CMDLINE(?:\s+-or\s+CMDLINE)*\s*\)', 'CMDLINE', ausdruck)
+    return not re.search(r'-x?or\b|-not\b|!', ausdruck, re.I) and keine_shell(ausdruck)
 
 
 def selbstmord(cmd, powershell=False):

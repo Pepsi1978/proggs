@@ -63,6 +63,7 @@ TAB = [  # (Handgriffe erwartet, Werkzeug, cwd, Befehl)
     ("Starten", P, R, "Start-Process OpenLauncher"),
     ("Starten", P, R, r'$z="$env:LOCALAPPDATA\OpenLauncher\bin"; Start-Process "$z\OpenLauncher.exe"'),
     ("Starten", P, R, r'$z="$env:LOCALAPPDATA\OpenLauncher"; Start-Process "$z\$name.exe"'),
+    ("Starten", P, R, r'$x="C:\proggs\OpenLauncher\bin\Release\OpenLauncher.exe"; Start-Process "$d\pwsh.exe" -ArgumentList "-c",$x'),
     ("Starten", P, R, r"Start-Process dotnet -ArgumentList 'build','OpenLauncher\OpenLauncher.csproj'"),
     ("Bauen+Beenden+Starten", P, R, r"Stop-Process -Name OpenLauncher; dotnet build OpenLauncher\OpenLauncher.csproj -c Release; Start-Process OpenLauncher\bin\Release\OpenLauncher.exe"),
     # --- muss frei sein

@@ -10,7 +10,8 @@ Test-Path) bleiben frei, damit die Versionsprüfung nach dem Deploy möglich ist
 Eine Logik für Windows und Mac (bis 22.12.2026 doppelt in .ps1 und .sh, die jetzt nur noch hierher weiterreichen). Grundregel
 unter Windows: Handgriff im Befehl und der OpenLauncher kommt darin vor = blocken. Frei ist nur, was im Text eindeutig harmlos
 ist: Prüfbau nach TEMP, wörtlich genanntes anderes Projekt, anderer Prozess oder anderes Programm, Text, den niemand ausführt.
-Alle 5 Sperren vom 12. bis 22.12.2026 waren Fehlalarme dieser Art (M30). Variablen werden nie zugunsten einer Freigabe gedeutet.
+Alle 5 Sperren vom 12. bis 22.12.2026 waren Fehlalarme dieser Art (M30). Variablen gelten als
+unklar, außer als Ausgabeordner (Zuweisung zeigt nach TEMP) oder als bloßer Ordner vor einem wörtlichen Programmnamen.
 
 Notausstieg: Der Marker "guard-aus" im Befehl lässt ihn durch; er steht dann sichtbar im Befehl.
 Protokoll: Block per permissionDecision=deny und exit 0 (claude-hooks.md 1.6), stdin per Python statt jq (16.2).
@@ -221,7 +222,9 @@ def starten_harmlos(cmd, sicht, m, ps):
     p = re.search(r'-FilePath\s+(' + WORT + ')', stueck, re.I) or re.match(r'[\w-]+\s+(' + WORT + ')', stueck)
     programm = re.sub(r'["\']', '', p.group(1)) if p else ''
     # Variable nur als Ordner vor einem wörtlichen Programmnamen ("$z\\WindowsTerminal.exe"): Der Name entscheidet, was startet.
-    programm = re.sub(r'^\$(?:env:)?\w+[\\/](?=[\w .-]+\.exe$)', '', programm, flags=re.I)
+    # Enthält der Rest des Aufrufs noch eine Variable, könnte sie den Launcher nennen: Dann bleibt der Aufruf unklar.
+    if p and '$' not in stueck[p.end():]:
+        programm = re.sub(r'^\$(?:env:)?\w+[\\/](?=[\w .-]+\.exe$)', '', programm, flags=re.I)
     if not re.match(r'Start-Process|saps|Invoke-Item', stueck, re.I) or not programm or programm[0] == '-' or UNKLAR.search(programm) \
             or re.search(r'OpenLauncher(?:\.exe|\.lnk)?$|OpenLauncher[\\/]+bin\b', programm, re.I) and not re.match(r'\w+:.*OpenLauncher$', programm):
         return False

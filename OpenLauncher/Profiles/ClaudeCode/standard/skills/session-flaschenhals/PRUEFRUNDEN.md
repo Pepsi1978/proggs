@@ -20,8 +20,9 @@ Unter Windows trägt ihn immer die verschachtelte `powershell -Command "…"`, d
   können den Versionslog schreiben, M5); Heredocs an bash/pwsh werden geprüft; Schalter
   mit Wert (`pkill -u jarvis -f X`) werden übersprungen; adb-Pfad in Anführungszeichen wird erkannt. Windows 22.12.: 13 von 13
   Eingaben richtig (pwsh-Heredoc mit Stop-Process blockt, Python-Heredoc mit Kill- oder adb-Text frei).
-- Kill-Schutz: `Werkzeuge/flaschenhals-konsolidierer/test_bau_guard.py`. Frei ist ein CommandLine-Filter, der per Name auf andere Programme
-  oder per `ProcessId=` begrenzt ist (Replay 31.12.: 66 von 98 Sperren frei, 32 bleiben).
+- Kill-Schutz: `Werkzeuge/flaschenhals-konsolidierer/test_bau_guard.py`. Frei sind nur drei wörtliche Formen
+  (Name auf andere Programme begrenzt, feste `ProcessId=123`); Replay 31.12.: 62 von 98 Sperren frei. Meldungstexte laufen durch `.format`:
+  Klammern verdoppeln, sonst ist der Hook stumm (fail-open). Hook-Änderungen immer über `main()` testen.
 - Lauf-Wächter: CPU als Zuwachs je Prozess, zsh-Hülle zählt nicht, adb-Schritte = ÜBERTRÄGT, flock-Warten (Server) und
   Overlay-Wartezeile (höchstens 10 min) = WARTET. Windows 22.12.: 31 echte Prüfungen ohne falsches HÄNGER?, Overlay-Zeile auch im
   Hintergrundlauf des PowerShell-Werkzeugs WARTET. Ein stiller 400-MB-Push am Mac heißt LÄUFT, das ist richtig.
