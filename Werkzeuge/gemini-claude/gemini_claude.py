@@ -66,7 +66,7 @@ def je_auftrag():
 
 def frei(w, h):
     p, _ = plan(w)
-    if h[0] >= 90:
+    if h[0] >= 90 or h[0] > 0 and h[0] + 2 * je_auftrag() > 100:
         return False, '5-Stunden-Fenster fast leer' + (f', weiter ab {h[1]:%H:%M} Uhr' if h[1] else '')
     if w[0] >= 97:
         return False, 'Woche verbraucht' + (f', weiter ab {w[1]:%d.%m., %H:%M} Uhr' if w[1] else '')
@@ -82,7 +82,11 @@ def satz(w, h):
 
 
 def buche(name, thema, status, token, sek, w0, h0):
-    w, h = lies(); BUCH.parent.mkdir(exist_ok=True); neu = not BUCH.exists()
+    try:
+        w, h = lies()
+    except Exception:      # Abfrage hängt: der Lauf selbst war trotzdem gut
+        w, h = (w0, None), (h0, None)
+    BUCH.parent.mkdir(exist_ok=True); neu = not BUCH.exists()
     with open(BUCH, 'a', encoding='utf-8') as f:
         if neu:
             f.write('Zeit;Modell;Thema;Status;Token;Sekunden;Woche Prozent;5h Prozent;Woche danach;5h danach\n')
@@ -95,13 +99,13 @@ def lauf(a):
     if not ok and not a.trotzdem:
         print(satz(w, h)); print('WARTEN:', grund); return 2
     modell, name = NAMEN[a.modell]; ordner = Path(a.ordner).resolve(); auftrag = Path(a.auftrag).resolve(); merk = ordner / f'.gemini_claude_{a.modell}.txt'
-    args = ['-p', auftrag.read_text(encoding='utf-8'), '--model', f'{modell}-{a.stufe}', '--disable-slash-commands', '--output-format', 'json', '--add-dir', str(ordner)]
+    args = ['-p', (lambda t: t if len(t) < 28000 else f'Lies die Datei {auftrag} vollständig und erledige den Auftrag darin.')(auftrag.read_text(encoding='utf-8')), '--model', f'{modell}-{a.stufe}', '--disable-slash-commands', '--output-format', 'json', '--add-dir', str(ordner)]
     args += ['--dangerously-skip-permissions'] if a.voll else ['--mode', 'accept-edits']
-    if a.weiter and merk.exists():
+    if a.weiter and merk.exists() and merk.read_text().strip():
         args += ['-r', merk.read_text().strip()]
     print('HELFER:', name, '·', a.stufe); r = ruf(args, cwd=ordner)
     try:
-        j = json.loads(r.stdout); text = j.get('response') or ''; status = str(j.get('status')).replace(' ', '_'); merk.write_text(j.get('conversation_id') or '')
+        j = json.loads(r.stdout); text = j.get('response') or ''; status = str(j.get('status')).replace(' ', '_'); merk.write_text(j.get('conversation_id') or (merk.read_text() if merk.exists() else ''))
         token, sek = j.get('usage', {}).get('total_tokens', 0), round(j.get('duration_seconds', 0))
     except (ValueError, AttributeError):
         text, status, token, sek = '', 'KEINE_ANTWORT', 0, 0; print(r.stderr[-400:])
