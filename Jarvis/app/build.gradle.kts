@@ -46,6 +46,13 @@ val routine = Properties().apply {
     File(System.getProperty("user.home"), "SK/Jarvis/routine.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// Franks Adressen (Zuhause, Arbeit, Papa) aus ~/SK/Jarvis/adressen.properties (UTF-8), nie im Git. Fehlt die Datei, behält
+// eine installierte App ihre gespeicherten Adressen; neue Geräte tragen sie unter Einstellungen → Losfahr-Meldung ein.
+val adressen = Properties().apply {
+    File(System.getProperty("user.home"), "SK/Jarvis/adressen.properties").takeIf { it.exists() }?.reader(Charsets.UTF_8)?.use { load(it) }
+        ?: logger.warn("Jarvis: ~/SK/Jarvis/adressen.properties fehlt, der Bau bringt keine Adressen mit.")
+}
+
 android {
     namespace = "de.frank.jarvis"
     compileSdk = 37
@@ -61,6 +68,9 @@ android {
         buildConfigField("String", "RELAY_HOST", "\"${relay.getProperty("host", "")}\"")
         buildConfigField("String", "DRIVE_CLIENT_ID", "\"${driveClient.getProperty("client_id", "")}\"")
         buildConfigField("String", "ROUTINE_URL", "\"${routine.getProperty("url", "")}\"")
+        buildConfigField("String", "ADRESSE_ZUHAUSE", "\"${adressen.getProperty("zuhause", "")}\"")
+        buildConfigField("String", "ADRESSE_ARBEIT", "\"${adressen.getProperty("arbeit", "")}\"")
+        buildConfigField("String", "ADRESSE_PAPA", "\"${adressen.getProperty("papa", "")}\"")
 
         // Biomarker (aus Entropie Reductor übernommen): Whoop meldet sich über AppAuth mit derselben Redirect-Adresse zurück,
         // die bei Whoop eingetragen ist (de.frank.entropyreducer://oauth/whoop/callback). Entropie Reductor gibt sie bei der Übergabe ab.

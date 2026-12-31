@@ -154,6 +154,7 @@ class Einstellungen private constructor(context: Context) {
         // stünden sie im Klartext, und wer die APK hat, hätte den Server-Zugang (siehe zugang.json unten).
         val eingebaut = mapOf(
             "server_host" to BuildConfig.RELAY_HOST, "drive_client_id" to BuildConfig.DRIVE_CLIENT_ID, "routine_url" to BuildConfig.ROUTINE_URL,
+            "adresse_zuhause" to BuildConfig.ADRESSE_ZUHAUSE, "adresse_arbeit" to BuildConfig.ADRESSE_ARBEIT, "adresse_papa" to BuildConfig.ADRESSE_PAPA,
         ).filter { (k, v) -> v.isNotBlank() && roh.getString(k, "").isNullOrEmpty() }
         // Gestört: nichts davon in den Klartext-Ersatz schreiben; die Getter greifen ohnehin auf die Werte aus dem Bau zurück.
         if (eingebaut.isNotEmpty() && !gestoert) roh.edit().apply { eingebaut.forEach { (k, v) -> putString(k, v) } }.apply()
@@ -413,9 +414,10 @@ class Einstellungen private constructor(context: Context) {
     var ansageTempo: Float get() = prefs.getFloat("ansage_tempo", 0f); set(v) = put { putFloat("ansage_tempo", v) }
     /** Lautstärke der Ansage in Prozent der höchsten Medienlautstärke. */
     var ansageLautstaerke: Int get() = prefs.getInt("ansage_lautstaerke", 100).coerceIn(0, 100); set(v) = put { putInt("ansage_lautstaerke", v.coerceIn(0, 100)) }
-    var adresseZuhause: String get() = s("adresse_zuhause", "Niederheidenstraße 42, 15366 Neuenhagen bei Berlin"); set(v) = put { putString("adresse_zuhause", v.trim()) }
-    var adresseArbeit: String get() = s("adresse_arbeit", "Bodestraße 1-3, 10178 Berlin"); set(v) = put { putString("adresse_arbeit", v.trim()) }
-    var adressePapa: String get() = s("adresse_papa", "Müggelspreeweg 18, 12589 Berlin-Rahnsdorf"); set(v) = put { putString("adresse_papa", v.trim()) }
+    // Franks Adressen stehen nie im Code (das Repo ist öffentlich): Der Bau bringt sie aus ~/SK/Jarvis/adressen.properties mit, der init-Block oben speichert sie dauerhaft.
+    var adresseZuhause: String get() = s("adresse_zuhause", "").ifEmpty { BuildConfig.ADRESSE_ZUHAUSE }; set(v) = put { putString("adresse_zuhause", v.trim()) }
+    var adresseArbeit: String get() = s("adresse_arbeit", "").ifEmpty { BuildConfig.ADRESSE_ARBEIT }; set(v) = put { putString("adresse_arbeit", v.trim()) }
+    var adressePapa: String get() = s("adresse_papa", "").ifEmpty { BuildConfig.ADRESSE_PAPA }; set(v) = put { putString("adresse_papa", v.trim()) }
     /** Gewünschte Ankunft auf Arbeit als HH:MM, je Dienstart. */
     var ankunftNacht: String get() = s("ankunft_nacht", "17:00"); set(v) = put { putString("ankunft_nacht", v) }
     var ankunftTag: String get() = s("ankunft_tag", "05:00"); set(v) = put { putString("ankunft_tag", v) }
