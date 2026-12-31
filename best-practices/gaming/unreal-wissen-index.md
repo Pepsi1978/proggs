@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 31.12.2026. 790 Abschnitte in 37 Dateien, zusammen rund 348 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 31.12.2026. 793 Abschnitte in 37 Dateien, zusammen rund 348 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -11,17 +11,17 @@ Stand 31.12.2026. 790 Abschnitte in 37 Dateien, zusammen rund 348 Tausend Token.
 |---|---|---|---|
 | **Licht, Schatten, Schwarzes** | Etwas ist zu dunkel, zu hell, schwarz oder wirft falsche Schatten | 14, 16, 26, 29, 31, 33, 42, 44, 49, 71, 72, 76, 77, 78, 80, 82, 84, 87, 90 | wetter-licht-himmel, wolken |
 | **Bildruhe: Flackern, Krisseln, Schlieren** | Bild flackert, rauscht, zieht nach oder ist unscharf | 19, 23, 38, 37, 53, 54, 56, 57, 70, 72, 86, 88 | bildqualitaet, flackern-und-flimmern |
-| **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93 | fab-megascans-und-freie-inhalte, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
-| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, fernsicht-und-kameraeffekte, leistung-wald-100fps |
-| **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, leistung-wald-100fps, regelbare-welt |
+| **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101 | fab-megascans-und-freie-inhalte, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
+| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, fernsicht-und-kameraeffekte, leistung-wald-100fps |
+| **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
 | **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
-| **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89 | wind-und-bewegung |
+| **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89, 101 | wind-und-bewegung |
 | **Gebäude und Ortschaften** | Häuser, Straßen, Innenräume | – | gebaeude-westschweden-blender-unreal |
 | **Klang** | Naturklänge, Motor, Schritte, Stimmen | 36 | geraeusche, klangsynthese, spuren-lose-dinge-stossklang |
-| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
-| **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
+| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
+| **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46, 102 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
 
 ## Dateien
 | Kennung | Inhalt | Abschnitte | Tausend Token | Datei |
@@ -62,7 +62,7 @@ Stand 31.12.2026. 790 Abschnitte in 37 Dateien, zusammen rund 348 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 101 | 55 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 104 | 56 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -166,3 +166,6 @@ Stand 31.12.2026. 790 Abschnitte in 37 Dateien, zusammen rund 348 Tausend Token.
 - 97 · Anzeige zeigt beim Ausblenden kurz den falschen Zustand (selbst erlebt, 30. und 31.12.2026) (Z. 907–909)
 - 98 · Außenspiegel halb abgeschnitten, Schildpfosten hohl: Löcher und verkehrte Flächen in eigenen Netzen (selb (Z. 910–912)
 - 99 · Rad klingt auf der Holzbrücke nach Erde (selbst erlebt, 31.12.2026; Hörprobe steht aus) (Z. 913–915)
+- 100 · Maskierte Baumstoffe auf dem langsamen Rasterweg: großer Verdacht, gemessen kein Gewinn (selbst gemessen, (Z. 916–918)
+- 101 · Alt gegen alt gemessen: Der Schalter existierte nicht (selbst erlebt, 31.12.2026) (Z. 919–921)
+- 102 · Schutzprüfsumme über die ganze Datei hält den Bau grundlos auf (selbst erlebt, 31.12.2026) (Z. 922–924)
