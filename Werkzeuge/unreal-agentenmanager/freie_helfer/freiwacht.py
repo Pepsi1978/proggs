@@ -1,5 +1,6 @@
 # freiwacht.py (Frank [274] bis [277], 31.12.2026): achtet darauf, dass die kostenlosen Modelle immer Arbeit haben und nur bekommen, was sie gut können.
 #   python -X utf8 freiwacht.py            Lage je Modell, Verstöße, Vorschläge aus den offenen Aufgaben
+#   python -X utf8 freiwacht.py bilanz <modell> <art> gut|schlecht "Notiz"      nach jeder Abnahme (Notiz beginnt mit dem Namen des Auftrags); ohne Angaben: Übersicht, ab wann Stichproben genügen
 #   python -X utf8 freiwacht.py passt "Beschreibung eines Auftrags"     welches kostenlose Modell das übernehmen kann; VOR jedem eigenen Helfer aufrufen
 # Eingebaut in helferwacht.py (alle 5 min, Alarm über das Mithören) und startpruefung.py (alle 20 min, TUN-Liste). Stärken ändern: nur STAERKEN hier, nach jeder Probe nachführen.
 import json, os, re, sys, time
@@ -14,6 +15,9 @@ STAERKEN = {
     'ultra': ('Nemotron Ultra', {'rechnen': 1, 'codepruefung': 3}, 'nur Text, höchstens 300 Zeilen, keine deutschen Texte für Frank, Zeilennummern nachprüfen'),
     'deepseek': ('DeepSeek', {'listen': 1, 'rechnen': 3, 'programmieren': 3, 'codepruefung': 4}, 'nur kleine Stücke, nie großer Code'),
     'muse': ('Muse Ember', {'text': 1, 'listen': 2, 'rechnen': 4, 'codepruefung': 5}, 'nur kleine Stücke, nie großer Code'),
+    'inkling': ('Inkling 2 Small', {'programmieren': 1, 'rechnen': 2, 'codepruefung': 4, 'text': 3}, 'NVIDIA, nur Text; schreibt sehr gute Korrekturen, hält aber Falsches für echt, wenn der Zusammenhang fehlt'),
+    'supervl': ('Nemotron 3.5 Super VL', {'programmieren': 2, 'rechnen': 1, 'listen': 1, 'text': 3}, 'NVIDIA, nur Text; Eignungstest 9 von 9, Codeprüfung früher mit Erfindungen'),
+    'qwen': ('Qwen 4 35B', {'programmieren': 3, 'rechnen': 3, 'text': 3}, 'NVIDIA, nur Text; 1 bis 5 min, bei Geometrie nachrechnen'),
     'mimo': ('MiMo', {'listen': 1}, 'langsam, nur ohne Eile'),
 }
 # Woran man die Art eines Auftrags erkennt, das Eindeutige zuerst
@@ -83,6 +87,28 @@ def vorschlaege(k, zahl=3):
     return r[:zahl]
 
 
+
+BILANZ = P + 'Protokolle/FREIE_BILANZ.csv'; AB_ZAHL = 10; AB_QUOTE = .9; AB_AUFTRAEGE = 3      # Frank [278]: neue Modelle anfangs JEDES Ergebnis prüfen, Stichproben erst, wenn ein Bereich dauerhaft gut ist
+
+
+def bilanz():      # {(Modell, Art): (geprüft, gut)}; die letzten 20 Urteile zählen, damit ein Nachlassen auffällt
+    r = {}
+    for z in lies(BILANZ).split('\n')[1:]:
+        f = z.split(';')
+        if len(f) >= 4: r.setdefault((f[1], f[2]), []).append((f[3] == 'gut', (f[4].split() or ['?'])[0] if len(f) > 4 else '?'))      # erstes Wort der Notiz = Name des Auftrags
+    return {k: (len(v[-20:]), sum(g for g, _ in v[-20:]), len({a for _, a in v})) for k, v in r.items()}
+
+
+def modus(k, a):
+    n, g, v = bilanz().get((k, a), (0, 0, 0)); return 'Stichprobe' if n >= AB_ZAHL and g / n >= AB_QUOTE and v >= AB_AUFTRAEGE else f'JEDES Ergebnis prüfen ({g} von {n} gut, {v} von mindestens {AB_AUFTRAEGE} Aufträgen)'
+
+
+def trage(k, a, urteil, notiz=''):
+    neu = not os.path.exists(BILANZ)
+    with open(BILANZ, 'a', encoding='utf-8') as h:
+        if neu: h.write('Zeit;Modell;Art;Urteil;Notiz\n')
+        h.write(f"{time.strftime('%d.%m.%Y %H:%M')};{k};{a};{'gut' if urteil == 'gut' else 'schlecht'};{notiz.replace(';', ',')[:160]}\n")
+
 _merk = {'seit': {}, 'zeit': 0., 'liste': []}
 
 
@@ -110,6 +136,10 @@ def fuer_waechter():      # für helferwacht.py: höchstens alle 5 min neu gerec
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 4 and sys.argv[1] == 'bilanz': trage(*sys.argv[2:6]); print(sys.argv[2], sys.argv[3], '→', modus(sys.argv[2], sys.argv[3])); sys.exit()
+    if len(sys.argv) > 1 and sys.argv[1] == 'bilanz':
+        for (k, a), (n, g, alle) in sorted(bilanz().items()): print(f"{STAERKEN.get(k, (k,))[0]:20} {a:20} {g:3} von {n:3} gut · {modus(k, a)}")
+        sys.exit()
     if len(sys.argv) > 2 and sys.argv[1] == 'passt':
         a = art(sys.argv[2]); L = lage()
         if not a or not passt(a): print('Art:', a or 'nicht erkannt', '· kein kostenloses Modell bewährt, eigene Kopie oder Opus 5.5 über Gemini-Abo'); sys.exit(1)
