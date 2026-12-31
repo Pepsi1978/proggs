@@ -1,0 +1,13 @@
+{
+ "quelle": "b9301b8cf56023e44a6f810c1618ad8caf9d136e",
+ "plattform": "windows",
+ "titel": "Jarvis: Gradle erkennt neue Versionslog-Einträge trotz Konfigurationscache, APK trägt die richtige Version (1.8.1227)",
+ "quellen": [
+  "mobil"
+ ],
+ "status": "uebersprungen",
+ "grund": "Android-Bauweg; nur Versionslog",
+ "automatisch": true,
+ "host": "Power-PC",
+ "zeit": "2026-12-31T17:29:05+01:00"
+}
