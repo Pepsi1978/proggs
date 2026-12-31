@@ -3556,7 +3556,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         GedaechtnisAnsicht.offen = false
         FunktionenAnsicht.offen = false
         diktatZiel = null; promptDiktat = false; antwortDiktatFeld = null
-        vorleser.stopp()
+        // Beendet laufendes Vorlesen; pausiertes merkt sich der Vorleser und stellt es nach dem Gespräch wieder hin.
+        vorleser.weichen()
         // Kam „Hey Jarvis“ aus einer anderen App, aus dem Hintergrund oder per Kaltstart, beginnt ein neues Gespräch (beim
         // Kaltstart ist womöglich schon das Gespräch eines laufenden Programmierauftrags offen). Das bisherige bleibt
         // gespeichert; arbeitet Jarvis dort noch, landet die Antwort in dessen Datei, der Programmierauftrag läuft weiter.
@@ -3669,6 +3670,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (sprachmodusNr != nr || sprachmodusAktiv) return
             de.frank.jarvis.speech.GespraechsFokus.freigeben()
             if (!nimmtAuf && !holtMikro) de.frank.jarvis.weckwort.Weckwort.mikrofonFreigeben()
+            vorleser.zurueckholen()
         }
         endeTonBereich.launch { kotlinx.coroutines.delay(ENDTON_HALTEN_MS); freigeben() }
         endeTonBereich.launch {

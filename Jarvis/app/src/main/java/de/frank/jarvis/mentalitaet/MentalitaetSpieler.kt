@@ -971,7 +971,8 @@ object MentalitaetSpieler {
     /** Netzfehler auch in der Ursachenkette (verpackt oder als Stimmen-Zeitlimit), dazu die bisherigen Arten. */
     private fun istNetzFehler(fehler: Throwable): Boolean =
         // Ein Stimmen-Zeitlimit nur ohne nutzbares Internet: Bei gutem Netz bleibt es ein Stimmenfehler (übersprungen, nicht endlos wiederholt).
-        (fehler is SyntheseZeitlimit && !de.frank.jarvis.observability.Netzlage.nutzbar()) ||
+        // Lief die Verbindung selbst in ihre Frist, wird der Satz wie bisher geduldig wiederholt.
+        (fehler is SyntheseZeitlimit && (fehler.vomNetz || !de.frank.jarvis.observability.Netzlage.nutzbar())) ||
         // Verpackte Transportfehler nur ohne nutzbares Internet: Bei gutem Netz ist der Anbieter gestört (überspringen, nicht endlos warten).
         (fehler !is SyntheseZeitlimit && de.frank.jarvis.observability.NetzEinordnung.internetTransport(fehler) && !de.frank.jarvis.observability.Netzlage.nutzbar()) ||
         fehler is java.net.SocketException || fehler is java.net.UnknownHostException ||

@@ -58,7 +58,11 @@ class SyntheseFehler(message: String, cause: Throwable? = null) : Exception(mess
  * Ein Zeitlimit wird weder halbiert noch wiederholt, sonst stünde das Vorlesen bei hängender Verbindung
  * minutenlang auf „lädt“ (und das Weckwort bliebe so lange taub). Der Teil wird übersprungen.
  */
-class SyntheseZeitlimit(message: String) : Exception(message, java.net.SocketTimeoutException(message))
+class SyntheseZeitlimit(message: String, netzUrsache: IOException? = null) :
+    Exception(message, java.net.SocketTimeoutException(message).apply { netzUrsache?.let { initCause(it) } }) {
+    /** Die Verbindung selbst lief in ihre Frist (kein eigenes Limit einer Stimme). */
+    val vomNetz: Boolean = netzUrsache != null
+}
 // Die Ursache (SocketTimeoutException) lässt die zentrale Netzeinordnung ([de.frank.jarvis.observability.NetzEinordnung]) die
 // Zeitüberschreitung erkennen: bei schwachem oder fehlendem Internet eine Netzunterbrechung, bei gutem Netz eine Anbieterstörung.
 
@@ -165,7 +169,13 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         } catch (fehler: Exception) {
             if (fehler is kotlinx.coroutines.CancellationException) throw fehler
             // Netzfehler der Hauptstimme (auch nach dem zweiten Versuch): nur die feste Rückfallebene; scheitert auch sie, wiederholt der Vorleser wie bisher.
-            if (fehler is IOException) return (if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, fehler) else null) ?: throw fehler
+            if (fehler is IOException) {
+                val chirp = if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, fehler) else ChirpErgebnis()
+                chirp.datei?.let { return it }
+                // Eine schon ausgeschöpfte Frist nie noch einmal abwarten: Sonst stand ein Absatz bis zu viermal 90 s auf „lädt“.
+                if (chirp.fristVorbei || fehler is java.io.InterruptedIOException) throw SyntheseZeitlimit("Die Stimme hat nicht rechtzeitig geantwortet.", fehler)
+                throw fehler
+            }
             if (!rueckfallFaehig(fehler)) throw fehler
             fehler
         }
@@ -180,11 +190,15 @@ class Synthese(context: Context, private val settings: SecureSettings) {
                 // Auch Netzfehler einer Stufe führen zur nächsten: Sonst wiederholte der Vorleser die ganze Kette samt Hauptstimme.
                 if (!rueckfallFaehig(fehler) && fehler !is IOException) throw fehler
                 if (fehler is SyntheseZeitlimit) zeitlimit = fehler
+                else if (fehler is java.io.InterruptedIOException) zeitlimit = SyntheseZeitlimit("Die Stimme hat nicht rechtzeitig geantwortet.", fehler)
                 Logbuch.netz("Vorlese-Rückfall: Stufe gescheitert", "stufe=${stufe.id} ${fehler.message?.take(120)}")
             }
         }
-        if (chirpNetz) chirpRueckfall(text, haupt, sonder, wahl?.tempo, hauptFehler)?.let { return it }
-        else if (rueckfall && kette.isEmpty()) melde(hauptFehler, "Keine verfügbar (die gewählte Stimme ist selbst Google Chirp 3 HD).", anbieterName(haupt))
+        if (chirpNetz) {
+            val chirp = chirpRueckfall(text, haupt, sonder, wahl?.tempo, hauptFehler)
+            chirp.datei?.let { return it }
+            if (chirp.fristVorbei) zeitlimit = SyntheseZeitlimit("Google Chirp 3 HD hat nicht rechtzeitig geantwortet.")
+        } else if (rueckfall && kette.isEmpty()) melde(hauptFehler, "Keine verfügbar (die gewählte Stimme ist selbst Google Chirp 3 HD).", anbieterName(haupt))
         // Hat eine Stufe schon ihre Frist abgewartet, wird der Teil übersprungen statt halbiert und die Kette erneut abgewartet.
         throw if (hauptFehler is SyntheseFehler) zeitlimit ?: hauptFehler else hauptFehler
     }
@@ -192,9 +206,9 @@ class Synthese(context: Context, private val settings: SecureSettings) {
     /**
      * Feste Rückfallebene: liest den ganzen Absatz mit Google Chirp 3 HD (nur bezahlter Google-Cloud-Schlüssel), mit kurzer
      * Frist ([CHIRP_FRIST_MS]), damit ein Ausfall Vorlesen und Weckwort nicht noch länger aufhält.
-     * Bei einer Gemini-Hauptstimme dieselbe Stimme bei Chirp, sonst die eingestellte Google-Stimme. null = gescheitert.
+     * Bei einer Gemini-Hauptstimme dieselbe Stimme bei Chirp, sonst die eingestellte Google-Stimme.
      */
-    private suspend fun chirpRueckfall(text: String, haupt: String, sonder: String?, sonderTempo: Float?, grund: Exception): File? {
+    private suspend fun chirpRueckfall(text: String, haupt: String, sonder: String?, sonderTempo: Float?, grund: Exception): ChirpErgebnis {
         val g = TtsProvider.GOOGLE_CLOUD.id
         val gemini = haupt == TtsProvider.GEMINI_FLASH.id || haupt == TtsProvider.GEMINI_LITE.id
         val stimme = when {
@@ -207,14 +221,14 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         if (settings.googleTtsApiKey.isBlank()) {
             Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "kein Google-Cloud-Schlüssel hinterlegt; $anlass")
             melde(grund, "Nein: Für Google Chirp 3 HD ist kein Google-Cloud-Schlüssel hinterlegt.", name)
-            return null
+            return ChirpErgebnis()
         }
         val fehler: Exception = try {
             val datei = withTimeoutOrNull(CHIRP_FRIST_MS) { google(text, stimme, sonderTempo ?: settings.ttsTempo(g), ohneWarten = true) }
             if (datei != null) {
                 Logbuch.sprache("Rückfallebene Chirp 3 HD genutzt", "stimme=$stimme zeichen=${text.length} $anlass")
                 melde(grund, "Ja, vollständig mit Google Chirp 3 HD vorgelesen.", name)
-                return alsRueckfall(datei)
+                return ChirpErgebnis(alsRueckfall(datei))
             }
             SyntheseZeitlimit("Google Chirp 3 HD hat nicht binnen ${CHIRP_FRIST_MS / 1000} s geantwortet.")
         } catch (c: kotlinx.coroutines.CancellationException) {
@@ -225,8 +239,11 @@ class Synthese(context: Context, private val settings: SecureSettings) {
         Logbuch.netz("Rückfallebene Chirp 3 HD gescheitert", "${fehler.javaClass.simpleName}: ${fehler.message?.take(120)}")
         // Reine Netzfehler (kein Netz) meldet der Vorleser selbst, wenn auch sein Wiederholversuch scheitert.
         if (fehler !is IOException) melde(grund, "Nein, auch Google Chirp 3 HD scheiterte: ${fehler.message?.take(120)}", name)
-        return null
+        return ChirpErgebnis(fristVorbei = fehler is SyntheseZeitlimit || fehler is java.io.InterruptedIOException)
     }
+
+    /** [datei] null = gescheitert; [fristVorbei]: Chirp hat dabei seine Frist schon ausgeschöpft. */
+    private class ChirpErgebnis(val datei: File? = null, val fristVorbei: Boolean = false)
 
     /**
      * Meldet das Scheitern einer Stimme. Netzartige Ursachen (Transportfehler, Zeitüberschreitung) gehen über die zentrale Einordnung
@@ -879,12 +896,22 @@ class Synthese(context: Context, private val settings: SecureSettings) {
 
     private fun neueDatei(endung: String): File {
         val verzeichnis = File(appContext.cacheDir, "vorlesen").apply { mkdirs() }
-        return File(verzeichnis, "absatz_${UUID.randomUUID()}.$endung")
+        return File(verzeichnis, "$eigenePraefix${UUID.randomUUID()}.$endung")
     }
 
-    /** Räumt alle Zwischendateien weg, die eine beendete Wiedergabe hinterlassen hat. */
+    /**
+     * Den Zwischenordner teilen sich Vorleser, Mentalität, Erinnerungen und Atemstimme. Jede Instanz kennzeichnet ihre Dateien, damit
+     * ein Stopp des Vorlesers keinen fertigen Satz der anderen löscht.
+     */
+    private val eigenePraefix = "absatz_${UUID.randomUUID().toString().take(8)}_"
+
+    /** Räumt die eigenen Zwischendateien weg, die eine beendete Wiedergabe hinterlassen hat, dazu Verwaistes früherer App-Starts. */
     fun raeumeAuf() {
-        runCatching { File(appContext.cacheDir, "vorlesen").listFiles()?.forEach(File::delete) }
+        val verwaist = System.currentTimeMillis() - VERWAIST_MS
+        runCatching {
+            // „in“ statt Anfang: Eine per Rückfall erzeugte Datei trägt noch [RUECKFALL_PRAEFIX] davor.
+            File(appContext.cacheDir, "vorlesen").listFiles()?.forEach { if (eigenePraefix in it.name || it.lastModified() < verwaist) it.delete() }
+        }
     }
 
     private suspend fun Call.warte(): Response = suspendCancellableCoroutine { fortsetzung ->
@@ -903,6 +930,8 @@ class Synthese(context: Context, private val settings: SecureSettings) {
     private companion object {
         const val SPRACHAUSGABE = "Sprachausgabe"
         const val RUECKFALL_PRAEFIX = "rueckfall_"
+        /** Ältere Zwischendateien gehören keiner laufenden Wiedergabe mehr. */
+        const val VERWAIST_MS = 24 * 60 * 60_000L
         const val CHIRP_FRIST_MS = 25_000L
         const val NETZ_ZWEITER_VERSUCH_MS = 1_500L
         const val GOOGLE_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"

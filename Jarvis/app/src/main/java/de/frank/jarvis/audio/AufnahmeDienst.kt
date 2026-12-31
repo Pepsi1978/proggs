@@ -89,7 +89,7 @@ class AufnahmeDienst : Service() {
     companion object {
         private const val TAG = "Aufnahme"
         private const val KANAL = "jarvis_aufnahme"
-        private const val HINWEIS_ID = 4310
+        private const val HINWEIS_ID = 4311 // 4310 gehört der Installationsfrage (InstallFrageDienst)
 
         /** Läuft gerade eine von Hand gestartete Aufnahme? Der Dienst beendet sich, sobald das false wird. */
         private val aktiv = MutableStateFlow(false)

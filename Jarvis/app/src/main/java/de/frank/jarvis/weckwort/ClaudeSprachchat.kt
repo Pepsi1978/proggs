@@ -167,11 +167,22 @@ internal object ClaudeSprachchat {
     /** Ende der letzten fremden Aufnahme (Claude hört zu); „nie“ darf nicht als kürzlich gelten. */
     @Volatile private var fremdZuletzt = Long.MIN_VALUE / 2
     @Volatile private var fremdVorher = false
+    /**
+     * Lief zur letzten fremden Aufnahme Androids Gesprächsmodus? Claude hält ihn vom Anfang bis zum Ende eines Sprachgesprächs (am
+     * 31.12.2026 am Fold im Audio-Protokoll nachgesehen). Dann zeigt er das Ende sicher an, auch wenn danach Musik anläuft.
+     */
+    @Volatile private var imGespraechsmodus = false
+    @Volatile private var audioDienst: AudioManager? = null
     private val beobachter = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
             val fremd = configs.any { !EigeneAufnahmen.eigen(it.clientAudioSessionId) }
             // Nimmt Jarvis selbst auf (auch über Androids Spracherkennung), ist die Zuordnung unsicher: nicht stempeln.
-            if ((fremd || fremdVorher) && !Weckwort.belegt.value) fremdZuletzt = SystemClock.elapsedRealtime()
+            if ((fremd || fremdVorher) && !Weckwort.belegt.value) {
+                fremdZuletzt = SystemClock.elapsedRealtime()
+                // Claude schaltet den Modus kurz nach Beginn der Aufnahme ein: Nur ein neuer Beginn setzt das Zeichen zurück.
+                if (audioDienst?.mode.let { it != null && it != AudioManager.MODE_NORMAL }) imGespraechsmodus = true
+                else if (fremd && !fremdVorher) imGespraechsmodus = false
+            }
             fremdVorher = fremd
         }
     }
@@ -181,7 +192,8 @@ internal object ClaudeSprachchat {
     fun beobachten(context: Context) {
         if (beobachtet) return
         beobachtet = true
-        runCatching { context.getSystemService(AudioManager::class.java).registerAudioRecordingCallback(beobachter, null) }
+        audioDienst = context.getSystemService(AudioManager::class.java)
+        runCatching { requireNotNull(audioDienst).registerAudioRecordingCallback(beobachter, null) }
             .onFailure { beobachtet = false }
     }
 
@@ -192,9 +204,12 @@ internal object ClaudeSprachchat {
     private fun fremdeAufnahme(audio: AudioManager) =
         audio.activeRecordingConfigurations.any { !EigeneAufnahmen.eigen(it.clientAudioSessionId) }
 
-    /** Claude hat eben noch zugehört und spricht jetzt: Das Mikrofon ist kurz frei, die Antwort läuft als Wiedergabe. */
-    private fun antwortet(audio: AudioManager) =
-        SystemClock.elapsedRealtime() - fremdZuletzt < ANTWORT_MS && audio.activePlaybackConfigurations.any { spielt(it) }
+    /**
+     * Claude hat eben noch zugehört und spricht jetzt: Das Mikrofon ist kurz frei, die Antwort läuft als Wiedergabe. Im Gesprächsmodus
+     * entscheidet allein er; nur ohne ihn zählt jede Wiedergabe, sonst hielte Musik nach dem Gespräch die Weckwörter bis zu 60 s taub.
+     */
+    private fun antwortet(audio: AudioManager) = SystemClock.elapsedRealtime() - fremdZuletzt < ANTWORT_MS &&
+        (if (imGespraechsmodus) audio.mode != AudioManager.MODE_NORMAL else audio.activePlaybackConfigurations.any { spielt(it) })
 
     /**
      * Android führt in dieser Liste auch ruhende Player (Tastentöne, SoundPools „idle“, gestoppte MediaPlayer). Bis 1.8.1133 galt
@@ -220,6 +235,7 @@ internal object ClaudeSprachchat {
             // Holt Jarvis selbst das Mikrofon (Gespräch per Taste), gehört das Lauschen danach wieder Jarvis.
             if (Weckwort.belegt.value) break
             val jetzt = SystemClock.elapsedRealtime()
+            if (audio.mode != AudioManager.MODE_NORMAL && fremdeAufnahme(audio)) imGespraechsmodus = true
             if (fremdeAufnahme(audio) || audio.mode != AudioManager.MODE_NORMAL || antwortet(audio)) spur = jetzt
             // Sicherer Ausgang: ein hängender Zustand ließe sonst auch „Hey Jarvis“ taub.
             if (jetzt - spur >= HALTEN_MS || jetzt - beginn >= HOECHSTENS_MS) break

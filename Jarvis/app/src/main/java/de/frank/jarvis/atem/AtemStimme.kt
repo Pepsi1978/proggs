@@ -108,7 +108,7 @@ object AtemStimme {
 
     private suspend fun erzeuge(app: Context, text: String, zielFuer: ((File) -> File)? = null): Clip? {
         val s = einstellungen(app)
-        // Zwei Versuche: Räumt der Vorleser seinen Zwischenordner genau zwischen Erzeugen und Kopieren leer, fehlt die Datei.
+        // Zwei Versuche: Leert Android den Zwischenspeicher genau zwischen Erzeugen und Kopieren, fehlt die Datei.
         repeat(2) { versuch ->
             val ergebnis = runCatching {
                 val roh = synthese(app).synthetisiere(text)

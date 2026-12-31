@@ -26,6 +26,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +74,18 @@ class Vorleser(
     private val _stand = MutableStateFlow(VorleseStand())
     val stand: StateFlow<VorleseStand> = _stand.asStateFlow()
 
+    /** Ein Einschub spricht oder kommt gleich: Dann ist Jarvis zu hören, obwohl der Stand „pausiert“ zeigt. */
+    private val _einschubLaeuft = MutableStateFlow(false)
+
+    /** Jarvis' Stimme ist zu hören oder kommt gleich. Angehaltenes Vorlesen ist still und kann das Weckwort nicht selbst auslösen. */
+    val hoerbar: Flow<Boolean> = combine(_stand, _einschubLaeuft) { s, einschub -> istHoerbar(s.zustand, einschub) }
+    val istHoerbar: Boolean get() = istHoerbar(_stand.value.zustand, _einschubLaeuft.value)
+    private fun istHoerbar(zustand: VorleseZustand, einschub: Boolean) = when (zustand) {
+        VorleseZustand.AUS -> false
+        VorleseZustand.PAUSIERT -> einschub
+        VorleseZustand.LAEDT, VorleseZustand.SPRICHT -> true
+    }
+
     private var laufenderJob: Job? = null
 
     /**
@@ -82,6 +96,8 @@ class Vorleser(
     private val laufNummer = java.util.concurrent.atomic.AtomicLong(0)
     private var spieler: MediaPlayer? = null
     private var fokusAnfrage: AudioFocusRequest? = null
+    /** Kennzeichen der gültigen Anfrage: Meldungen an eine abgelöste zählen nicht. */
+    private var fokusKennung: Any? = null
 
     /** Wurde wegen eines Anrufs pausiert — danach wird von allein fortgesetzt. */
     private var pausiertDurchFokus = false
@@ -95,6 +111,8 @@ class Vorleser(
      * die Absatz-Pipeline wartet: So geht es nach der letzten Antwort an genau derselben Stelle weiter. Nur auf dem Hauptfaden.
      */
     private val rueckfrageHalt = HashMap<String, android.app.AlarmManager.OnAlarmListener>()
+    /** Ablauf jedes Halts nach der Wanduhr, damit er ein Gespräch dazwischen übersteht ([weichen]). */
+    private val haltBis = HashMap<String, Long>()
 
     /** Die Frist nach der Wanduhr: Ein Handler bliebe im Tiefschlaf stehen, und während des Halts hält kein Player das Gerät wach. */
     private val fristWecker = appContext.getSystemService(android.app.AlarmManager::class.java)
@@ -119,6 +137,19 @@ class Vorleser(
     private class Danach(val quelle: String, val titel: String, val text: String)
     private val nachDemHalt = ArrayDeque<Danach>()
 
+    /** Was gerade gelesen wird und bis wohin; [davor]: der noch sprechende Vorgänger, an den es sich anschließt. Nur auf dem Hauptfaden. */
+    private class Lesung(val quelle: String, val titel: String, val absaetze: List<String>, val pauseMs: Long, val wahl: StimmWahl?, var davor: Lesung? = null) {
+        private var absatz = 0
+        fun beginnt(index: Int) { absatz = index; davor = null }
+        fun rest(): List<String> = davor?.rest().orEmpty() + absaetze.drop(absatz)
+    }
+    private var lesung: Lesung? = null
+
+    /** Angehaltenes Vorlesen, das einem Gespräch gewichen ist. [vonHand]: Frank hat es pausiert; sonst stand es nur wegen einer Rückfrage. */
+    private class Gemerkt(val lesung: Lesung, val absaetze: List<String>, val vonHand: Boolean, val fristen: HashMap<String, Long>, val danach: List<Danach>)
+    private var gemerkt: Gemerkt? = null
+    private var rueckkehr: Job? = null
+
     /** Quelle einer stehenden Ansage, die inzwischen erledigt ist ([beende]): Nach dem Halt endet sie, statt weiterzusprechen. Nur auf dem Hauptfaden. */
     private var verworfen: String? = null
 
@@ -141,6 +172,8 @@ class Vorleser(
             stopp()
             return
         }
+        // Dasselbe noch einmal ausdrücklich gestartet: Die gemerkte alte Stelle ist damit überholt.
+        if (gemerkt?.lesung?.quelle == quelle) gemerkt = null
         // Beim Wechsel auf eine andere Idee bleibt der Dienst stehen und wird gleich darauf
         // nur aktualisiert. Ihn zu beenden und im selben Atemzug neu zu starten, brachte die
         // App zum Absturz (ForegroundServiceDidNotStartInTimeException).
@@ -164,14 +197,9 @@ class Vorleser(
         // Gesprächsantworten und Ansagen: kurzer Atem und nur vorübergehender Tonfokus.
         val kurz = quelle.startsWith("gespraech:") || quelle.startsWith("abfahrt:") || quelle.startsWith("ansage:") || quelle.startsWith("agent:") || quelle == "probe"
         val pauseMs = if (kurz) KURZE_PAUSE_MS else ABSATZ_PAUSE_MS
-        // Exklusiv nur bei Gesprächsantworten: Solange Jarvis antwortet, spielt Android keine Hinweistöne (etwa die Claude-App beim
-        // Start eines Programmierauftrags); die Meldungen erscheinen trotzdem, nur stumm. Längeres (Auswertung, Agent, Ablage) nicht,
-        // es soll nicht minutenlang jeden Hinweiston schlucken. Ein ablaufender Timer beendet die Antwort (Timer.abgelaufen).
-        fokusArt = when {
-            quelle.startsWith("ablage:") -> AudioManager.AUDIOFOCUS_GAIN
-            quelle.startsWith("gespraech:") -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
-            else -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-        }
+        fokusArt = fokusArtFuer(quelle)
+        val meineLesung = Lesung(quelle, titel, absaetze, pauseMs, wahl)
+        lesung = meineLesung
         VorleseDienst.starten(appContext)
         IdeenLog.info(
             "Vorleser",
@@ -184,11 +212,83 @@ class Vorleser(
         val meinLauf = laufNummer.incrementAndGet()
         starteLauf(meinLauf, text.length, absaetze.size) {
             do {
-                if (synthese.kannVorausschauen(wahl)) pipelineMitVorausschau(absaetze, pauseMs, wahl) else reihum(absaetze, pauseMs)
+                if (synthese.kannVorausschauen(wahl)) pipelineMitVorausschau(absaetze, pauseMs, wahl, lesung = meineLesung) else reihum(absaetze, pauseMs, meineLesung)
                 // Derselbe abbrechbare Auftrag bleibt samt Dienst über alle Runden aktiv.
                 if (wiederholen) delay(ABSATZ_PAUSE_MS)
             } while (wiederholen)
         }
+    }
+
+    /**
+     * Exklusiv nur bei Gesprächsantworten: Solange Jarvis antwortet, spielt Android keine Hinweistöne (etwa die Claude-App beim
+     * Start eines Programmierauftrags); die Meldungen erscheinen trotzdem, nur stumm. Längeres (Auswertung, Agent, Ablage) nicht,
+     * es soll nicht minutenlang jeden Hinweiston schlucken. Ein ablaufender Timer beendet die Antwort (Timer.abgelaufen).
+     */
+    private fun fokusArtFuer(quelle: String): Int = when {
+        quelle.startsWith("ablage:") -> AudioManager.AUDIOFOCUS_GAIN
+        quelle.startsWith("gespraech:") -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+        else -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+    }
+
+    /**
+     * Ein Gespräch beginnt und braucht Stimme und Mikrofon. Angehaltenes Vorlesen geht dabei nicht verloren: [zurueckholen] stellt
+     * es danach am Anfang des angehaltenen Absatzes wieder hin. Laufendes Vorlesen endet wie bisher. Nur auf dem Hauptfaden.
+     */
+    fun weichen() {
+        rueckkehr?.cancel()
+        val l = lesung
+        if (_stand.value.zustand == VorleseZustand.PAUSIERT && l != null && verworfen == null && NUR_FUER_DEN_MOMENT.none(l.quelle::startsWith)) {
+            val rest = l.rest()
+            if (rest.isNotEmpty()) gemerkt = Gemerkt(l, rest, pausiert, HashMap(haltBis), nachDemHalt.toList())
+        }
+        stopp()
+    }
+
+    /** Das Gespräch ist vorbei: Ein dafür gewichenes Vorlesen steht wieder angehalten da, sobald nichts anderes mehr spricht. */
+    fun zurueckholen() {
+        haupt.post {
+            if (gemerkt == null) return@post
+            rueckkehr?.cancel()
+            rueckkehr = bereich.launch {
+                while (true) {
+                    _stand.first { it.zustand == VorleseZustand.AUS }
+                    // Zwischen dem ersten Satz einer Antwort und ihrem Rest steht der Zustand kurz auf „aus“.
+                    if (vorabQuelle == null) break
+                    delay(AUFNAHME_PRUEF_MS)
+                }
+                val g = gemerkt ?: return@launch
+                gemerkt = null
+                stelleWiederHin(g)
+            }
+        }
+    }
+
+    private fun stelleWiederHin(g: Gemerkt) {
+        val l = Lesung(g.lesung.quelle, g.lesung.titel, g.absaetze, g.lesung.pauseMs, g.lesung.wahl)
+        lesung = l
+        pausiert = g.vonHand
+        unterbrochen = !g.vonHand
+        zustandVorPause = VorleseZustand.LAEDT
+        _stand.value = VorleseStand(
+            zustand = VorleseZustand.PAUSIERT, quelle = l.quelle, titel = l.titel, absatzNummer = 1,
+            absaetzeGesamt = l.absaetze.size, absatzText = l.absaetze.first(), fehler = _stand.value.fehler,
+        )
+        fokusArt = fokusArtFuer(l.quelle)
+        nachDemHalt.addAll(g.danach)
+        VorleseDienst.starten(appContext)
+        VorleseDienst.aktualisiere(appContext, l.titel, 1, l.absaetze.size, pausiert = true)
+        laufBeginn = System.currentTimeMillis()
+        ersterTonGemessen = true
+        Logbuch.sprache("Angehaltenes Vorlesen wieder da", "absaetze=${l.absaetze.size} ${if (g.vonHand) "pausiert" else "nach Rückfrage"}")
+        starteLauf(laufNummer.incrementAndGet(), l.absaetze.sumOf { it.length }, l.absaetze.size) {
+            // Erst beim Weiterlesen erzeugen: Solange es steht, wird keine Stimme auf Vorrat verbraucht.
+            warteSolangePausiert()
+            if (synthese.kannVorausschauen(l.wahl)) pipelineMitVorausschau(l.absaetze, l.pauseMs, l.wahl, lesung = l) else reihum(l.absaetze, l.pauseMs, l)
+        }
+        // Noch offene Rückfragen halten es weiter an; ist inzwischen alles beantwortet, läuft es wie nach jeder Rückfrage von selbst weiter.
+        val jetzt = System.currentTimeMillis()
+        g.fristen.filterValues { it > jetzt }.forEach { (kennung, bis) -> anhalten(kennung, bis / 1000) }
+        haupt.post { haltNeuBewerten() }
     }
 
     /** Der Rahmen eines Vorlese-Laufs: Nur der jeweils jüngste Lauf setzt den Zustand und räumt auf. */
@@ -226,7 +326,8 @@ class Vorleser(
     private fun raeumeLaufAuf() {
         gibFokusFrei()
         VorleseDienst.beenden(appContext)
-        synthese.raeumeAuf()
+        // Ein Einschub nutzt dieselbe Stimme: Seine Datei darf das Ende des Vorlesens nicht mitnehmen.
+        if (einschuebe == 0) synthese.raeumeAuf()
     }
 
     /** Quelle und gesprochener Text des vorab gelesenen ersten Satzes; ein Stopp oder neues Vorlesen löscht die Quelle. */
@@ -311,6 +412,8 @@ class Vorleser(
         val vorher = laufenderJob?.takeIf { it.isActive }
         vorgaenger.removeAll { !it.isActive }
         vorher?.let { vorgaenger += it }
+        val meineLesung = Lesung(quelle, titel, absaetze, KURZE_PAUSE_MS, null, davor = lesung.takeIf { vorher != null })
+        lesung = meineLesung
         val zustand = when {
             pausiert -> VorleseZustand.PAUSIERT
             unterbrochen -> VorleseZustand.PAUSIERT
@@ -338,8 +441,8 @@ class Vorleser(
             }
             when {
                 absaetze.isEmpty() -> { vorher?.join(); nachholenWennNoetig() }
-                synthese.kannVorausschauen(null) -> pipelineMitVorausschau(absaetze, KURZE_PAUSE_MS, null, vorher, nachholenWennNoetig)
-                else -> { vorher?.join(); nachholenWennNoetig(); reihum(absaetze, KURZE_PAUSE_MS) }
+                synthese.kannVorausschauen(null) -> pipelineMitVorausschau(absaetze, KURZE_PAUSE_MS, null, vorher, nachholenWennNoetig, meineLesung)
+                else -> { vorher?.join(); nachholenWennNoetig(); reihum(absaetze, KURZE_PAUSE_MS, meineLesung) }
             }
         }
     }
@@ -362,7 +465,7 @@ class Vorleser(
     private class Auftrag(val text: String, val ergebnis: Deferred<Result<List<File>>>)
 
     /** Alle Anbieter erzeugen vorab (Edge inzwischen auch) — hier greift die Vorausschau. */
-    private suspend fun pipelineMitVorausschau(absaetze: List<String>, pauseMs: Long, wahl: StimmWahl?, vorlauf: Job? = null, nachVorlauf: (suspend () -> Unit)? = null) = coroutineScope {
+    private suspend fun pipelineMitVorausschau(absaetze: List<String>, pauseMs: Long, wahl: StimmWahl?, vorlauf: Job? = null, nachVorlauf: (suspend () -> Unit)? = null, lesung: Lesung? = null) = coroutineScope {
         // Je Absatz ein oder (beim ersten) zwei Teile, die ohne Pause hintereinander laufen.
         val inArbeit = HashMap<Int, List<Auftrag>>()
 
@@ -411,6 +514,7 @@ class Vorleser(
                 if (!angekuendigt) {
                     angekuendigt = true
                     beauftrage(index + VORAUSSCHAU + 1)
+                    lesung?.beginnt(index)
                     warteSolangePausiert()
                     _stand.value = _stand.value.copy(
                         zustand = VorleseZustand.SPRICHT,
@@ -518,11 +622,12 @@ class Vorleser(
     @Volatile private var letzterGrund: Throwable? = null
 
     /** Rückfall für Stimmen ohne Vorab-Erzeugung: Absatz für Absatz über den vorhandenen Player. */
-    private suspend fun reihum(absaetze: List<String>, pauseMs: Long) {
+    private suspend fun reihum(absaetze: List<String>, pauseMs: Long, lesung: Lesung) {
         // Auch hier den Tonfokus holen — sonst liest die Stimme während eines Anrufs einfach weiter.
         holeFokus()
         var fehlgeschlagen = 0
         absaetze.forEachIndexed { index, absatz ->
+            lesung.beginnt(index)
             warteSolangePausiert()
             _stand.value = _stand.value.copy(
                 zustand = VorleseZustand.SPRICHT,
@@ -668,9 +773,11 @@ class Vorleser(
         val ablauf = android.app.AlarmManager.OnAlarmListener { freigeben(kennung) }
         rueckfrageHalt[kennung] = ablauf
         val rest = if (bisSekunden > 0) bisSekunden * 1000 - System.currentTimeMillis() else HALT_HOECHSTENS_MS
+        val endet = System.currentTimeMillis() + rest.coerceIn(HALT_MINDESTENS_MS, HALT_HOECHSTENS_MS)
+        haltBis[kennung] = endet
         fristWecker?.set(
             android.app.AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + rest.coerceIn(HALT_MINDESTENS_MS, HALT_HOECHSTENS_MS),
+            endet,
             "jarvis:vorlesen-halt",
             ablauf,
             haupt,
@@ -684,6 +791,9 @@ class Vorleser(
 
     /** Diese Rückfrage ist erledigt: War sie die letzte, läuft das Vorlesen an derselben Stelle weiter. */
     fun freigeben(kennung: String) = haupt.post {
+        haltBis.remove(kennung)
+        // Während eines Gesprächs beantwortet: Das gewichene Vorlesen muss danach nicht mehr darauf warten.
+        gemerkt?.fristen?.remove(kennung)
         val frist = rueckfrageHalt.remove(kennung) ?: return@post
         fristWecker?.cancel(frist)
         haltNeuBewerten()
@@ -691,6 +801,7 @@ class Vorleser(
 
     /** Frank hat das Rückfragen-Fenster geschlossen, ohne zu antworten: Er will jetzt nicht, das Vorlesen läuft weiter. */
     fun alleFreigeben() = haupt.post {
+        gemerkt?.fristen?.clear()
         if (rueckfrageHalt.isEmpty()) return@post
         haltLeeren()
         haltNeuBewerten()
@@ -699,6 +810,7 @@ class Vorleser(
     private fun haltLeeren() {
         rueckfrageHalt.values.forEach { fristWecker?.cancel(it) }
         rueckfrageHalt.clear()
+        haltBis.clear()
         if (unterbrochen) letzterHaltEnde = System.currentTimeMillis()
         unterbrochen = einschuebe > 0
     }
@@ -771,6 +883,7 @@ class Vorleser(
      */
     suspend fun einschub(rohText: String, wahl: StimmWahl? = null) {
         val lauf = withContext(Dispatchers.Main) {
+            _einschubLaeuft.value = true
             // Kein Halt mehr (Frank hat das Fenster geschlossen), aber es läuft etwas: Es steht nur für diese Ansage.
             if (!unterbrochen && !pausiert && _stand.value.zustand != VorleseZustand.AUS) tonAnhalten()
             einschuebe++
@@ -797,6 +910,8 @@ class Vorleser(
                     haltNeuBewerten()
                     // Der Einschub hat den Fokus selbst geholt, wenn kein Vorlesen mehr da ist: Sonst bliebe fremde Musik still.
                     if (einschuebe == 0 && _stand.value.zustand == VorleseZustand.AUS) gibFokusFrei()
+                    // Zuletzt: Läuft das Vorlesen gleich weiter, bleibt es ohne Lücke hörbar und das Weckwort springt nicht kurz an.
+                    _einschubLaeuft.value = einschuebe > 0
                 }
             }.also { if (it.isActive) einschubLaeufe += it }
         }
@@ -848,6 +963,7 @@ class Vorleser(
         vorgaenger.clear()
         laufenderJob?.cancel()
         laufenderJob = null
+        lesung = null
         pausiert = false
         verworfen = null
         nachDemHalt.clear()
@@ -863,7 +979,7 @@ class Vorleser(
             gibFokusFrei()
             VorleseDienst.beenden(appContext)
         }
-        // Die Zwischendateien des abgebrochenen Laufs sind hier noch die einzigen im Ordner —
+        // Von den eigenen Zwischendateien gibt es hier nur die des abgebrochenen Laufs —
         // der neue Lauf legt seine erst danach an.
         synthese.raeumeAuf()
         _stand.value = VorleseStand()
@@ -884,8 +1000,13 @@ class Vorleser(
      *   bis Frank auf Weiter tippt.
      */
     private fun fordereFokusAn(): Boolean {
-        if (fokusAnfrage != null) return true
+        val bisher = fokusAnfrage
+        // Wechselt nur der Inhalt (Ansage → Gesprächsantwort), bleibt der Fokus; braucht der neue eine andere Art, wird er neu angefragt.
+        if (bisher != null && bisher.focusGain == fokusArt) return true
+        val kennung = Any()
         val zuhoerer = AudioManager.OnAudioFocusChangeListener { aenderung ->
+            // Von einer eigenen neueren Anfrage abgelöst: Android meldet das der alten als Verlust, es ist aber kein fremder Ton.
+            if (fokusKennung !== kennung) return@OnAudioFocusChangeListener
             when (aenderung) {
                 // Ein kurzer Ton einer anderen App (Hinweiston, der den Fokus mit Leiserstellen will): nicht anhalten, Android stellt
                 // die Stimme dafür selbst kurz leiser. Sonst brach jeder fremde Piepton das Vorlesen ab.
@@ -925,7 +1046,11 @@ class Vorleser(
             .build()
         // Vor der Anfrage merken, damit gibFokusFrei sie in jedem Fall wieder abmeldet.
         fokusAnfrage = anfrage
-        return when (audioManager?.requestAudioFocus(anfrage)) {
+        fokusKennung = kennung
+        val ergebnis = audioManager?.requestAudioFocus(anfrage)
+        // Erst nach der neuen Anfrage abmelden: So läuft fremde Musik dazwischen nicht kurz an.
+        bisher?.let { audioManager?.abandonAudioFocusRequest(it) }
+        return when (ergebnis) {
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 // Das System meldet AUDIOFOCUS_GAIN später, der Zuhörer setzt dann fort.
                 IdeenLog.info("Vorleser", "fordereFokusAn", "Tonfokus verzögert")
@@ -966,6 +1091,9 @@ class Vorleser(
 
         /** Wartezeit vor dem Wiederholversuch nach einem Netzfehler. */
         private const val NETZ_WIEDERHOLUNG_MS = 500L
+
+        /** Ansagen und Hörproben: nach einem Gespräch veraltet, sie kehren nicht zurück ([weichen]). */
+        private val NUR_FUER_DEN_MOMENT = listOf("ansage:", "abfahrt:", "probe")
 
         /** Wie oft nachgesehen wird, ob die Aufnahme zu Ende ist, auf die das Vorlesen wartet. */
         private const val AUFNAHME_PRUEF_MS = 500L

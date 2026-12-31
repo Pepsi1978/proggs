@@ -142,6 +142,17 @@ object SprechText {
         "s" to "Sekunde",
     )
 
+    /** „Version 1.8“, „v2.1.84“: Mit diesem Wort davor ist eine Punktfolge nie ein Datum und nie eine große Zahl. */
+    private val VERSION_GENANNT = Regex("""(?i)\b(version:?\s+|v(?=\d))(\d+(?:\.\d+)+)""")
+    /** „1.8.1223“, „10.8.0.7“: drei und mehr Zahlen mit Punkten, die kein Datum sind. */
+    private val PUNKTFOLGE = Regex("""(?<![\d.])\d+(?:\.\d+){2,}""")
+    /** „1.500“, „1.234.567“ */
+    private val TAUSENDER = Regex("""(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?!\.?\d)""")
+    /** „12.5.“, „12.05.2026“, „31.12.26“; ein angehängter Zahlenrest („1.8.633“) ist kein Datum. */
+    private val DATUM = Regex("""(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:(\d{4})(?!\.?\d)|(?<=\d{2}\.\d{2}\.)(\d{2})(?!\.?\d)|(?!\d))""")
+    /** „14:30“, „14:30 Uhr“, „14.30 Uhr“; mit Punkt nur, wenn „Uhr“ folgt. */
+    private val UHRZEIT = Regex("""(?<![\d.:])(\d{1,2})(?::(\d{2})(?![\d:])(?:\s*Uhr\b)?|\.(\d{2})\s*Uhr\b)""")
+
     /** „10 min.“ hinter einer Zahl sind Minuten, nicht „mindestens“. */
     private val MINUTEN_MIT_PUNKT = Regex("""(\d)\s*min\.""")
 
@@ -202,7 +213,8 @@ object SprechText {
         // Aufräumen: Mehrfachzeichen, doppelte Satzzeichen, Absätze bleiben erhalten.
         text = text.replace(Regex("[ \\t]+"), " ")
         text = text.replace(Regex("([!?.])\\1{1,}"), "$1")
-        text = text.replace(Regex(" ?([.,!?;:]) ?"), "$1 ")
+        // Zwischen zwei Ziffern gehört der Punkt zur Zahl („3.5“, „16:9“): kein Leerzeichen, sonst liest die Stimme zwei Zahlen.
+        text = text.replace(Regex("(?<=\\d)([.:])(?=\\d)| ?([.,!?;:]) ?")) { it.groupValues[1].ifEmpty { it.groupValues[2] + " " } }
         text = text.replace(Regex("([.,!?;:])(?:\\s*\\1)+"), "$1")
         text = text.replace(Regex(",\\s*\\."), ".")
         text = text.replace(Regex("\\n{3,}"), "\n\n")
@@ -238,12 +250,17 @@ object SprechText {
             "$zahl ${PRO_WORT[treffer.groupValues[2]]} pro ${PRO_WORT[treffer.groupValues[3]]}"
         }
 
+        // Version 1.8.1223 → Version 1 Punkt 8 Punkt 1223. Vor Datum und Tausenderpunkten.
+        text = VERSION_GENANNT.replace(text) { it.groupValues[1] + it.groupValues[2].replace(".", " Punkt ") }
+
         // 12.5. oder 12.05.2026 → zwölfter Mai (zweitausendsechsundzwanzig)
-        text = Regex("""\b(\d{1,2})\.(\d{1,2})\.(\d{4})?""").replace(text) { treffer ->
+        text = DATUM.replace(text) { treffer ->
             val tag = treffer.groupValues[1].toIntOrNull() ?: return@replace treffer.value
             val monat = treffer.groupValues[2].toIntOrNull() ?: return@replace treffer.value
             if (tag !in 1..31 || monat !in 1..12) return@replace treffer.value
-            val jahr = treffer.groupValues[3]
+            val jahr = treffer.groupValues[3].ifEmpty { treffer.groupValues[4] }
+            // „1.8.1223“ ohne das Wort „Version“: Tag und Monat einstellig und kein Jahr unserer Zeit, also eine Versionsnummer.
+            if (jahr.length == 4 && jahr < "1900" && treffer.groupValues[1].length == 1 && treffer.groupValues[2].length == 1) return@replace treffer.value
             buildString {
                 append(ordnungszahl(tag))
                 append(' ')
@@ -255,10 +272,14 @@ object SprechText {
             }
         }
 
-        // 14:30 → vierzehn Uhr dreissig
-        text = Regex("""\b(\d{1,2}):(\d{2})\b""").replace(text) { treffer ->
+        // 1.500 → 1500; danach bleiben nur noch echte Punktfolgen übrig: 1.8.1223 → 1 Punkt 8 Punkt 1223
+        text = TAUSENDER.replace(text) { it.value.replace(".", "") }
+        text = PUNKTFOLGE.replace(text) { it.value.replace(".", " Punkt ") }
+
+        // 14:30, 14:30 Uhr und 14.30 Uhr → vierzehn Uhr dreissig
+        text = UHRZEIT.replace(text) { treffer ->
             val stunde = treffer.groupValues[1].toIntOrNull() ?: return@replace treffer.value
-            val minute = treffer.groupValues[2].toIntOrNull() ?: return@replace treffer.value
+            val minute = treffer.groupValues[2].ifEmpty { treffer.groupValues[3] }.toIntOrNull() ?: return@replace treffer.value
             if (stunde !in 0..23 || minute !in 0..59) return@replace treffer.value
             if (minute == 0) "$stunde Uhr" else "$stunde Uhr $minute"
         }

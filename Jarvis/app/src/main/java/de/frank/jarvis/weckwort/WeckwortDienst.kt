@@ -120,7 +120,7 @@ class WeckwortDienst : Service() {
             // Nur einen neuen Durchgang beginnen (Mitschnitt): Modelle und Verstärkung bleiben, wie sie sind.
             if (intent?.action == AKTION_NEU_STARTEN) bereich.launch {
                 anhalten()
-                if (!Weckwort.belegt.value && vorleser?.stand?.value?.zustand == VorleseZustand.AUS) lauschen()
+                if (!Weckwort.belegt.value && vorleser?.istHoerbar == false) lauschen()
             }
             return START_STICKY
         }
@@ -148,9 +148,10 @@ class WeckwortDienst : Service() {
             .apply { setReferenceCounted(false); runCatching { acquire() } }
         val vorleser = Vorleser.hole(this, SecureSettings(this)).also { this.vorleser = it }
         bereich.launch {
-            combine(Weckwort.belegt, vorleser.stand) { belegt, stand ->
+            combine(Weckwort.belegt, vorleser.hoerbar) { belegt, hoerbar ->
                 // null = frei; sonst der Grund, warum das Weckwort gerade taub ist (aus genau den Werten, die es auslösten).
-                if (belegt) "Jarvis nimmt auf oder führt ein Sprachgespräch" else if (stand.zustand != VorleseZustand.AUS) "Jarvis liest vor" else null
+                // Pausiertes Vorlesen ist still: Dann darf Frank rufen, seine Stelle bleibt erhalten ([Vorleser.weichen]).
+                if (belegt) "Jarvis nimmt auf oder führt ein Sprachgespräch" else if (hoerbar) "Jarvis liest vor" else null
             }
                 .distinctUntilChanged { a, b -> (a == null) == (b == null) }
                 .collect { grund ->
@@ -229,7 +230,7 @@ class WeckwortDienst : Service() {
         phrasenStand++
         einstellungenUebernehmen()
         anhalten()
-        if (!Weckwort.belegt.value && vorleser?.stand?.value?.zustand == VorleseZustand.AUS) lauschen()
+        if (!Weckwort.belegt.value && vorleser?.istHoerbar == false) lauschen()
     }
 
     /** Startet den Weckwort-Faden. Die Modelle lädt er selbst, das dauert bis über eine Sekunde und hielte sonst die App an. */
@@ -520,6 +521,8 @@ class WeckwortDienst : Service() {
             // Blöcke seit dem letzten Urteil über einen Ruf (Treffer, Abweisung, Anlern-Probe): Der Vorlauf eines Frischstarts darf
             // diesen schon beurteilten Ruf nicht noch einmal durch den Spotter schicken.
             var seitUrteil = Int.MAX_VALUE / 2
+            // Dasselbe für „Hey Claude“, eigens gezählt: Ein Claude-Urteil darf „Hey Jarvis“ nicht den Vorlauf nehmen.
+            var seitClaudeUrteil = Int.MAX_VALUE / 2
             // Alle 50 Blöcke (4 s): Anker dazugekommen, Strecke abgerissen oder fremde Musik? Dann neu anfangen.
             // Am Handy gestartet (etwa gleich nach einem Gespräch, solange der Anker noch umschaltet): schon nach 1 s statt 4 s
             // erneut nach dem Anker sehen. Im Mitschnitt hörte das Weckwort nach jedem Gespräch 5 s nur übers Handy und
@@ -545,6 +548,7 @@ class WeckwortDienst : Service() {
                 }
                 if (!an.get()) break
                 seitUrteil++
+                seitClaudeUrteil++
                 gelesenWerte += block.size
                 val rueckstand = SystemClock.elapsedRealtime() - uhrStart - gelesenWerte * 1000 / WeckwortErkenner.ABTASTRATE
                 if (rueckstand > RUECKSTAND_MS) {
@@ -654,11 +658,12 @@ class WeckwortDienst : Service() {
                     var erkannt = false
                     if (uebersprungen > 0 || ((laut || stimmeImLaerm) && stilleVorher >= FRISCH_NACH_STILLE)) {
                         claude.zuruecksetzen()
-                        for (k in minOf(NACHHOLEN, seitUrteil - 1) downTo 1) {
+                        for (k in minOf(NACHHOLEN, seitUrteil - 1, seitClaudeUrteil - 1) downTo 1) {
                             if (claude.erkannt(frueherBlock(k), boden)) erkannt = true
                         }
                     }
                     if (erkannt || claude.erkannt(block, boden)) {
+                        seitClaudeUrteil = 0
                         val jetzt = SystemClock.elapsedRealtime()
                         val stimme: StimmprofilSpeicher.StimmPruefung?
                         val nachdruck: Boolean
@@ -905,7 +910,9 @@ class WeckwortDienst : Service() {
         try {
             anhalten()
             if (Einstellungen.get(this).claudeAktiviert && !Weckwort.belegt.value &&
-                vorleser?.stand?.value?.zustand == VorleseZustand.AUS) {
+                vorleser?.istHoerbar == false) {
+                // Pausiertes Vorlesen macht Claude Platz und steht nach dem Gespräch wieder da.
+                if (vorleser?.stand?.value?.zustand == VorleseZustand.PAUSIERT) vorleser?.weichen()
                 ClaudeSprachchat.starten(this, perWort)
             } else Logbuch.system("Hey Claude", "ohne Wirkung: Jarvis spricht oder hält das Mikrofon")
         } catch (abbruch: kotlinx.coroutines.CancellationException) {
@@ -915,7 +922,9 @@ class WeckwortDienst : Service() {
             Logbuch.fehler("Hey Claude", fehler, melden = false)
         } finally {
             claudeAktiv = false
-            if (gestartet && !Weckwort.belegt.value && vorleser?.stand?.value?.zustand == VorleseZustand.AUS) lauschen()
+            // Hat inzwischen ein Jarvis-Gespräch übernommen, holt dessen Ende das Vorlesen zurück.
+            if (!Weckwort.belegt.value) vorleser?.zurueckholen()
+            if (gestartet && !Weckwort.belegt.value && vorleser?.istHoerbar == false) lauschen()
         }
     }
 

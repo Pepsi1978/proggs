@@ -288,7 +288,7 @@ class JarvisDienst : Service() {
                 val meldungsNummer = 20_000 + (System.currentTimeMillis() % 100_000).toInt()
                 de.frank.jarvis.meldung.Meldungen.zeige(
                     this@JarvisDienst, de.frank.jarvis.meldung.Meldungsarten.AGENT,
-                    // Eigener Bereich: trifft keine feste Meldung (1, 4200, 4300, 4301, 4310, 4400–4499, 4711, 7000–7999) und keine der Ablage (ab 200_000).
+                    // Eigener Bereich: trifft keine feste Meldung (1, 4200, 4300, 4301, 4310, 4311, 4400–4499, 4711, 7000–7999) und keine der Ablage (ab 200_000).
                     meldungsNummer,
                     NotificationCompat.Builder(this@JarvisDienst, KANAL_ERGEBNIS).setSmallIcon(R.drawable.ic_stat_jarvis).setContentTitle(agentTitel)
                         .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true)
