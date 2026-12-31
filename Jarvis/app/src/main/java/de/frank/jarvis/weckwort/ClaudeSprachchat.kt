@@ -18,10 +18,12 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import de.frank.jarvis.data.Einstellungen
 import de.frank.jarvis.observability.Logbuch
 import de.frank.module.transkriptionsmodul.EigeneAufnahmen
 import de.frank.jarvis.staubsauger.ProscenicBedienung
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
@@ -41,6 +43,8 @@ internal object ClaudeSprachchat {
         "Chat with Claude", "Ask anything", "How can I help you today?")
     private val fragen = listOf("Claude fragen", "Ask Claude")
     private val inkognito = listOf("Inkognito-Chat", "Incognito chat")
+    /** Spricht für einen Chat mit Verlauf. Kann auch in der Seitenleiste stehen, zählt darum nie gegen den Inkognito-Schalter. */
+    private val verlauf = listOf("Weitere Optionen", "More options", "Nachricht kopieren", "Copy message")
     private val antwort = listOf("Claude antworten", "Reply to Claude")
 
     private fun absicht() = Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new"))
@@ -50,8 +54,9 @@ internal object ClaudeSprachchat {
 
     /** Was der Fensterbaum über den Claude-Bildschirm verrät. [knopf] nur, wenn die Beschriftung passt. */
     private class Ansicht(
-        val knopf: AccessibilityNodeInfo?, val neuerChat: Boolean, val frageFeld: Boolean, val antwortFeld: Boolean,
-        val leeresFeld: Boolean,
+        val knopf: AccessibilityNodeInfo?, val neuerChat: Boolean, val frageFeld: Boolean, val antwortFeld: Boolean, val alterChat: Boolean,
+        /** Lage des Eingabefelds, nur solange es leer ist: Mit Text sitzt neben ihm der Senden-Knopf. */
+        val leeresFeld: Rect?,
     )
 
     /**
@@ -64,7 +69,8 @@ internal object ClaudeSprachchat {
         var neuerChat = false
         var frageFeld = false
         var antwortFeld = false
-        var feld = false
+        var alterChat = false
+        var feld: Rect? = null
         var text = false
         val knoepfe = ArrayList<AccessibilityNodeInfo>()
         var anzahl = 0
@@ -76,7 +82,7 @@ internal object ClaudeSprachchat {
                 val hinweis = n.hintText?.toString()?.trim()
                 val inhalt = n.text?.toString()?.trim()
                 if (n.isEditable && n.isEnabled) {
-                    feld = true
+                    rahmen(n).let { if (feld == null || it.bottom > feld!!.bottom) feld = it }
                     if (!inhalt.isNullOrEmpty() && !n.isShowingHintText) text = true
                 }
                 // Text aus dem Chat zählt nie, nur Beschriftungen und der Platzhalter des Eingabefelds.
@@ -84,6 +90,7 @@ internal object ClaudeSprachchat {
                     it.equals(beschreibung, true) || it.equals(hinweis, true) || (n.isShowingHintText && it.equals(inhalt, true))
                 }
                 if (beschriftet(antwort)) antwortFeld = true
+                if (n.isClickable && beschriftet(verlauf)) alterChat = true
                 if (beschriftet(fragen)) frageFeld = true
                 if (beschriftet(neu)) neuerChat = true
                 if (n.isClickable && n.isEnabled && beschriftet(inkognito)) neuerChat = true
@@ -95,7 +102,7 @@ internal object ClaudeSprachchat {
         }
         // Bei mehreren gilt der unterste, dann der rechte: Dort sitzt der Knopf am Eingabefeld.
         val knopf = knoepfe.maxWithOrNull(compareBy({ rahmen(it).centerY() }, { rahmen(it).centerX() }))
-        return Ansicht(knopf, neuerChat, frageFeld, antwortFeld, feld && !text)
+        return Ansicht(knopf, neuerChat, frageFeld, antwortFeld, alterChat, feld.takeIf { !text })
     }
 
     private fun klickbar(knoten: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -112,10 +119,22 @@ internal object ClaudeSprachchat {
             .maxByOrNull { (if (it.isActive || it.isFocused) 10_000 else 0) + it.layer }
     }.getOrNull()
 
-    /** Nur das Claude-Fenster, ohne Tastatur und Einblendungen; Rückgabe: Punkt auf dem Bildschirm. Das Bild bleibt im Speicher. */
-    private suspend fun knopfImBild(dienst: AccessibilityService, fenster: AccessibilityWindowInfo): Point? {
+    private class Blick(val fenster: AccessibilityWindowInfo, val root: AccessibilityNodeInfo, val ansicht: Ansicht)
+
+    /** Frisch gelesen und nie auf dem Hauptthread: Beim Kaltstart antwortet Claude auf solche Abfragen erst nach Sekunden. */
+    private suspend fun blick(dienst: AccessibilityService): Blick? = withContext(Dispatchers.Default) {
+        if (Build.VERSION.SDK_INT >= 33) dienst.clearCache()
+        val fenster = claudeFenster(dienst) ?: return@withContext null
+        val root = fenster.root ?: return@withContext null
+        Blick(fenster, root, lies(root))
+    }
+
+    /**
+     * Sucht den Knopf auf einem Foto nur des Claude-Fensters (ohne Tastatur und Einblendungen), rechts neben oder unter dem
+     * Eingabefeld [feld]. Rückgabe: Punkt auf dem Bildschirm. Das Bild bleibt im Speicher.
+     */
+    private suspend fun knopfImBild(dienst: AccessibilityService, fenster: AccessibilityWindowInfo, feld: Rect): Point? {
         if (Build.VERSION.SDK_INT < 34) return null
-        val lage = Rect().also { fenster.getBoundsInScreen(it) }
         val foto = withTimeoutOrNull(2_000) {
             suspendCancellableCoroutine<AccessibilityService.ScreenshotResult?> { weiter ->
                 runCatching {
@@ -127,24 +146,37 @@ internal object ClaudeSprachchat {
                 }.onFailure { if (weiter.isActive) weiter.resume(null) { _, _, _ -> } }
             }
         } ?: return null
-        return withContext(Dispatchers.Default) {
-            foto.hardwareBuffer.use { puffer ->
-                val roh = Bitmap.wrapHardwareBuffer(puffer, foto.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return@use null
-                // Zwei Bildpunkte je dp genügen und halten die Suche kurz.
-                val dichte = dienst.resources.configuration.densityDpi.coerceAtLeast(160) / 160f
-                val faktor = (2f / dichte).coerceAtMost(1f)
-                val bild = Bitmap.createScaledBitmap(roh, (roh.width * faktor).toInt().coerceAtLeast(1), (roh.height * faktor).toInt().coerceAtLeast(1), true)
-                val pixel = IntArray(bild.width * bild.height)
-                bild.getPixels(pixel, 0, bild.width, 0, 0, bild.width, bild.height)
-                val treffer = LiveKnopfBild.suche(pixel, bild.width, bild.height, dichte * faktor)
-                val punkt = treffer?.let {
-                    Point(lage.left + it.x * lage.width() / bild.width, lage.top + it.y * lage.height() / bild.height)
-                }
-                if (bild !== roh) bild.recycle()
-                roh.recycle()
-                punkt
-            }
+        return try {
+            withContext(Dispatchers.Default) { auswerten(dienst, foto, Rect().also { fenster.getBoundsInScreen(it) }, feld) }
+        } catch (abbruch: CancellationException) {
+            throw abbruch
+        } catch (fehler: Exception) {
+            Logbuch.fehler("Hey Claude Bildschirmfoto", fehler, melden = false)
+            null
+        } finally {
+            foto.hardwareBuffer.close()
         }
+    }
+
+    @RequiresApi(30)
+    private fun auswerten(dienst: AccessibilityService, foto: AccessibilityService.ScreenshotResult, lage: Rect, feld: Rect): Point? {
+        val roh = Bitmap.wrapHardwareBuffer(foto.hardwareBuffer, foto.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        // Zwei Bildpunkte je dp genügen und halten die Suche kurz.
+        val dichte = dienst.resources.configuration.densityDpi.coerceAtLeast(160) / 160f
+        val faktor = (2f / dichte).coerceAtMost(1f)
+        val bild = Bitmap.createScaledBitmap(roh, (roh.width * faktor).toInt().coerceAtLeast(1), (roh.height * faktor).toInt().coerceAtLeast(1), true)
+        val pixel = IntArray(bild.width * bild.height)
+        bild.getPixels(pixel, 0, bild.width, 0, 0, bild.width, bild.height)
+        val breite = bild.width
+        val hoehe = bild.height
+        if (bild !== roh) bild.recycle()
+        roh.recycle()
+        fun schirmX(x: Int) = lage.left + x * lage.width() / breite
+        fun schirmY(y: Int) = lage.top + y * lage.height() / hoehe
+        val treffer = LiveKnopfBild.suche(pixel, breite, hoehe, dichte * faktor) { x, y ->
+            schirmX(x) >= feld.centerX() && schirmY(y) >= feld.top && schirmY(y) <= feld.bottom + UNTER_FELD_DP * dichte
+        } ?: return null
+        return Point(schirmX(treffer.x), schirmY(treffer.y))
     }
 
     /** Der kleinste anklickbare Knoten unter dem Punkt; so trifft der Klick auch unter der Tastatur oder einer Einblendung. */
@@ -217,7 +249,7 @@ internal object ClaudeSprachchat {
         val tastaturAus = runCatching { tastatur.setShowMode(AccessibilityService.SHOW_MODE_HIDDEN) }.getOrDefault(false)
         val gestartet = try {
             dienst.startActivity(absicht())
-            liveStarten(dienst, ::erlaubt, ::belegt)
+            liveStarten(dienst, audio, ::erlaubt)
         } finally {
             if (tastaturAus) runCatching { tastatur.setShowMode(AccessibilityService.SHOW_MODE_AUTO) }
         }
@@ -227,105 +259,137 @@ internal object ClaudeSprachchat {
         status.value = ""
     }
 
+    private fun telefoniert(audio: AudioManager) =
+        audio.mode == AudioManager.MODE_RINGTONE || audio.mode == AudioManager.MODE_IN_CALL
+
     /**
      * Sucht den Live-Knopf und drückt ihn, bis Claude das Mikrofon hat. Weg 1: Beschriftung im Fensterbaum. Weg 2, wenn sie
      * fehlt oder sich geändert hat: Bildschirmfoto des Claude-Fensters. Ein Klick ohne Wirkung wird wiederholt, dann als Tipp auf
      * die Stelle. Rückgabe: null = Gespräch läuft, sonst der Grund.
      */
-    private suspend fun liveStarten(dienst: AccessibilityService, erlaubt: () -> Boolean, belegt: () -> Boolean): String? {
-        val beginn = SystemClock.elapsedRealtime()
-        fun vergangen() = SystemClock.elapsedRealtime() - beginn
+    private suspend fun liveStarten(dienst: AccessibilityService, audio: AudioManager, erlaubt: () -> Boolean): String? {
+        fun jetzt() = SystemClock.elapsedRealtime()
+        val beginn = jetzt()
+        var ende = beginn + SUCHE_MS
         var sichtbarSeit = 0L
+        var wegSeit = 0L
         var erneutGeoeffnet = false
+        var ruheBis = 0L
         var letztesFoto = 0L
         var vorherOrt: Rect? = null
         var klicks = 0
+        var letzterKlick = 0L
         var stand = "Claude ist nicht im Vordergrund erschienen."
-        while (vergangen() < SUCHE_MS) {
+        while (jetzt() < ende || (klicks > 0 && jetzt() - letzterKlick < MIKROFON_MS)) {
             if (!erlaubt()) return "Abgebrochen: Bildschirm gesperrt, Jarvis im Gespräch oder Bedienungshilfe aus."
-            // Claude hat das Mikrofon schon (auch wenn Frank selbst gedrückt hat) oder das Telefon klingelt: nie noch einmal klicken.
-            if (belegt()) return null
-            if (Build.VERSION.SDK_INT >= 33) dienst.clearCache()
-            val fenster = claudeFenster(dienst)
-            val root = fenster?.root
-            if (fenster == null || root == null) { vorherOrt = null; delay(80); continue }
-            val jetzt = SystemClock.elapsedRealtime()
-            if (sichtbarSeit == 0L) sichtbarSeit = jetzt
-            val sichtbar = jetzt - sichtbarSeit
-            val ansicht = withContext(Dispatchers.Default) { lies(root) }
-            // Nach der Frist reicht „Claude fragen“, etwa wenn Claude den Inkognito-Schalter umbenennt. Nie ohne dieses Feld:
-            // Auch eine Claude-Code-Sitzung hat unten rechts denselben Live-Knopf.
-            val chatPasst = !ansicht.antwortFeld && (ansicht.neuerChat || (ansicht.frageFeld && sichtbar >= OHNE_NACHWEIS_MS))
-            if (!chatPasst) {
-                stand = "Claude hat keinen neuen Chat geöffnet."
+            if (telefoniert(audio)) return "Abgebrochen: Das Telefon klingelt oder ein Anruf läuft."
+            if (belegt(audio)) {
+                // Frank hat selbst gedrückt oder eine andere App nimmt auf: nie dazwischenklicken, nur abwarten.
+                if (klicks == 0) Logbuch.system("Hey Claude", "Mikrofon schon ohne Klick von Jarvis vergeben")
+                return null
+            }
+            val blick = blick(dienst)
+            if (blick == null) {
                 vorherOrt = null
-                // Der Link kam nicht an, etwa weil Claude noch startete: einmal erneut öffnen.
-                if (!erneutGeoeffnet && sichtbar >= ERNEUT_OEFFNEN_MS) {
-                    erneutGeoeffnet = true
-                    dienst.startActivity(absicht())
+                // Claude war schon da und ist wieder weg: Frank hat die App gewechselt. Aufhören, die Tastatur gehört wieder ihm.
+                if (sichtbarSeit != 0L) {
+                    if (wegSeit == 0L) wegSeit = jetzt()
+                    if (jetzt() - wegSeit >= WEG_MS) return "Abgebrochen: Claude ist nicht mehr vorn."
                 }
                 delay(80)
                 continue
             }
-            stand = "Live-Knopf im neuen Claude-Chat nicht gefunden."
-            var knopf = ansicht.knopf
-            var punkt: Point? = null
-            var weg = "Beschriftung"
+            wegSeit = 0L
+            if (sichtbarSeit == 0L) sichtbarSeit = jetzt()
+            val sichtbar = jetzt() - sichtbarSeit
+            // Nach einem Klick baut Claude das Gespräch auf. Steht derselbe leere neue Chat nach der Frist noch da, war er wirkungslos.
+            if (klicks > 0 && (jetzt() - letzterKlick < WIRKUNG_MS || klicks >= KLICKS_MAX || !blick.ansicht.neuerChat)) {
+                vorherOrt = null
+                delay(200)
+                continue
+            }
+            if (!chatPasst(blick.ansicht, sichtbar)) {
+                stand = "Claude hat keinen neuen Chat geöffnet."
+                vorherOrt = null
+                // Der Link kam nicht an, etwa weil Claude noch startete: einmal erneut öffnen, nie nach einem Klick. Danach kurz
+                // nicht klicken, sonst beendet der verspätete zweite Link das eben gestartete Gespräch.
+                if (klicks == 0 && !erneutGeoeffnet && sichtbar >= ERNEUT_OEFFNEN_MS) {
+                    erneutGeoeffnet = true
+                    dienst.startActivity(absicht())
+                    ruheBis = jetzt() + RUHE_MS
+                    sichtbarSeit = 0L
+                }
+                delay(80)
+                continue
+            }
+            if (klicks == 0) stand = "Live-Knopf im neuen Claude-Chat nicht gefunden."
+            if (jetzt() < ruheBis) { delay(80); continue }
+            var knopf = blick.ansicht.knopf
+            val punkt: Point
+            val weg: String
             if (knopf != null) {
                 // Zwei gleiche Lagen nacheinander: Die Ansicht steht, nichts rutscht mehr weg.
                 val ort = rahmen(knopf)
                 if (ort != vorherOrt) { vorherOrt = ort; delay(60); continue }
                 punkt = Point(ort.centerX(), ort.centerY())
+                weg = "Beschriftung"
             } else {
                 vorherOrt = null
-                // Mit Text im Feld sitzt an dieser Stelle der Senden-Knopf: dann nie nach Bild klicken.
-                if (ansicht.leeresFeld && sichtbar >= FOTO_AB_MS && jetzt - letztesFoto >= FOTO_ABSTAND_MS) {
-                    letztesFoto = jetzt
-                    punkt = knopfImBild(dienst, fenster)
-                    knopf = punkt?.let { p -> withContext(Dispatchers.Default) { knotenBei(root, p) } }
-                    weg = "Bildschirmfoto"
-                }
-                if (punkt == null) { delay(80); continue }
+                val feld = blick.ansicht.leeresFeld
+                if (feld == null || sichtbar < FOTO_AB_MS || jetzt() - letztesFoto < FOTO_ABSTAND_MS) { delay(80); continue }
+                letztesFoto = jetzt()
+                val gefunden = knopfImBild(dienst, blick.fenster, feld)
+                // Das Foto dauert: Nur wenn sich seither nichts verschoben hat und das Feld leer blieb, gilt die Stelle noch.
+                val danach = gefunden?.let { blick(dienst) }
+                if (gefunden == null || danach == null || danach.fenster.id != blick.fenster.id || danach.ansicht.leeresFeld != feld ||
+                    !chatPasst(danach.ansicht, sichtbar)) { delay(80); continue }
+                punkt = gefunden
+                knopf = withContext(Dispatchers.Default) { knotenBei(danach.root, punkt) }
+                weg = "Bildschirmfoto"
             }
             currentCoroutineContext().ensureActive()
-            if (!erlaubt() || belegt()) continue
+            if (!erlaubt() || belegt(audio)) continue
             // Der zweite Versuch tippt auf die Stelle: Manche Ansichten melden den Klick als erledigt, ohne etwas zu tun.
-            val tippe = knopf == null || klicks % 2 == 1
-            val ok = if (tippe) tippen(dienst, fenster, punkt) || knopf?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-                else knopf.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val ziel = knopf
+            val nummer = klicks
+            val ok = withContext(Dispatchers.Default) {
+                if (ziel == null || nummer % 2 == 1) tippen(dienst, blick.fenster, punkt)
+                else ziel.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
             vorherOrt = null
             if (!ok) { delay(120); continue }
             klicks++
+            letzterKlick = jetzt()
+            ende = maxOf(ende, letzterKlick + MIKROFON_MS)
             status.value = "Warte auf Claudes Mikrofon …"
-            Logbuch.system("Hey Claude Live-Knopf", "Klick $klicks über $weg nach ${vergangen()} ms")
-            val klick = SystemClock.elapsedRealtime()
-            // Solange der Knopf verschwunden ist, baut Claude das Gespräch auf: warten. Steht er noch da, war der Klick wirkungslos.
-            while (SystemClock.elapsedRealtime() - klick < MIKROFON_MS) {
-                if (belegt()) return null
-                if (!erlaubt()) break
-                if (klicks < KLICKS_MAX && SystemClock.elapsedRealtime() - klick >= WIRKUNG_MS) {
-                    if (Build.VERSION.SDK_INT >= 33) dienst.clearCache()
-                    val da = claudeFenster(dienst)?.root?.let { w -> withContext(Dispatchers.Default) { lies(w) } }
-                    if (da != null && (da.knopf != null || (weg == "Bildschirmfoto" && da.leeresFeld))) break
-                }
-                delay(200)
-            }
             stand = "Claude hat das Mikrofon nicht übernommen. Bitte die App prüfen."
-            if (klicks >= KLICKS_MAX || SystemClock.elapsedRealtime() - klick >= MIKROFON_MS) return stand
+            Logbuch.system("Hey Claude Live-Knopf", "Klick $klicks über $weg nach ${letzterKlick - beginn} ms")
+            if (klicks >= KLICKS_MAX) ende = letzterKlick
         }
         return stand
     }
 
+    /**
+     * Neuer Chat: Inkognito-Schalter oder Begrüßung. Nach der Frist reicht „Claude fragen“ ohne jedes Zeichen eines Verlaufs, etwa wenn
+     * Claude den Schalter umbenennt. Nie ohne dieses Feld: Eine Claude-Code-Sitzung hat unten rechts denselben Live-Knopf.
+     */
+    private fun chatPasst(ansicht: Ansicht, sichtbar: Long) =
+        !ansicht.antwortFeld && (ansicht.neuerChat || (ansicht.frageFeld && !ansicht.alterChat && sichtbar >= OHNE_NACHWEIS_MS))
+
     private const val KNOTEN_MAX = 1_500
     private const val SUCHE_MS = 20_000L
     private const val ERNEUT_OEFFNEN_MS = 3_000L
-    private const val OHNE_NACHWEIS_MS = 6_000L
+    private const val OHNE_NACHWEIS_MS = 5_000L
+    private const val RUHE_MS = 1_500L
+    /** So lange darf das Claude-Fenster fehlen, etwa beim Auf- und Zuklappen. */
+    private const val WEG_MS = 2_000L
+    private const val UNTER_FELD_DP = 96
     private const val FOTO_AB_MS = 1_500L
     /** Android weist Fotos in kürzerem Abstand als 333 ms ab. */
     private const val FOTO_ABSTAND_MS = 700L
-    private const val WIRKUNG_MS = 2_500L
+    private const val WIRKUNG_MS = 4_000L
     private const val MIKROFON_MS = 10_000L
-    private const val KLICKS_MAX = 4
+    private const val KLICKS_MAX = 3
 
     /** Ende der letzten fremden Aufnahme (Claude hört zu); „nie“ darf nicht als kürzlich gelten. */
     @Volatile private var fremdZuletzt = Long.MIN_VALUE / 2

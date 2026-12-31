@@ -8,10 +8,14 @@ package de.frank.jarvis.weckwort
 internal object LiveKnopfBild {
     class Treffer(val x: Int, val y: Int, val durchmesser: Int)
 
-    /** [pixel] zeilenweise als ARGB; [dichte] = Bildpunkte je dp in genau diesem Bild. Bei mehreren Treffern der unterste, dann der rechte. */
-    fun suche(pixel: IntArray, breite: Int, hoehe: Int, dichte: Float): Treffer? {
+    /**
+     * [pixel] zeilenweise als ARGB; [dichte] = Bildpunkte je dp in genau diesem Bild. Bei mehreren Treffern der unterste, dann der
+     * rechte. [erlaubt] grenzt die Stelle ein: Profilkreise mit Initialen wie „M“ sehen dem Knopf sonst zu ähnlich.
+     */
+    fun suche(pixel: IntArray, breite: Int, hoehe: Int, dichte: Float, erlaubt: (Int, Int) -> Boolean = { _, _ -> true }): Treffer? {
         if (breite <= 0 || hoehe <= 0 || pixel.size < breite * hoehe) return null
         return listOf(true, false).flatMap { hell -> kreise(pixel, breite, hoehe, dichte, hell) }
+            .filter { erlaubt(it.x, it.y) }
             .maxWithOrNull(compareBy({ it.y / (8 * dichte).toInt().coerceAtLeast(1) }, { it.x }))
     }
 
