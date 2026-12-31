@@ -260,6 +260,13 @@ Bestätigt an rund 80 Bildern aus dem echten Spiel in 4K (60 bis 74 Bilder je Se
 - **Jede neue Pflanzung gegen eine Wassertiefenkarte prüfen,** nicht nur gegen „Boden über null“. 176 von 38.495 neuen Kiefern standen in Waldseen, die eine eigene Spiegelhöhe haben. Eine fertige Karte der Wassertiefe (Hauptsee und Waldgewässer) nimmt allen Planern diese Rechnung ab.
 - **Spätere Glättung zerstört frühere Rinnen.** Wird das Gelände nachträglich geglättet, müssen alle Ebenen, die sich darauf beziehen (Bäche, Gräben, Wege), neu gerechnet werden. Prüfzahl: mittlere Wassertiefe je Bach vor und nach jeder Höhenänderung.
 
+### Nachtrag 31.12.2026: Pflanzen richtig beleuchten und Weltkorrekturen halten
+- **Zweiseitige Pflanzen nie spiegeln.** Abwechslung über Drehung, Neigung, Größe und Modell. Gespiegelte Blätter bekommen in Unreal 5.9 kein Sonnenlicht und wirken wie verkohlt.
+- **Schwarz in der Sonne, richtig in `viewmode unlit`** heißt: Es fehlt Licht, nicht Farbe. Zuerst Normalen und Spiegelung prüfen, dann Schattenregler.
+- **Eine leere Prüfkarte genügt nicht,** wenn die Pflanzen erst beim Setzen gedreht oder gespiegelt werden. Immer auch dort ansehen, wo sie wirklich stehen.
+- **Bäume an Hängen einzeln per Strahl nach unten messen** (geht für Millionen Stück in Sekunden) und alles über 8 cm Luft absenken; liegende Stämme an mindestens 15 Punkten der Unterkante prüfen. Nach jedem neuen Weg die Bäume im Lichtraum erneut suchen, die alte Räumliste kennt ihn nicht.
+- **Jede Weltkorrektur wiederholbar ablegen** (Ort statt Nummer, 3 cm genau, Trockenlauf als Vorgabe), sonst kommt der Fehler beim nächsten Setzen zurück.
+
 ## 12. Vertiefungen
 
 **Schneller Einstieg für ein neues Projekt:** `unreal-3d-welt-lernmomente.md` (erst so, dann so).

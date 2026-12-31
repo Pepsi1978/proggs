@@ -40,6 +40,9 @@
 | Schwarzer Strich am Hang | Boden für zu hoch gehalten | Saum an der Naht zweier Geländestücke | Bugs 20 |
 | Striche auf ganzen Metern | Fehler im Boden gesucht | Hilfsraster des Editors, `ShowFlag.Grid 0` | Bugs 21 |
 | Nächstes Tempo-Problem | an Einstellungen gedreht | erst `ProfileGPU`, dann an der teuersten Stelle | Regelwerk 9 |
+| Pflanzen abwechslungsreich setzen | Hälfte der Pflanzen gespiegelt (negativer Maßstab): bei zweiseitigen Blättern in der Sonne schwarz | nur drehen, neigen und in der Größe ändern, nie spiegeln; Gras mit eigener Weltnormale im Stoff zum Betrachter drehen | `bugs/gaming/unreal-engine.md` 76, 77 |
+| Kollision von Bäumen | Stammliste aus Setzlisten, Korrekturen als lose Nachträge: unsichtbare Hindernisse | Nachträge fest im Erzeuger, danach jeden Stoßkörper gegen die wirkliche Karte prüfen | ebenda 79 |
+| Rückspiegel | je Spiegel eigene Aufnahme, 9-mal je Sekunde: 12 fps | Zahl der Aufnahmen senken, dazwischen umrechnen (in Arbeit); kleinere Auflösung hilft nicht | ebenda 81 |
 
 ## Reihenfolge, die sich bewährt hat
 
