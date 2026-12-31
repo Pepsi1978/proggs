@@ -5,17 +5,17 @@ def schluessel(w):
     return re.search(r'^\s*NVIDIA_API_KEY\s*=\s*(.+)$', open(os.path.expanduser('~/SK/NvidiaDev/.env'), encoding='utf-8').read(), re.M)[1].strip().strip('"\'')
 URL = {'or': 'https://openrouter.ai/api/v1/', 'nv': 'https://integrate.api.nvidia.com/v1/'}
 def hole(w, pfad): return json.load(urllib.request.urlopen(urllib.request.Request(URL[w] + pfad, headers={'Authorization': 'Bearer ' + schluessel(w)} if w == 'nv' else {}), timeout=30))
-def ruf(w, modell, text, zeit=120, mehr=4000, sperre_daten=False):
+def ruf(w, modell, text, zeit=120, mehr=4000, sperre_daten=False, extra=None):
     """(Antwort, Sekunden, Vermerk); Vermerk leer = gut"""
     if w == 'or': assert modell.endswith(':free'), 'nur kostenlose Modelle'
     import frei_filter
     if (x := frei_filter.pruefe(text)): return '', 0., 'NICHT GESENDET, enthält: ' + ', '.join(x)      # Vorgabe [281]
-    k = dict(model=modell, messages=[dict(role='user', content=text)], max_tokens=mehr, temperature=.2)
+    k = dict(model=modell, messages=[dict(role='user', content=text)], max_tokens=mehr, temperature=.2, **(extra or {}))
     if w == 'or': k['usage'] = dict(include=True); k.update(provider=dict(data_collection='deny') if sperre_daten else {})
     ab = time.time(); k['stream'] = True; r = ''; denk = 0; kosten = 0.; fehler = ''      # fortlaufend empfangen: NVIDIA denkt oft minutenlang, am Stück bricht die Leitung ab
     if w == 'or': k['stream_options'] = dict(include_usage=True)
     try:
-        with urllib.request.urlopen(urllib.request.Request(URL[w] + 'chat/completions', json.dumps(k).encode(), {'Authorization': 'Bearer ' + schluessel(w), 'Content-Type': 'application/json', 'Accept': 'text/event-stream'}), timeout=min(zeit, 150)) as h:
+        with urllib.request.urlopen(urllib.request.Request(URL[w] + 'chat/completions', json.dumps(k).encode(), {'Authorization': 'Bearer ' + schluessel(w), 'Content-Type': 'application/json', 'Accept': 'text/event-stream'}), timeout=min(zeit, 580)) as h:
             for z in h:
                 z = z.decode('utf-8', 'replace').strip()
                 if time.time() - ab > zeit: fehler = f'nach {zeit} s abgebrochen ({denk} Zeichen gedacht)'; break

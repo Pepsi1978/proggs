@@ -17,7 +17,8 @@ STAERKEN = {
     'muse': ('Muse Ember', {'text': 1, 'listen': 2, 'rechnen': 4, 'codepruefung': 5}, 'nur kleine Stücke, nie großer Code'),
     'inkling': ('Inkling 2 Small', {'programmieren': 1, 'rechnen': 2, 'codepruefung': 4, 'text': 3}, 'NVIDIA, nur Text; schreibt sehr gute Korrekturen, hält aber Falsches für echt, wenn der Zusammenhang fehlt'),
     'supervl': ('Nemotron 3.5 Super VL', {'programmieren': 2, 'rechnen': 1, 'listen': 1, 'text': 3}, 'NVIDIA, nur Text; Eignungstest 9 von 9, Codeprüfung früher mit Erfindungen'),
-    'qwen': ('Qwen 4 35B', {'programmieren': 3, 'rechnen': 3, 'text': 3}, 'NVIDIA, nur Text; 1 bis 5 min, bei Geometrie nachrechnen'),
+    'glmflash': ('GLM 5.3 Flash', {'programmieren': 1, 'codepruefung': 2, 'text': 2}, 'NVIDIA, nur Text (Vorgabe [286]: voll einsetzen, sobald es antwortet); am 31.12. noch stumm, Schlange versucht es von selbst'),
+    'qwen': ('Qwen 4 35B', {'programmieren': 2, 'codepruefung': 3, 'rechnen': 3, 'text': 3}, 'NVIDIA, nur Text; 1 bis 5 min, bei Geometrie nachrechnen'),
     'mimo': ('MiMo', {'listen': 1}, 'langsam, nur ohne Eile'),
 }
 # Woran man die Art eines Auftrags erkennt, das Eindeutige zuerst
