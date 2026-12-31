@@ -47,7 +47,8 @@ val routine = Properties().apply {
 }
 
 // Franks Adressen (Zuhause, Arbeit, Papa) aus ~/SK/Jarvis/adressen.properties (UTF-8), nie im Git. Fehlt die Datei, behält
-// eine installierte App ihre gespeicherten Adressen; neue Geräte tragen sie unter Einstellungen → Losfahr-Meldung ein.
+// eine App ihre Adressen, sobald sie einmal eine Version mit Adressen gestartet hat; sonst trägt man sie unter Einstellungen → Pünktlich losfahren ein.
+// Der gespeicherte Wert gewinnt immer: Einen Umzug also in der App eintragen, nicht nur in der Datei.
 val adressen = Properties().apply {
     File(System.getProperty("user.home"), "SK/Jarvis/adressen.properties").takeIf { it.exists() }?.reader(Charsets.UTF_8)?.use { load(it) }
         ?: logger.warn("Jarvis: ~/SK/Jarvis/adressen.properties fehlt, der Bau bringt keine Adressen mit.")

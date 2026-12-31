@@ -691,8 +691,10 @@ object Kaffeemaschine {
     suspend fun zuhause(context: Context): Pair<Double, Double>? = withContext(Dispatchers.IO) {
         val p = context.applicationContext.getSharedPreferences(WACH_PREFS, Context.MODE_PRIVATE)
         val adresse = de.frank.jarvis.data.Einstellungen.get(context.applicationContext).adresseZuhause
-        if (p.contains("heimLat") && p.getString("heimAdresse", "") == adresse)
+        // Fehlt die Adresse, gilt der zuletzt bekannte Standort weiter; sonst griffe „nur zu Hause“ nicht mehr.
+        if (p.contains("heimLat") && (adresse.isBlank() || p.getString("heimAdresse", "") == adresse))
             return@withContext p.getFloat("heimLat", 0f).toDouble() to p.getFloat("heimLon", 0f).toDouble()
+        if (adresse.isBlank()) return@withContext null
         @Suppress("DEPRECATION")
         val treffer = runCatching { android.location.Geocoder(context, Locale.GERMANY).getFromLocationName(adresse, 1)?.firstOrNull() }.getOrNull() ?: return@withContext null
         p.edit().putFloat("heimLat", treffer.latitude.toFloat()).putFloat("heimLon", treffer.longitude.toFloat()).putString("heimAdresse", adresse).apply()

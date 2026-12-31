@@ -86,6 +86,8 @@ object Routen {
      * ohne mit dem Verkehr von jetzt.
      */
     suspend fun berechne(context: Context, von: Ort, nach: Ort, abfahrt: ZonedDateTime? = null): Route = withContext(Dispatchers.IO) {
+        // Ohne hinterlegte Adresse (Bau ohne ~/SK/Jarvis/adressen.properties) keine sinnlose Anfrage: Sie kostete Kontingent und meldete einen irreführenden Grund.
+        if (listOf(von, nach).any { it is Ort.Adresse && it.text.isBlank() }) throw RoutenFehler("Es ist keine Adresse hinterlegt. In Jarvis unter Einstellungen → Pünktlich losfahren eintragen.")
         val schluessel = Einstellungen.get(context).mapsSchluessel.ifBlank { throw RoutenFehler("Der Google-Maps-Schlüssel fehlt. In Jarvis unter Einstellungen → Pünktlich losfahren eintragen.") }
         pruefeKontingent(context)
         val rumpf = JSONObject().put("origin", ort(von)).put("destination", ort(nach)).put("travelMode", "DRIVE")

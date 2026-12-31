@@ -2,7 +2,7 @@
 
 **So benutzen:** Auf dem Mac im Terminal `claude` im Ordner `~/proggs` starten (über den OpenLauncher, Profil Minimal) und
 alles ab der Linie unten einfügen. Vorher einmal den Ordner `~/SK/Jarvis/` vom Windows-PC auf den Mac kopieren
-(USB-Stick oder AirDrop, **nicht** über Git oder eine Cloud-Freigabe): darin liegen `relay.properties`, `routine.properties`
+(USB-Stick oder AirDrop, **nicht** über Git oder eine Cloud-Freigabe): darin liegen `relay.properties`, `adressen.properties`, `routine.properties`
 und `plugin-url.txt`. Ohne diese Dateien bricht der Prompt mit einer Meldung ab.
 
 Stand der Windows-Einrichtung, die hier nachgebaut wird: 17.10.2026 (Jarvis 1.8.117, OpenLauncher 1.24.95).
@@ -34,7 +34,7 @@ Jarvis funktioniert, funktioniert hier genauso schnell, egal ob mein Handy im WL
 ## 1. Bestandsaufnahme (erst prüfen, dann ändern)
 
 Ermittle und zeig mir als Tabelle (vorhanden / fehlt / Version):
-- `~/SK/Jarvis/relay.properties` (Schlüssel `host`, `token`), `routine.properties`, `plugin-url.txt`. **Fehlt eine davon:
+- `~/SK/Jarvis/relay.properties` (Schlüssel `host`, `token`), `adressen.properties`, `routine.properties`, `plugin-url.txt`. **Fehlt eine davon:
   sofort stoppen** und mir sagen, welche Datei ich vom Windows-PC kopieren muss. Nie raten, nie neu erzeugen.
 - `~/SK/Android/debug-shared.keystore`, `~/SK/second-brain/id_ed25519` (Server-Zugang), `~/SK/rclone/`.
 - Werkzeuge: `claude` (Pfad, Version), `python3` (mindestens 3.10), `curl`, `adb` (Android-SDK, `ANDROID_HOME`),

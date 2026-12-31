@@ -1239,6 +1239,7 @@
     {"versionCode": 1230, "versionName": "1.8.1219", "stand": "30.12.2026, 17:50 Uhr", "notiz": "Weckwörter: Training eines anderen Aktivierungsworts wird nie still ersetzt, auch schwache Runden zählen zusammen, Fahrgeräusch wird nach einem Halt sofort wieder erkannt, und Claude springt ohne eigenes Training nicht öfter ungewollt an."},
     {"versionCode": 1231, "versionName": "1.8.1220", "stand": "31.12.2026, 11:45 Uhr", "notiz": "Unterbricht ein Netz- oder VPN-Wechsel den Lernlauf oder eine andere Hintergrundanfrage, holt Jarvis die Antwort von selbst neu und meldet das nicht mehr als Fehler."},
     {"versionCode": 1232, "versionName": "1.8.1221", "stand": "31.12.2026, 11:53 Uhr", "notiz": "Läuft nach einer Netzunterbrechung beim neuen Versuch die Zeit ab, erkennt Jarvis bei Lernlauf, Codeprüfung und wichtigen E-Mails weiterhin die Unterbrechung als Ursache und meldet keinen Fehler."},
-    {"versionCode": 1233, "versionName": "1.8.1222", "stand": "31.12.2026, 13:15 Uhr", "notiz": "Deine Adressen für Fahrzeit und Losfahr-Meldung stehen nicht mehr im öffentlichen Quelltext, sondern kommen aus deinem privaten Ordner; für dich ändert sich nichts."}
+    {"versionCode": 1233, "versionName": "1.8.1222", "stand": "31.12.2026, 13:15 Uhr", "notiz": "Deine Adressen für Fahrzeit und Losfahr-Meldung stehen nicht mehr im öffentlichen Quelltext, sondern kommen aus deinem privaten Ordner; für dich ändert sich nichts."},
+    {"versionCode": 1234, "versionName": "1.8.1223", "stand": "31.12.2026, 13:30 Uhr", "notiz": "Fehlt einmal eine Adresse, sagt Jarvis klar, wo du sie einträgst, statt eine Fehlermeldung von Google zu zeigen, und Kaffeemaschine, Licht und Lampe merken sich dein Zuhause weiter."}
 ]
 }

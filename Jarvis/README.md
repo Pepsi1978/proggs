@@ -567,7 +567,7 @@ Agenten und die Tagesauswertung bekommen das Werkzeug nicht (`JarvisAgent.versuc
 
 ## Mac
 
-Stand 17.10.2026 (OpenLauncherMac 1.24.39). Voraussetzung: `~/SK/Jarvis/` (`relay.properties`, `routine.properties`,
+Stand 17.10.2026 (OpenLauncherMac 1.24.39). Voraussetzung: `~/SK/Jarvis/` (`relay.properties`, `adressen.properties`, `routine.properties`,
 `plugin-url.txt`) vom Windows-PC kopiert, per USB-Stick oder AirDrop, nie über Git oder Cloud.
 
 - **Brücke** `werkzeuge/pc-bruecke/jarvis_pc_bruecke.py` (Python 3, Gegenstück zur .ps1): gleiche Schleife, Endpunkte, Wartezeiten,
