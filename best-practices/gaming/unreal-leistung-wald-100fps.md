@@ -45,3 +45,9 @@ Leistung gegenüber der 5090 in 4K: 4080 rund 0,6, 3080 rund 0,4 [E, Presse]. Di
 
 ## 5. Quellen
 Epic: Virtual Shadow Maps, Nanite Foliage, Lumen Performance Guide, Distance Field Shadows (dev.epicgames.com, Fassung 5.9) · Epic-Techblog zu Fortnite Kapitel 4 · NVIDIA DLSS Programming Guide und DLSS-G Programming Guide · ComputerBase und PC Games Hardware (Gothic Remake, Kingdom Come 2, Stalker 2) · forums.unrealengine.com/t/2072806 (PDO), /t/2836494 (Landschaftsbauteile) · vitchalany.com (Laub maskiert gegen massiv) · tomlooman.com (Neuerungen 5.7).
+
+## Rückspiegel, die fast nichts kosten: seltener aufnehmen, dazwischen umrechnen (gemessen, 5.9.0, RTX 5090, 4K, 31.12.2026)
+- **Lage:** Drei Spiegel mit je 12 Aufnahmen je Sekunde kosteten in der Innenansicht 13 von 49 echten fps. Eine Aufnahme kostet 8,5 bis 9,4 ms, rund 85 % davon Grundlast. Kleinere Auflösung oder eine gemeinsame Rückansicht (+0,6 bis +0,9 fps, nachts schwarz) helfen deshalb kaum, nur WENIGER Aufnahmen.
+- **Lösung:** 4 Aufnahmen je Sekunde mit Farbe, Tiefe und 12 % Rand; ein Stoff rechnet in jedem Bild die zwei jüngsten Aufnahmen auf Wagen- und Kopfbewegung um. Teile des eigenen Wagens fahren mit (sonst verschmieren sie), die zwei nächsten fremden Fahrzeuge werden mit ihrer eigenen Fahrt weitergeführt, Lücken zum Fluchtpunkt hin gefüllt. Höchstens eine Aufnahme je Bild, ein freies Bild dazwischen.
+- **Ergebnis:** Stand 36,4 auf 45,2, Fahrt mit 60 km/h 28,5 auf 32,7 echte fps, Bilder bei Tag, Dämmerung, Nacht mit Gegenlicht und in Fahrt gleich gut, das Glas etwas dunkler. Die schlechtesten 5 % steigen nur wenig, die Bildzeiten werden ungleicher.
+- **Übertragbar:** jede zweite Kameraansicht im Spiel (Überwachungsbild, Drohne, Zielfernrohr, Kartenbild).

@@ -921,3 +921,15 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 102. Schutzprüfsumme über die ganze Datei hält den Bau grundlos auf (selbst erlebt, 31.12.2026)
 **Symptom:** Der Bodenbau bricht mit „neue Trailgeometrie zuerst abgleichen“ ab, obwohl kein Trail geändert wurde; die Kette lief weiter und meldete „fertig“. **Ursache:** Die Prüfsumme lief über die ganze JSON-Datei, zwei versetzte Wegweiser genügten. **Abhilfe:** Prüfsumme nur über die Felder, um die es geht. Eine Kette vergleicht am Ende die Zieldatei mit der Sicherung und meldet „unverändert“, statt nur das Ende des Ablaufs zu melden.
+
+## 103. Gestrichelte schwarze Linien im Bild, aber nur auf Prüffotos in Fahrt (selbst erlebt, 5.9.0, 31.12.2026)
+**Symptom:** Auf Fotos mit HighResShot während der Fahrt zieht sich eine gestrichelte dunkle Linie durch Spiegel, Dachhimmel und Blenden. **Ursache:** HighResShot rechnet ein Einzelbild in anderer Auflösung; bei DLSS oder TSR und schneller Bewegung bleiben Löcher aus der Rückrechnung stehen. Im Spiel ist nichts davon zu sehen. **Abhilfe:** In Bewegung immer echte Bildschirmfotos nehmen („Shot showui“), HighResShot nur im Stand. Vor jeder Fehlersuche prüfen, ob die Linie auch außerhalb des verdächtigten Teils liegt. **Ebenso:** Prüfskripte in fester Reihenfolge fahren (Rad, Auto, zu Fuß) und die richtige Karte laden; drei Prüfungen waren an diesem Abend wertlos, weil die Figur noch im Auto saß oder auf der falschen Karte stand.
+
+## 104. Wandstücke fehlen, sobald man dem begehbaren Haus nahe kommt (selbst erlebt und behoben, 31.12.2026)
+**Symptom:** Aus der Ferne heil, ab rund 25 m fehlen neben vorspringenden Bauteilen ganze Bretter oder Wandfelder (bis 43 m² je Seite). **Ursache:** Der Erzeuger der Innenhülle strich große Wanddreiecke, die eine Raumgrenze oder Öffnung nur berühren, bevor der Schneideschritt sie zerteilte. **Abhilfe:** erst schneiden, dann streichen. **Prüfung ohne Spiel:** Strahlen im 3-mm-Raster von außen auf Außenhaus und Innenhülle, Unterschied in Prozent (21,9 auf 0,16). Für jedes begehbare Haus automatisch laufen lassen.
+
+## 105. Felsen werden nach einem Ortswechsel nie ganz scharf (selbst gemessen, 5.9.0, 31.12.2026)
+**Ursache:** Der Texturvorrat (r.Streaming.PoolSize) stand auf 5000 MB, am Ufer wünschte die Szene 6.156 MB. Liegt der Wunsch über dem Vorrat, bleiben Texturen dauerhaft eine Stufe zu grob, egal wie schnell die Platte ist. **Abhilfe:** Wunsch an den bildreichsten Orten messen (stat streaming, „Required Pool“), Vorrat der hohen Stufen auf Wunsch plus 10 %. Danach war alles geladen; das Nachladen selbst dauert weiter 17 bis 24 s (offen).
+
+## 106. Zurücksetzendes Verkehrsauto wandert seitlich (Hinweis eines kostenlosen Modells, am Quelltext bestätigt, 31.12.2026)
+**Ursache:** Abklingen mit exp(-Dt * V / 9): Beim Rückwärtsfahren ist V negativ, der Versatz wächst. **Abhilfe:** exp(-Dt * fabs(V) / 9). **Lehre:** Jedes Abklingen, das von der Fahrt abhängt, mit dem Betrag rechnen.
