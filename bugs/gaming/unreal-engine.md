@@ -806,3 +806,6 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 64. „Mehrfach ausführbar“ stimmt nicht: Setzskript verschiebt relativ und erkennt kleine Unterschiede nicht (selbst erlebt, 31.12.2026, 02:27 Uhr)
 **Symptom:** zweiter Lauf senkt 15.640 Wurzelfüße noch einmal um bis zu 12 cm. **Ursache:** Das Skript suchte die alte Lage mit 12 cm Spielraum und zog dann die Differenz ab; wer nur 5 cm versetzt war, passte nach dem ersten Lauf immer noch. **Abhilfe:** immer das absolute Ziel setzen, nie eine Differenz; vor jedem zweiten Lauf trocken zählen und die Zahlen mit dem Soll vergleichen, bevor gespeichert wird.
+
+## 65. Absturz „PerInstancePrevTransform.IsValidIndex“ bei bewegten Instanzen (selbst erlebt, 5.9.0, 31.12.2026, 03:53 Uhr)
+**Symptom:** Spiel bricht ab, sobald viele gleiche Netze (Liftsessel) zum ersten Mal mit alten und neuen Lagen bewegt werden: `BatchUpdateInstancesTransforms(Start, Neu, Alt, …)`. **Ursache:** Die Fassung mit alten Lagen verlangt, dass die Komponente alte Lagen führt; Vorgabe ist aus, die Prüfung ist eine harte `check`. **Abhilfe:** vorher `SetHasPerInstancePrevTransforms(true)` aufrufen (billig, wenn schon gesetzt). Der Übersetzer und zwei Codeprüfungen haben es nicht gesehen, nur der erste Lauf im Spiel.
