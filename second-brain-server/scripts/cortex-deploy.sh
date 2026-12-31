@@ -79,6 +79,15 @@ check_file() {
     else                              ok "VPS == git; lokal hat deine committeten/uncommitteten Aenderungen -> sicher deploybar"; fi
     SAFE+=("$rel"); rm -f "$tvps" "$thead"; return 0
   fi
+  # Erst committen, dann deployen (DEPLOY.md): Auf dem VPS liegt dann eine FRUEHERE committete Fassung. Die steht in git, nichts geht verloren.
+  local c
+  for c in $(git -C "$SBROOT" log -30 --format=%H HEAD -- "$SBROOT/$rel"); do
+    git -C "$SBROOT" show "$c:$repopath" > "$thead" 2>/dev/null || continue
+    if same "$tvps" "$thead"; then
+      ok "VPS == frueherer Commit ${c:0:9} -> sicher deploybar"; SAFE+=("$rel"); rm -f "$tvps" "$thead"; return 0
+    fi
+  done
+  git -C "$SBROOT" show "HEAD:$repopath" > "$thead"
   # VPS weicht von git HEAD ab: eine ANDERE Session hat dort deployed ohne Commit.
   warn "VPS weicht von git HEAD ab — FREMDE nur-deployte Aenderung! Ueberschreiben zerstoert sie."
   echo "${c_dim}     Diff VPS(<) vs git HEAD(>), erste Zeilen:${c_0}"

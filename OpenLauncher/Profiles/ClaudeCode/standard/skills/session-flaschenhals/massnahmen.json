@@ -2112,6 +2112,21 @@
       "ruecknahme": "Tabellenzeile mit „grep -rn X ~/proggs“ entfernen",
       "kosten": "1 Zeile, nur bei Bedarf gelesen",
       "status": "aktiv"
+    },
+    {
+      "id": "M110",
+      "titel": "cortex-deploy.sh erkennt eigene, schon committete Fassungen",
+      "datum": "2026-12-31T22:31",
+      "beleg": "Sitzung 89e7e9c8: Nach „erst committen, dann deployen“ galt der Server immer als fremd geändert, deshalb Vergleich, scp und Bau von Hand (1 Umweg). Nachgestellt: frühere Fassung frei, fremde weiter blockiert",
+      "ort": [
+        "second-brain-server/scripts/cortex-deploy.sh",
+        "second-brain-server/DEPLOY.md"
+      ],
+      "messbar": false,
+      "pruefung": "Kein CORTEX_FORCE=1 und kein scp von Hand mehr bei Cortex-Deploys nach dem Commit",
+      "ruecknahme": "In check_file die Schleife über „log -30 --format=%H“ und in DEPLOY.md den Satz mit „scripts/cortex-deploy.sh deploy“ entfernen",
+      "kosten": "1 Satz in DEPLOY.md, nur bei Bedarf gelesen",
+      "status": "aktiv"
     }
   ]
 }

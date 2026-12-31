@@ -59,6 +59,8 @@ laeuft weiter der alte Code, obwohl die Datei auf dem Server schon neu ist.
 
 ## Der Deploy-Weg (Schritt fuer Schritt)
 
+Kurzweg nach dem Commit: `scripts/cortex-deploy.sh deploy <datei> …` prueft gegen fremde Aenderungen, laedt hoch und baut die betroffenen Dienste.
+
 > ### ⚠️ PFLICHT bei jedem Deploy MIT NEUEM FEATURE: Feature-Chronik pflegen (Frank-Wunsch 2026-07-04)
 > Baut ein Deploy ein neues System/Feature ein (egal welcher Dienst), MUSS in
 > `dashboard/features.json` ein Eintrag ERGAENZT werden (neueste zuerst): id, name,
