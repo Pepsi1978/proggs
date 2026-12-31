@@ -42,14 +42,15 @@ class KontingenteGenauigkeitTest {
         val a = claudeStand(l)
         val f = a.fable(jetzt)!!
         assertEquals("4,20 % des Wochenlimits (höchstens 50 %)", f.anteilText())
-        assertEquals("Nach der Fable-Zurücksetzung: 21,70 % des Wochenlimits", f.danachText())
+        assertEquals("Mit der Fable-Zurücksetzung, falls noch nicht eingelöst: 21,70 % des Wochenlimits", f.danachText())
         assertEquals("4,2 Prozent des Wochenlimits (höchstens 50 Prozent)", f.anteilText(vorlesen = true))
         assertNull(a.fableFehlt)
-        val text = Stand(listOf(a), 0).text()
-        assertTrue(text, text.contains("Wochenlimit Fable: 4,20 % des Wochenlimits (höchstens 50 %). Nach der Fable-Zurücksetzung: 21,70 % des Wochenlimits. Vom eigenen Fable-Limit: "))
+        assertTrue(Stand(listOf(a), 0).alsJson().getJSONArray("anbieter").getJSONObject(0).getJSONArray("limits").getJSONObject(1).getString("name").contains("100 % = halbes Wochenlimit"))
+        val text = Stand(listOf(a), 0).text(jetzt = jetzt)
+        assertTrue(text, text.contains("Wochenlimit Fable: 4,20 % des Wochenlimits (höchstens 50 %). Mit der Fable-Zurücksetzung, falls noch nicht eingelöst: 21,70 % des Wochenlimits. Vom eigenen Fable-Limit: "))
         // Der gespeicherte Stand kennt Fable weiter; nach dem Verfall der Zurücksetzung entfällt ihre Zeile.
         assertTrue(KontingenteFaehigkeit.limitAusJson(l[1].json(), ausSpeicher = true)!!.istFable)
-        val verfallen = 1804633200L // 10.03.2027, 00:00 Uhr
+        val verfallen = 1804579140L // 09.03.2027, 08:59 Uhr
         val spaet = claudeStand(listOf(Limit("Wochenlimit", 25.9, 604800, verfallen + 1000), Limit("Wochenlimit Fable", 8.4, 604800, verfallen + 1000)))
         assertNotNull(spaet.fable(verfallen - 1)!!.danachText())
         assertNull(spaet.fable(verfallen)!!.danachText())
@@ -58,7 +59,7 @@ class KontingenteGenauigkeitTest {
     @Test fun fableOhneGenauenWertHeisstRund() {
         val f = claudeStand(fableAntwort(fableZeile(""""percent":8"""))).fable(jetzt)!!
         assertEquals("rund 4 % des Wochenlimits (höchstens 50 %)", f.anteilText())
-        assertEquals("Nach der Fable-Zurücksetzung: rund 22 % des Wochenlimits", f.danachText())
+        assertEquals("Mit der Fable-Zurücksetzung, falls noch nicht eingelöst: rund 22 % des Wochenlimits", f.danachText())
     }
 
     @Test fun fableFehltIstNichtNull() {
@@ -66,7 +67,7 @@ class KontingenteGenauigkeitTest {
             val a = claudeStand(fableAntwort(it))
             assertEquals(1, a.limits.size)
             assertNull(a.fable(jetzt))
-            val text = Stand(listOf(a), 0).text()
+            val text = Stand(listOf(a), 0).text(jetzt = jetzt)
             assertTrue(text, text.contains("Fable: kein Wert"))
         }
         assertNull(Anbieter("codex", "Codex", "", listOf(Limit("Wochenlimit", 5.0, 604800, 0)), null, false, 0).fableFehlt)
@@ -87,6 +88,10 @@ class KontingenteGenauigkeitTest {
             "seven_day_oauth_apps":{"utilization":1},"seven_day_sonnet":null,"limits":[${fableZeile(""""percent":9,"percent_precise":8.4""")}]}"""))
         assertEquals(listOf("Wochenlimit", "Wochenlimit Fable", "Wochenlimit Opus"), felder.map { it.name })
         assertEquals(8.4, felder[1].genutzt, 0.0)
+        // Unbekannte Felder sind kein Modell; Feld und Zeile desselben Modells ergeben ein Limit; das Gesamtlimit darf auch nur in `limits` stehen.
+        val gemischt = KontingenteFaehigkeit.claudeLimits(JSONObject("""{"seven_day":null,"seven_day_routines":{"utilization":60},"seven_day_opus":{"utilization":40},
+            "limits":[{"kind":"weekly_all","percent":26,"scope":null},${fableZeile(""""percent":40""", "Claude Opus 5.6")}]}"""))
+        assertEquals(listOf("Wochenlimit", "Wochenlimit Opus"), gemischt.map { it.name })
     }
 
     @Test fun fehlendeUndUngueltigeProzentSindKeinNullverbrauch() {

@@ -170,7 +170,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         fun fable(jetzt: Long): Fable? = limits.firstOrNull { it.istFable }?.let { Fable(it, limits.firstOrNull { w -> w.name == WOCHENLIMIT }, jetzt) }
 
         /** Fehlt der Fable-Wert, steht das ausdrücklich da: Nichts zu zeigen sähe wie „nichts verbraucht“ aus. */
-        val fableFehlt: String? get() = if (id == "claude" && limits.isNotEmpty() && limits.none { it.istFable }) "Fable: kein Wert, claude.ai nannte beim letzten Abruf keinen eigenen Fable-Verbrauch." else null
+        val fableFehlt: String? get() = if (id == "claude" && limits.isNotEmpty() && limits.none { it.istFable }) "Fable: kein Wert im letzten Stand (noch nicht abgefragt oder von claude.ai nicht genannt)." else null
     }
 
     /**
@@ -186,8 +186,8 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         fun anteilText(vorlesen: Boolean = false): String =
             zahl(punkte, limit.genau, vorlesen) + " des Wochenlimits (höchstens ${FABLE_HOECHSTENS.toInt()} ${if (vorlesen) "Prozent" else "%"})"
 
-        /** „Nach der Fable-Zurücksetzung: 21,60 % des Wochenlimits“; null, wenn es nichts zurückzugeben gibt oder sie verfallen ist. */
-        fun danachText(vorlesen: Boolean = false): String? = danach?.let { "Nach der Fable-Zurücksetzung: " + zahl(it, limit.genau && wocheGenau, vorlesen) + " des Wochenlimits" }
+        /** Stand des Wochenlimits nach der Zurücksetzung; null, wenn es nichts zurückzugeben gibt oder sie verfallen ist. Ob Frank sie schon eingelöst hat, nennt claude.ai nicht, deshalb der Zusatz. */
+        fun danachText(vorlesen: Boolean = false): String? = danach?.let { "Mit der Fable-Zurücksetzung, falls noch nicht eingelöst: " + zahl(it, limit.genau && wocheGenau, vorlesen) + " des Wochenlimits" }
 
         private fun zahl(w: Double, genau: Boolean, vorlesen: Boolean) = (if (genau || w == 0.0) "" else "rund ") + prozent(w, genau, false, vorlesen)
     }
@@ -196,8 +196,7 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         fun von(id: String) = anbieter.firstOrNull { it.id == id }
 
         /** Für Jarvis' Gedächtnis und die Modelle. */
-        fun text(vorlesen: Boolean = false): String = buildString {
-            val jetzt = sekunden()
+        fun text(vorlesen: Boolean = false, jetzt: Long = sekunden()): String = buildString {
             if (anbieter.isEmpty()) { append("Noch kein Stand: Der erste Abruf läuft erst nach dem Gespräch."); return@buildString }
             append("Zeiten in deutscher Zeit.")
             anbieter.forEach { a ->
@@ -227,7 +226,8 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
             return JSONObject().put("anbieter", JSONArray(anbieter.map { a ->
                 JSONObject().put("id", a.id).put("titel", a.titel).put("konto", a.konto).put("hinweis", a.hinweis ?: "").put("anmelden", a.anmeldenNoetig).put("stand", a.standText())
                     .put("limits", JSONArray(a.limits.map { l ->
-                        JSONObject().put("name", l.name).put("genutzt", l.genutztJetzt(jetzt)).put("uebrig", l.uebrigJetzt(jetzt)).put("resetSatz", l.resetSatz(jetzt))
+                        // Mac und Windows zeigen nur Name und Rohprozent: Der Bezug auf das eigene Fable-Limit muss deshalb im Namen stehen.
+                        JSONObject().put("name", if (l.istFable) FABLE_NAME_JSON else l.name).put("genutzt", l.genutztJetzt(jetzt)).put("uebrig", l.uebrigJetzt(jetzt)).put("resetSatz", l.resetSatz(jetzt))
                             .put("genau", l.genau).put("geschaetzt", l.geschaetzt && !l.abgelaufen(jetzt))
                             .put("genutztText", l.anteil(jetzt)).put("uebrigText", l.anteil(jetzt, rest = true))
                             .put("resetAm", if (l.reset > 0) TAG.format(Instant.ofEpochSecond(l.reset).atZone(BERLIN)) else "").put("resetSek", l.reset)
@@ -258,12 +258,13 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
         private const val WARNEN_AB = 30.0
         private const val WOCHENLIMIT = "Wochenlimit"
         private const val FABLE_LIMIT = "Wochenlimit Fable"
+        private const val FABLE_NAME_JSON = "Wochenlimit Fable (vom eigenen Fable-Limit, 100 % = halbes Wochenlimit)"
         /** So viel Prozent des Wochenlimits darf Fable im Max-Abo höchstens verbrauchen. */
         private const val FABLE_HOECHSTENS = 50.0
-        /** Franks kostenlose Fable-Zurücksetzung verfällt am 09.03.2027. */
-        private val FABLE_ZURUECKSETZUNG_BIS = LocalDate.of(2027, 3, 10).atStartOfDay(ZoneId.of("Europe/Berlin")).toEpochSecond()
-        /** Wochenfelder von claude.ai, die für eine Anwendung oder Abrechnung stehen, nicht für ein Modell. */
-        private val KEIN_MODELL = setOf("seven_day_oauth_apps", "seven_day_cowork", "seven_day_omelette", "seven_day_overage_included")
+        /** Franks kostenlose Fable-Zurücksetzung verfällt am 09.03.2027 um 08:59 Uhr. */
+        private val FABLE_ZURUECKSETZUNG_BIS = LocalDateTime.of(2027, 3, 9, 8, 59).atZone(ZoneId.of("Europe/Berlin")).toEpochSecond()
+        /** Nur Wochenfelder dieser Modellfamilien zählen: claude.ai führt daneben Felder für Anwendungen und Abrechnung. Neue Modelle kommen über `limits`. */
+        private val MODELLFAMILIEN = listOf("fable", "opus", "sonnet", "haiku")
         private const val CLAUDE = "https://claude.ai"
         const val CLAUDE_LOGIN = "$CLAUDE/login"
         const val KIMI_SEITE = "https://www.kimi.ai/settings/subscription"
@@ -589,10 +590,12 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
          * Was fehlt, fehlt auch hier: nie 0 annehmen.
          */
         internal fun claudeLimits(j: JSONObject): List<Limit> {
-            val gesamt = listOfNotNull(claudeLimit(j.optJSONObject("five_hour"), "5-Stunden-Limit", STUNDEN5), claudeLimit(j.optJSONObject("seven_day"), WOCHENLIMIT, WOCHE))
-            val felder = j.keys().asSequence().filter { it.startsWith("seven_day_") && it !in KEIN_MODELL }.sorted().toList()
+            val alleZeilen = j.optJSONArray("limits")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it) } }.orEmpty()
+            // Nennt claude.ai das Gesamtlimit nur noch in `limits`, bleibt es erhalten; sonst stünde Fable allein da.
+            val gesamt = listOfNotNull(claudeLimit(j.optJSONObject("five_hour"), "5-Stunden-Limit", STUNDEN5), claudeLimit(j.optJSONObject("seven_day"), WOCHENLIMIT, WOCHE) ?: claudeLimit(alleZeilen.firstOrNull { it.optString("kind") == "weekly_all" }, WOCHENLIMIT, WOCHE))
+            val felder = j.keys().asSequence().filter { f -> f.startsWith("seven_day_") && MODELLFAMILIEN.any { it in f } }.sorted().toList()
                 .mapNotNull { claudeLimit(j.optJSONObject(it), modellLimit(it.removePrefix("seven_day_").replace('_', ' ')), WOCHE) }
-            val zeilen = j.optJSONArray("limits")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it) } }.orEmpty().mapNotNull { o ->
+            val zeilen = alleZeilen.mapNotNull { o ->
                 if (o.optString("kind") != "weekly_scoped") return@mapNotNull null
                 claudeLimit(o, modellLimit(modellName(o) ?: return@mapNotNull null), WOCHE)
             }
@@ -619,9 +622,9 @@ class KontingenteFaehigkeit(private val context: Context) : Faehigkeit {
 
         private fun textwert(o: JSONObject, feld: String): String? = if (o.isNull(feld)) null else o.optString(feld).trim().takeIf { it.isNotEmpty() }
 
-        /** „Claude Fable 5.2“, „fable“ und „Fable“ sind dasselbe Limit; Unbekanntes behält seinen Namen. */
+        /** „Claude Fable 5.2“, „fable“ und „Fable“ sind dasselbe Limit, ebenso bei Opus, Sonnet und Haiku; Unbekanntes behält seinen Namen. */
         private fun modellLimit(modell: String): String =
-            if (modell.contains("fable", ignoreCase = true)) FABLE_LIMIT else "$WOCHENLIMIT " + modell.replaceFirstChar { it.uppercase(Locale.GERMAN) }
+            "$WOCHENLIMIT " + (MODELLFAMILIEN.firstOrNull { modell.contains(it, ignoreCase = true) } ?: modell).replaceFirstChar { it.uppercase(Locale.GERMAN) }
 
         /** Feldnamen der Antwort samt Art und Modell der `limits`-Zeilen, ohne Werte. */
         private fun claudeFelder(j: JSONObject): String {
