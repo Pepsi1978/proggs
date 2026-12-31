@@ -2064,6 +2064,20 @@
       "ruecknahme": "Tabellenzeile mit „grep -rn X ~/proggs“ entfernen",
       "kosten": "1 Zeile, nur bei Bedarf gelesen",
       "status": "aktiv"
+    },
+    {
+      "id": "M110",
+      "titel": "Fold klappen/drehen per Befehl und Texte fremder Apps ohne ganze APK",
+      "datum": "2026-12-31T16:24",
+      "beleg": "Sitzung 56467388: sechs Aufrufe für wirkungslose oder hängen gebliebene Drehung, 60 s Zeitlimit beim Ziehen einer 74-MB-APK über den Tunnel; das Sprachpaket (0,8 MB) lag nach Sekunden vor",
+      "ort": [
+        "OpenLauncher/Profiles/ClaudeCode/standard/skills/handy-use/SKILL.md"
+      ],
+      "messbar": false,
+      "pruefung": "Kein settings put accelerometer_rotation zum Testen und kein adb pull einer fremden base.apk mehr",
+      "ruecknahme": "Punkte „Klappen und Drehen per Befehl testen“ und „Texte aus einer fremden App“ in handy-use/SKILL.md entfernen",
+      "kosten": "2 Zeilen, nur beim Handy-Skill gelesen",
+      "status": "aktiv"
     }
   ]
 }

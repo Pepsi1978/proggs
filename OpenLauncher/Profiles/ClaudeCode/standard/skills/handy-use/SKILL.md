@@ -65,6 +65,8 @@ Eine einzelne Aktion liefert danach von selbst den neuen Baum. In `do` holst du 
 - **Handy nicht erreichbar:** Das Skript baut die WLAN-Verbindung selbst neu auf, auf dem Server über den Tunnel `10.8.0.7:5555`. Scheitert auch das, Grund melden: Handy neu gestartet oder WireGuard aus.
 - **Helfer startet nicht:** Rückfall von Hand mit `adb shell cmd input tap X Y` und `adb exec-out screencap -j -d <Display-ID>`, die ID aus `dumpsys SurfaceFlinger --display-id`.
 - **Keine blinden Tipp-Ketten über einen Ansichtswechsel:** Verschwindet ein Vollbild oder Dialog, trifft der nächste Tipp die Ansicht darunter (24.11.2026: Löschdialog einer Jarvis-Session statt Rückfrage). Je neue Ansicht erst `shot` oder `tree`, dann tippen; auch Gerätetests in Jarvis laufen über diesen Skill.
+- **Klappen und Drehen per Befehl testen:** `adb shell cmd device_state state 0|3`, dann `wm fixed-to-user-rotation -d 0 enabled` und `wm user-rotation -d 0 lock 0|1` direkt vor dem Schritt (die App Nova Drehen setzt `accelerometer_rotation` sofort zurück). Danach `device_state state reset` und für `-d 0` **und** `-d 1` `fixed-to-user-rotation default` und `user-rotation free`, mit `dumpsys window displays` prüfen.
+- **Texte aus einer fremden App:** nie die ganze APK über den Tunnel ziehen (7 MB/min), nur das Sprachpaket: `adb exec-out "unzip -p <Pfad aus pm path>/split_config.de.apk resources.arsc"`, dann `strings`.
 - **Zweiter Rechner gleichzeitig:** Alle nutzen denselben Helfer. Laufen dessen Instrumented Tests (`connectedAndroidTest`) oder `uiautomator`, vorher `H stop`, denn es gibt nur eine UiAutomation-Verbindung.
 
 ## Jarvis
