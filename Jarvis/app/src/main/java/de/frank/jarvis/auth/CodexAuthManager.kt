@@ -388,13 +388,15 @@ class CodexAuthManager(context: Context) {
         onDelta: (suspend (String) -> Unit)? = null,
         /** Bekommt die verbrauchten Ausgabe-Token dieser Antwort (Denken eingeschlossen), für Franks Tokenlimit je Aufgabe. */
         onUsage: (Int) -> Unit = {},
+        /** Bekommt jede Störung, nach der neu versucht wird: Läuft dabei das Zeitlimit des Aufrufers ab, kennt er sonst die Ursache nicht. */
+        onAbriss: (Exception) -> Unit = {},
     ): String = withContext(Dispatchers.IO) {
         if (turns.isEmpty()) {
             throw CodexAuthException(AuthErrorKind.NETWORK, "Für die Anfrage fehlt der Text.")
         }
         try {
-            if (model.istAnthropic) requestAnthropic(instructions, turns, model, reasoningEffort, onDelta, onUsage)
-            else requestCodexAccumulated(codexChatPayload(instructions, turns, model, reasoningEffort, "jarvis-chat-" + model.apiId), onDelta).also { onUsage(it.ausgabeToken) }.result()
+            if (model.istAnthropic) requestAnthropic(instructions, turns, model, reasoningEffort, onDelta, onUsage, onAbriss)
+            else requestCodexAccumulated(codexChatPayload(instructions, turns, model, reasoningEffort, "jarvis-chat-" + model.apiId), onDelta, onAbriss = onAbriss).also { onUsage(it.ausgabeToken) }.result()
         } catch (error: IOException) {
             currentCoroutineContext().ensureActive()
             throw networkException("Die Antwort konnte nicht vollständig empfangen werden.", error)
@@ -716,6 +718,7 @@ class CodexAuthManager(context: Context) {
         payload: JSONObject,
         onDelta: (suspend (String) -> Unit)? = null,
         textPflicht: Boolean = true,
+        onAbriss: (Exception) -> Unit = {},
     ): CodexSseAccumulator {
         var attempt = 0
         while (true) {
@@ -731,6 +734,7 @@ class CodexAuthManager(context: Context) {
                 if (!darfWiederholen(error, attempt, deliveredText)) {
                     throw error
                 }
+                onAbriss(error)
                 delay(TRANSIENT_RETRY_DELAYS_MS[attempt])
                 attempt++
             }
@@ -881,6 +885,7 @@ class CodexAuthManager(context: Context) {
         reasoningEffort: ReasoningEffort,
         onDelta: (suspend (String) -> Unit)?,
         onUsage: (Int) -> Unit = {},
+        onAbriss: (Exception) -> Unit = {},
     ): String {
         val key = anthropicSchluessel().ifBlank {
             throw CodexAuthException(AuthErrorKind.NETWORK, "Für ${model.label} fehlt der Anthropic-API-Schlüssel. Bitte unter Einstellungen → Jarvis' Kopf eintragen.")
@@ -903,6 +908,7 @@ class CodexAuthManager(context: Context) {
                 if (!deliveredText && mitFallback && model.mitFallback && error is CodexAuthException &&
                     error.message.orEmpty().startsWith(ANTHROPIC_FEHLER_PREFIX + "400")) { mitFallback = false; continue }
                 if (!darfWiederholen(error, attempt, deliveredText)) throw error
+                onAbriss(error)
                 delay(TRANSIENT_RETRY_DELAYS_MS[attempt])
                 attempt++
             }

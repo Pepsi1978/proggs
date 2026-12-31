@@ -680,14 +680,18 @@ object WichtigeMails {
                         stueck.forEachIndexed { i, (_, text) -> append("<<<MAIL nr=").append(i + 1).append(">>>\n").append(text).append("\n<<<ENDE MAIL nr=").append(i + 1).append(">>>\n") }
                     }
                     var transport = false
-                    val antwort = withTimeoutOrNull(90_000L) {
-                        runCatching { agent.auth.streamChat(anweisung, listOf(ChatTurn("user", eingabe)), e.modell, ReasoningEffort.LOW) }
-                            .onFailure {
-                                if (it is CancellationException) throw it
-                                transport = runCatching { NetzEinordnung.internetTransport(it) }.getOrDefault(false)
-                                Logbuch.fehler("Wichtige E-Mails: Modell", it)
-                            }.getOrNull()
+                    var abriss: Throwable? = null
+                    fun gescheitert(t: Throwable) {
+                        transport = runCatching { NetzEinordnung.internetTransport(t) }.getOrDefault(false)
+                        Logbuch.fehler("Wichtige E-Mails: Modell", t)
+                        abriss = null
                     }
+                    val antwort = withTimeoutOrNull(90_000L) {
+                        runCatching { agent.auth.streamChat(anweisung, listOf(ChatTurn("user", eingabe)), e.modell, ReasoningEffort.LOW, onAbriss = { abriss = it }) }
+                            .onFailure { if (it is CancellationException) throw it; gescheitert(it) }.getOrNull()
+                    }
+                    // Zeitlimit während der Wiederholung nach einem Abriss: Der Abriss ist die Ursache.
+                    if (antwort == null) abriss?.let { gescheitert(it) }
                     // Netzbedingt (Transportfehler oder kein nutzbares Internet): übrige Stücke für den nächsten Lauf lassen, kein Versuch zählt.
                     // Andere Fehlschläge (Anbieterfehler, Zeitüberschreitung bei gutem Netz) zählen wie bisher, die übrigen Stücke laufen weiter.
                     val netzbedingt = antwort == null && (transport || !Netzlage.nutzbar(app))

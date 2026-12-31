@@ -1237,6 +1237,7 @@
     {"versionCode": 1228, "versionName": "1.8.1217", "stand": "29.12.2026, 16:03 Uhr", "notiz": "Fernwartung zum Power-PC: Programme und lange Adressen öffnen verlässlich ohne Administratorrechte, und der Dienst übernimmt neue Fassungen selbst."},
     {"versionCode": 1229, "versionName": "1.8.1218", "stand": "30.12.2026, 17:38 Uhr", "notiz": "Weckwörter: „Hey Claude“ und das Jarvis-Weckwort lassen sich jederzeit in weiteren Runden trainieren (neue Proben kommen dazu, mit Anzeige und Zurücksetzen), Claude hat eine eigene Empfindlichkeit, und beide springen bei Fahrgeräusch leichter an."},
     {"versionCode": 1230, "versionName": "1.8.1219", "stand": "30.12.2026, 17:50 Uhr", "notiz": "Weckwörter: Training eines anderen Aktivierungsworts wird nie still ersetzt, auch schwache Runden zählen zusammen, Fahrgeräusch wird nach einem Halt sofort wieder erkannt, und Claude springt ohne eigenes Training nicht öfter ungewollt an."},
-    {"versionCode": 1231, "versionName": "1.8.1220", "stand": "31.12.2026, 11:45 Uhr", "notiz": "Unterbricht ein Netz- oder VPN-Wechsel den Lernlauf oder eine andere Hintergrundanfrage, holt Jarvis die Antwort von selbst neu und meldet das nicht mehr als Fehler."}
+    {"versionCode": 1231, "versionName": "1.8.1220", "stand": "31.12.2026, 11:45 Uhr", "notiz": "Unterbricht ein Netz- oder VPN-Wechsel den Lernlauf oder eine andere Hintergrundanfrage, holt Jarvis die Antwort von selbst neu und meldet das nicht mehr als Fehler."},
+    {"versionCode": 1232, "versionName": "1.8.1221", "stand": "31.12.2026, 11:53 Uhr", "notiz": "Läuft nach einer Netzunterbrechung beim neuen Versuch die Zeit ab, erkennt Jarvis bei Lernlauf, Codeprüfung und wichtigen E-Mails weiterhin die Unterbrechung als Ursache und meldet keinen Fehler."}
 ]
 }
