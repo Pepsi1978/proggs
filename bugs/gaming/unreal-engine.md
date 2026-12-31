@@ -800,3 +800,9 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 62. Bildrate an der falschen Stelle gemessen (selbst erlebt, 31.12.2026, 01:33 Uhr)
 **Symptom:** „neuer Boden kostet 4 fps“, in Wahrheit stand die Figur an einem anderen Ort, weil der Befehl zum Einsteigen stumm abgelehnt wurde. **Abhilfe:** bei jeder Messung das Bild des Messorts mitspeichern und ansehen, bevor die Zahl mit einem alten Wert verglichen wird.
+
+## 63. Graskarten gerechnet, bevor die Bilder geladen sind: Seegrund-Felsen auf dem ganzen Land (selbst erlebt, 5.9.0, 31.12.2026, 02:06 Uhr)
+**Symptom:** nach einem Neubau des Bodenstoffs und `BuildGrassMaps` stehen überall Felsblöcke, Gras fehlt; kein Fehler im Protokoll. **Ursache:** Die Maskenbilder waren erst in kleinster Stufe geladen, der Stoff las „unter Wasser“. Der Prüfwert der Graskarten kennt nur den Stoff, nicht die Bilder. **Abhilfe:** alle Bilder des Stoffs mit `set_force_mip_levels_to_be_resident` anfordern, Stoff neu übersetzen, `grass.GrassMap.EvictAll`, rund 25 s warten, dann rechnen und speichern. Den Rechenschritt technisch sperren, solange die Vorbereitung in derselben Sitzung fehlt, und danach ein Bild ansehen.
+
+## 64. „Mehrfach ausführbar“ stimmt nicht: Setzskript verschiebt relativ und erkennt kleine Unterschiede nicht (selbst erlebt, 31.12.2026, 02:27 Uhr)
+**Symptom:** zweiter Lauf senkt 15.640 Wurzelfüße noch einmal um bis zu 12 cm. **Ursache:** Das Skript suchte die alte Lage mit 12 cm Spielraum und zog dann die Differenz ab; wer nur 5 cm versetzt war, passte nach dem ersten Lauf immer noch. **Abhilfe:** immer das absolute Ziel setzen, nie eine Differenz; vor jedem zweiten Lauf trocken zählen und die Zahlen mit dem Soll vergleichen, bevor gespeichert wird.
