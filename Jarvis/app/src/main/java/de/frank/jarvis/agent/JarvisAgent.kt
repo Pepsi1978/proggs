@@ -233,8 +233,10 @@ class JarvisAgent(context: Context) {
         val gespraechId = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung]?.id
         // Gewählt wird nur nach Franks eigenen Worten: Der Auftrag trägt sonst Anhänge, Diktat- und Programmier-Hinweise der App.
         val worte = currentCoroutineContext()[de.frank.jarvis.faehigkeit.ProgrammierChat.FranksWorte]
-        // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf; sein Ja in der nächsten Nachricht bestätigt. Hintergrundläufe löschen nie.
-        val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(Any(), gespraechId, worte?.aktuell ?: auftrag) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
+        // Löschen per Sprache nur nach Franks Ja: Jede Nachricht von Frank ist ein eigener Lauf (die Kennung setzt die Runde und gilt auch für ihre Neustarts);
+        // sein Ja in der nächsten Nachricht bestätigt. Hintergrundläufe löschen nie.
+        val loeschLauf = currentCoroutineContext()[de.frank.jarvis.faehigkeit.LoeschSchutz.Lauf]?.kennung ?: Any()
+        val loeschWeg = if (lernen) de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Gespraech(loeschLauf, gespraechId, worte?.aktuell ?: auftrag) else de.frank.jarvis.faehigkeit.LoeschSchutz.Weg.Hintergrund
         // Langzeitgedächtnis (Cortex): sofort nebenher suchen, abgeholt wird erst nach dem Gesamtbild. Die Tagesauswertung sucht nicht, ihr Auftrag ist ein Datenblatt.
         val langzeitSuche = if (einstellungen.cortexAn && (if (rolle != null) einstellungen.cortexAgenten else lernen)) HINTERGRUND.async {
             de.frank.jarvis.gedaechtnis.Cortex.zurFrage(app, worte?.aktuell ?: auftrag, worte?.vorher ?: verlauf.lastOrNull { it.role == "user" }?.text)

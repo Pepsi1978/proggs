@@ -83,7 +83,8 @@ class McpServer(context: Context) {
                 seit != null -> Lagebild.seit(app, seit).let { t -> val nach = System.currentTimeMillis()
                     Ergebnis(t + "\n\n" + vorgangsBlock(app).let { if (it.isEmpty()) "" else "$it\n\n" } + "STAND-MARKE: $nach (für jarvis_kontext seit=$nach)") }
                     // Die Neuigkeiten sind damit geliefert: nicht noch einmal an das nächste Ergebnis hängen, keine falsche GESAMTBILD-Mahnung.
-                    .also { Gehirn.zuletztNachgereicht = beginn }
+                    // Leise abgerufen (Oberfläche, Programmier-Sitzung) hat ChatGPT nichts davon erfahren.
+                    .also { if (!a.optBoolean("leise")) Gehirn.zuletztNachgereicht = beginn }
                 else -> {
                     val voll = a.optString("umfang").equals("voll", ignoreCase = true)
                     val jetzt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy, HH:mm 'Uhr'", Locale.GERMAN))
@@ -267,11 +268,20 @@ class McpServer(context: Context) {
             listOf("titel", "eintrag", "neuer_titel").forEach { k -> sauber.optString(k).takeIf { it.isNotBlank() }?.let { de.frank.jarvis.ablage.AblageQuellen.merke(it, q) } }
             sauber.remove("_quelle")
         }
+        // Höchstens [JE_WERKZEUG] gleichzeitige Läufe je Werkzeug: Hängt eine Partner-App, bindet nicht jede Wiederholung einen weiteren Faden.
+        // Vor dem Löschschutz: Sonst wäre Franks Ja verbraucht, ohne dass gelöscht wurde. Ab hier gibt jeder Ausgang den Platz wieder frei.
+        val platz = plaetze.getOrPut(name) { Semaphore(JE_WERKZEUG) }
+        if (!platz.tryAcquire()) {
+            Logbuch.system("Plugin: $name ausgelastet", "$JE_WERKZEUG Aufrufe laufen noch")
+            return inhalt("Das Werkzeug $name arbeitet noch an $JE_WERKZEUG früheren Aufrufen (eine Partner-App antwortet nicht). " +
+                "Bitte gleich noch einmal versuchen; schreibende Aufrufe zuerst mit dem passenden Lese-Werkzeug prüfen.", fehler = true)
+        }
         // Löschen nur nach Franks ausdrücklichem Ja (LoeschSchutz): Der erste Aufruf löscht nie, er liefert die Rückfrage mit Code.
-        val pruefung = runBlocking { LoeschSchutz.pruefe(werkzeug, sauber, LoeschSchutz.Weg.Plugin) }
+        val pruefung = try { runBlocking { LoeschSchutz.pruefe(werkzeug, sauber, LoeschSchutz.Weg.Plugin) } } catch (e: Throwable) { platz.release(); throw e }
         val freigegeben = when (val e = pruefung) {
             is LoeschSchutz.Entscheidung.Frei -> e.argumente
             is LoeschSchutz.Entscheidung.Halt -> {
+                platz.release()
                 Logbuch.system("Plugin-Löschschutz: $name", e.ergebnis.text.take(160))
                 return inhalt(e.ergebnis.text, e.ergebnis.fehler)
             }
@@ -282,13 +292,6 @@ class McpServer(context: Context) {
         val ausfuehren: suspend () -> Ergebnis = {
             runCatching { werkzeug.ausfuehren(sauber) }
                 .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; Logbuch.fehler("Plugin-Werkzeug $name", it); Ergebnis("Werkzeug fehlgeschlagen: ${it.message ?: it.javaClass.simpleName}", fehler = true) }
-        }
-        // Höchstens [JE_WERKZEUG] gleichzeitige Läufe je Werkzeug: Hängt eine Partner-App, bindet nicht jede Wiederholung einen weiteren Faden.
-        val platz = plaetze.getOrPut(name) { Semaphore(JE_WERKZEUG) }
-        if (!platz.tryAcquire()) {
-            Logbuch.system("Plugin: $name ausgelastet", "$JE_WERKZEUG Aufrufe laufen noch")
-            return inhalt("Das Werkzeug $name arbeitet noch an $JE_WERKZEUG früheren Aufrufen (eine Partner-App antwortet nicht). " +
-                "Bitte gleich noch einmal versuchen; schreibende Aufrufe zuerst mit dem passenden Lese-Werkzeug prüfen.", fehler = true)
         }
         // Schreibende Aufrufe, die doppelt Schaden anrichten, laufen durch den Wiederholschutz (Wiederholung nach Verbindungsabbruch).
         // AusChatGpt: Werkzeuge erkennen daran den Weg (ein Programmierauftrag bekommt dann seine eigene Session).

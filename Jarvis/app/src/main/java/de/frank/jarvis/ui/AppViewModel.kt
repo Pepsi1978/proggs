@@ -703,7 +703,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val astraKontext = (if (mitAstra) de.frank.jarvis.auth.ModellPflicht(CodexModel.ASTRA) else kotlin.coroutines.EmptyCoroutineContext) +
             de.frank.jarvis.auth.AstraAnforderung { runde.astraNeustart = true } +
             (nadelLauf ?: kotlin.coroutines.EmptyCoroutineContext)
-        runde.job = viewModelScope.launch(astraKontext + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
+        // Dieselbe Nachricht behält ihre Kennung über Modellwechsel und „Erneut versuchen“ hinweg: Nur eine neue Nachricht von Frank bestätigt ein Löschen.
+        val loeschLauf = de.frank.jarvis.faehigkeit.LoeschSchutz.Lauf(Triple(id, frage, gespraech.getOrNull(frage)?.text))
+        runde.job = viewModelScope.launch(astraKontext + loeschLauf + de.frank.jarvis.faehigkeit.ProgrammierChat.GespraechKennung(id) + worte + de.frank.jarvis.faehigkeit.ProgrammierChat.AuftragsAnhaenge(mitgehend) + runde.tokens + (ursprung ?: kotlin.coroutines.EmptyCoroutineContext) + (if (vorlesen) de.frank.jarvis.observability.Antwortkette.Marke() else kotlin.coroutines.EmptyCoroutineContext)) {
             var art = "antwort"
             val antwort = try {
                 val videoFrage = if (text == ANHANG_PLATZHALTER) "" else text

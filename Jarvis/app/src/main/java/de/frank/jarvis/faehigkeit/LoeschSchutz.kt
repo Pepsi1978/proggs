@@ -40,7 +40,7 @@ object LoeschSchutz {
     /** Woher der Aufruf kommt. */
     sealed class Weg {
         /**
-         * Gespräch mit Frank in Jarvis selbst (Chat, Sprache). [lauf] ist je Nachricht von Frank neu, [gespraech] die Session,
+         * Gespräch mit Frank in Jarvis selbst (Chat, Sprache). [lauf] ist je Nachricht von Frank neu ([Lauf]), [gespraech] die Session,
          * [franksWorte] seine jüngste Nachricht: Sein Ja dort bestätigt die offene Rückfrage (der Code reist im Verlauf nicht mit).
          */
         class Gespraech(val lauf: Any, val gespraech: String?, val franksWorte: String?) : Weg()
@@ -186,8 +186,10 @@ object LoeschSchutz {
         if (treffer != null) {
             val (k, o) = treffer
             when {
-                weg is Weg.Gespraech && o.lauf === lauf -> return Entscheidung.Halt(Ergebnis(
-                    "NOCH NICHTS GELÖSCHT: Erst Frank fragen und seine Antwort abwarten; ruf das Werkzeug erst nach seinem Ja wieder auf.", fehler = true, keineAenderung = true))
+                // Auch ein Neustart derselben Nachricht (Astra, Opus, „Erneut versuchen“) landet hier: Er kennt die Rückfrage nicht, deshalb steht sie noch einmal dabei.
+                weg is Weg.Gespraech && o.lauf == lauf -> return Entscheidung.Halt(Ergebnis(
+                    "NOCH NICHTS GELÖSCHT: Erst Frank fragen, ob er das wirklich will ($was" + (o.vorschau?.let { "; betroffen: $it" } ?: "") +
+                        "), und seine Antwort abwarten; ruf das Werkzeug erst nach seinem Ja wieder auf.", fehler = true, keineAenderung = true))
                 weg is Weg.Gespraech && antwort(weg.franksWorte) == false -> {
                     offen.remove(k)
                     return Entscheidung.Halt(Ergebnis("NICHTS GELÖSCHT: Frank hat nicht zugestimmt. Bestätige kurz, dass nichts gelöscht wurde.", keineAenderung = true))
@@ -241,7 +243,10 @@ object LoeschSchutz {
     /** Für Werkzeuge mit eigenen Zusatzprüfungen: Hat Frank dieses Löschen schon über die zentrale Rückfrage bestätigt? */
     fun bestaetigt(a: JSONObject): Boolean = a.optBoolean(FRANK_HAT_BESTAETIGT, false)
 
-    /** Kennzeichnet einen Lauf von Jarvis (eine Nachricht von Frank) für [Weg.Gespraech]. */
+    /**
+     * Kennzeichnet eine Nachricht von Frank für [Weg.Gespraech]. Gleiche [kennung] = dieselbe Nachricht, auch wenn sie nach einem Modellwechsel
+     * oder mit „Erneut versuchen“ noch einmal läuft: Sonst gälte sein ursprüngliches „Lösch …“ als Ja auf die eigene Rückfrage.
+     */
     class Lauf(val kennung: Any = Any()) : AbstractCoroutineContextElement(Lauf) {
         companion object Key : CoroutineContext.Key<Lauf>
     }

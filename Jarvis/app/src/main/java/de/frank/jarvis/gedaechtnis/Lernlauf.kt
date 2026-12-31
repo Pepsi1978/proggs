@@ -170,6 +170,8 @@ object Lernlauf {
     private const val NACHHOL_MS = 60 * 60_000L
     private const val BERICHTE_HOECHSTENS = 20
     private const val EINGABE_HOECHSTENS = 18_000
+    /** So viele Jarvis-Nachrichten stehen höchstens vor Franks erster neuer Zeile (mit ihr zusammen immer unter den 6.000 Zeichen Mindestplatz). */
+    private const val JARVIS_DAVOR = 6
     private const val PRUEFER_SCHRITTE = 12
     private const val PRUEFER_MS = 4 * 60_000L
 
@@ -513,9 +515,17 @@ object Lernlauf {
             val stueck = StringBuilder()
             val frank = mutableListOf<String>()
             var bis = gelernt
+            // Viele automatische Berichte in Folge (Agenten, Rechner-Kanäle) füllten sonst den ganzen Platz, bevor Frank zu Wort kommt: Der Stand rückte
+            // nie vor, und derselbe Lauf begann jede Minute von vorn. Vor seiner ersten neuen Zeile zählen deshalb nur die letzten.
+            val ersteFrank = (gelernt until nachrichten.size).firstOrNull { nachrichten[it].vonMir } ?: continue
+            val ab = maxOf(gelernt, ersteFrank - JARVIS_DAVOR)
             // Ein Wechsel davor als Zusammenhang, damit eine kurze Antwort wie „ja, genau“ verständlich bleibt. Er ist schon gelernt und
             // steht deshalb nicht als FRANK da: Sonst lernte das Modell ihn umformuliert ein zweites Mal.
             for (i in (gelernt - 1).coerceAtLeast(0) until nachrichten.size) {
+                if (i in gelernt until ab) {
+                    if (i == gelernt) stueck.append("(${ab - gelernt} ältere Jarvis-Nachrichten ausgelassen)\n")
+                    continue
+                }
                 val n = nachrichten[i]
                 val zeile = (if (i < gelernt) "SCHON GELERNT (nur Zusammenhang), " + (if (n.vonMir) "Frank: " else "Jarvis: ") + Gespraechsgedaechtnis.flach(n.text, 400)
                     else if (n.vonMir) "FRANK: " + Gespraechsgedaechtnis.flach(n.text, 1500) else "Jarvis: " + Gespraechsgedaechtnis.flach(n.text, 400)) + "\n"
