@@ -267,6 +267,19 @@ Bestätigt an rund 80 Bildern aus dem echten Spiel in 4K (60 bis 74 Bilder je Se
 - **Bäume an Hängen einzeln per Strahl nach unten messen** (geht für Millionen Stück in Sekunden) und alles über 8 cm Luft absenken; liegende Stämme an mindestens 15 Punkten der Unterkante prüfen. Nach jedem neuen Weg die Bäume im Lichtraum erneut suchen, die alte Räumliste kennt ihn nicht.
 - **Jede Weltkorrektur wiederholbar ablegen** (Ort statt Nummer, 3 cm genau, Trockenlauf als Vorgabe), sonst kommt der Fehler beim nächsten Setzen zurück.
 
+### Nachtrag 31.12.2026, abends: was einen zweiten oder dritten Anlauf brauchte
+- **Gescannte Wurzelanläufe am Hang kippen.** Waagerecht gesetzt hängen sie talseitig in der Luft (bis 53 cm) und sehen aus wie eine runde Platte unter dem Baum. 22.324 von 56.022 hatten über 3 cm Luft. Nach dem Gelände neigen und bis unter den tiefsten Punkt senken; für schlanke Arten wie Birke schmaler und niedriger. Im Spiel bestätigt. [M]
+- **Nach jedem Abtrag die Bäume daneben senken.** Junge Bäume an nachträglich gebauten Wegen standen bis 57 cm über dem Boden und endeten „glatt abgeschnitten“. [M]
+- **Äste im Lichtraum: drehen, tauschen, rücken, nicht fällen.** Mit der echten Form jedes Baums gerechnet (Spur plus 0,4 m je Seite, 2,8 m hoch) ragten 716 Bäume in 15 Wege. 240 ließen sich drehen, 162 gegen ein gleich hohes Exemplar tauschen, 311 bis 1,5 m rücken. Der Wald bleibt dicht. [M]
+- **Wald braucht alle Altersstufen.** Nur 2,4 % der 1,48 Mio. Bäume waren unter 3 m, bei Fichte, Birke, Espe und Erle keiner: Das wirkt wie eine Plantage. An Wegen sind 20 bis 30 % glaubwürdig. 364.000 Jungbäume kosteten im Mittel 0,14 ms je Bild (Spitze 0,42 am Ufer). [M] Junge Bäume aus Wuchsvorlagen derselben Art, nicht aus verkleinerten alten.
+- **Wasser im Graben nie als starren Spiegel in den Bodenstoff malen.** Ganz glatt und ohne Eigenfarbe zeigt es selbst im Wald den hellen Himmel und wirkt wie Eis oder Schnee. Dunkle Eigenfarbe, Durchsicht und feine Kräusel. [E, im Spiel bestätigt]
+- **Häuser stehen im Boden.** Putz- oder Holzsockel bis unter das Gelände ziehen. Ein zurückgesetztes Fundament im Schatten liest das Auge als Spalt, das Haus „schwebt“ (4 cm genügten). Lose Sockelsteine gegen die Wand prüfen, sie stachen durch die Bretter. [E]
+- **Bordstein, Pflaster und Rasenkante aus einzelnen Steinen und Halmen,** nicht als glattes Band mit Textur: ein ganzer Ortskern (3.362 Bordsteine, 109.924 Pflastersteine, 5.279 Grasorte) lief danach mit 71 bis 72 echten fps zu Fuß. Kübel und Beete mit Scans bepflanzen. [M]
+- **Schrift auf Holz ins Netz vertiefen** (3 bis 5 mm, Rand dunkel). Aufgemalt wirkt sie wie ein Aufkleber. Auf hellem Holz bleibt sie auch im Gegenlicht lesbar. [E]
+- **Belagwechsel mit dem Gestein der Straße bestreuen:** brauner Kies auf grauem Asphalt sieht aus wie ein Krümelband. Fahrspuren fast frei lassen (245 auf 2 Steine). [M]
+- **Bahnnetz vor dem Bau durch ein Prüfskript schicken.** Bahnübergänge lagen mitten in Bahnsteigen, ein Halt auf einer Brücke, einer in der Weiche, Neigungen waren zu steil: 200 Auffälligkeiten, nach der Korrektur 15 ohne echten Fehler. Prüfen mit der Länge des längsten Zugs: Kein Übergang darf unter dem stehenden Zug liegen. Danach fuhren Züge, Schranken und wartender Verkehr im Spiel richtig. [M]
+- **Fertige Pakete verschwinden leicht.** Bordsteine, leere Kübel und sechs Geländestücke lagen teils tagelang fertig gerechnet und uneingebaut da und wurden als Bildfehler gemeldet. Jede Lieferung hat eine Zeile „eingebaut am“. [E]
+
 ## 12. Vertiefungen
 
 **Schneller Einstieg für ein neues Projekt:** `unreal-3d-welt-lernmomente.md` (erst so, dann so).

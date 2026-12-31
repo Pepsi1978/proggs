@@ -2,7 +2,7 @@
 
 - Erst trennen: Aufzeichnung gegen Monitor (VRR auf OLED/VA), Zwischenbilder aus, Belichtung fest, Welt anhalten, Show-Schalter einzeln.
 - Pumpen: Belichtungsgrenzen eng oder Zielwert im Code bremsen (Min = Max hat keine Trägheit). `show VisualizeHDR`.
-- Gewitter: Blitze selten (höchstens 3 je Sekunde), ohne Schatten und indirektes Licht, Option zum Abschwächen. Himmelslicht-Echtzeitaufnahme läuft über viele Bilder (`FreezeAfterCycles 2` als Probe). Wolkenschattenkarte hat ab Werk keine zeitliche Glättung.
+- Gewitter: Blitze selten (höchstens 3 je Sekunde), ohne Schatten und indirektes Licht, Option zum Abschwächen. Himmelslicht-Echtzeitaufnahme läuft über viele Bilder (`FreezeAfterCycles 2` als Probe). Wolkenschattenkarte hat ab Werk keine zeitliche Glättung; blitzt die Sonne im ganzen Bild, eigenen Zufallsversatz im Wolkenstoff bei `SHADER_SHADOW_PS` abschalten (bugs 82, bewiesen).
 - Schatten: Seitenvorrat (`r.Shadow.Virtual.Stats 1`), Sonne ab 5.7 `UseReceiverMaskDirectional 0`, `Clipmap.ZRangeScale 100`, Contact Shadows prüfen, Sonne stetig oder selten drehen (`ResolutionLodBiasDirectionalMoving` existiert regulär, `VirtualShadowMapClipmap.cpp:50-56`). Bei Streiflicht-Leck in Innenräume `r.Shadow.Virtual.ScreenRayLength 0` prüfen (Quelltext 5.9.0, nicht im Spiel getestet).
 - Lumen: bei buntem Neon-Flackern unter GPU-Volllast `r.LumenScene.Lighting.AsyncCompute 0` (`LumenSceneLighting.cpp:66-71`), bei Außenlicht-Leck durch massive Wände `r.Lumen.RadianceCache.SpatialFilterProbes 0` (`LumenRadianceCache.cpp:47-52`; beides 5.9.0-Quelltext, nicht im Spiel getestet).
 - Lampen (Spot/Punkt) über WPO-Bäumen verwerfen den ganzen Schattenspeicher (UE-349990): Scheinwerfer ohne Schatten.

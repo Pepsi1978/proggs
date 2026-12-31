@@ -1,4 +1,4 @@
-# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 30.12.2026 21:21)
+# Kurzcheck: Bugs Unreal Engine 5.8/5.9 (Stand 31.12.2026 22:36)
 - **VERBOTEN in allen Spielen (51, Frank):** kleine Quixel-Erle `BlackAlder/Geometry/SimpleWind` (Grundstoff `MA_Foliage`): senkrechte Fäden bis in den Himmel, „springende Bäume“. Ursache `ObjectPivotPoint` = Ursprung des Bauteils; Hasel und Ahorn derselben Bauart nur mit Instanz-Fußpunkt und Obergrenze.
 - Nur Core Components installiert → Launcher zu alt (< 0.132.0), Komponenten nachwählen.
 - MCP ohne Werkzeuge → in 5.9.0 sind `AllToolsets` und `ModelContextProtocol` ab Werk aktiv (`AllToolsets.uplugin:11`, berichtigt 29.12.2026); bei 5.8/älteren Ständen manuell aktivieren und neu starten. HTTP 502 → Editor abgestürzt. Nach Editorneustart neu verbinden, Port kann kurz belegt sein.
@@ -53,3 +53,12 @@ Volltext: `unreal-engine.md`
 - **Pflanzen oder Gras schwarz in der Sonne (76, 77):** gespiegelte Instanzen (negativer Maßstab) mit zweiseitigem Stoff bzw. Weltnormalen ohne eigenes Umdrehen; `viewmode unlit` zeigt die richtige Farbe. Entspiegeln bzw. Normale im Stoff zum Betrachter drehen.
 - **Alles gleichmäßig zu dunkel (78):** V-Kanal beim FBX-Einlesen gespiegelt. **Unsichtbare Hindernisse (79):** Stoßkörper gegen die wirkliche Karte prüfen, Nachträge in den Erzeuger einbauen.
 - **Schatten-Regler (80):** `Clipmap.WPODisableDistance` ist ein Schalter, kein Abstand. **Spiegel (81):** SceneCapture kostet 7 bis 9 ms Grundlast je Aufnahme; seltener aufnehmen statt kleiner.
+- **Sonnenlicht blitzt bei Wolken (82):** eigener Zufallsversatz im Wolkenstoff wirkt auch in der Schattenkarte → bei `SHADER_SHADOW_PS` auf 0 (77 Sprünge auf 0).
+- **Unter der Welt, schwebende Steine am Rand (83):** Höhenabfrage klemmt auf den Randwert → „außerhalb“ als eigenen Zustand melden, Sperre + Grenze + Sicherheitsnetz.
+- **Schatten ohne Kopf (84):** verdeckte Teile fallen auch aus dem Schatten, `CastHiddenShadow` allein hilft nicht → unsichtbarer Doppelgänger mit Leader Pose.
+- **Schlitze zwischen Geländestücken (85):** Saum genau auf beide Kanten legen, dazu 2,5 m Schürze; glatte Fläche in der Ferne = nicht eingebaute Stücke suchen.
+- **Weiche Ränder, doppelte Reifen (86):** weiches Bild zwischen zwei scharfen = DLSS-Zwischenbild, nicht die Pflanze. **Schwarze Punkte (87):** Kanten auf Vielfachen von 8 Zeilen = Bildrechnung, kein Schatten.
+- **fps genau 36, 48 oder 72 bei 144 Hz (93):** Wartezeit der Ausgabe, keine Last → Vollbild ohne Rahmen, erst danach messen.
+- **Ruckende Figur (89), schwarze Fetzen (90):** Kamera nur EINMAL glätten und aus derselben Haltung führen wie den sichtbaren Körper.
+- **Teil verschwindet je nach Blick (98):** zuerst Löcher und verkehrte Flächen im eigenen Netz zählen, dann die Engine verdächtigen.
+- **Rad rollt nicht (91):** Widerstände als Prozent des Gewichts ausgeben; Einsinken nicht doppelt zählen. **Schnellreise (92):** jede Zelle „Zustand mal Ziel“ proben, Ablehnung immer sichtbar begründen.

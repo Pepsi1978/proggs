@@ -57,6 +57,7 @@ Show-Flags mit „Visualize“ fehlen in Shipping-Bauten [Q].
 
 **H5. Wolkenschatten flimmern**
 - Symptom: Sonnenlicht am Boden schwankt, stärker bei dichten, ziehenden Wolken.
+- **Selbst bewiesen (29.12.2026, 5.9.0): Zuerst den eigenen Wolkenstoff prüfen.** Ein Zufallsversatz gegen Streifen würfelt mit jeder Sonnendrehung auch die Schattenkarte neu: 77 Lichtsprünge in 24 s, mit Versatz 0 bei `SHADER_SHADOW_PS` keiner mehr. Zeitliche Glättung half nicht (`bugs/gaming/unreal-engine.md`, 82).
 - Ursache: Die Wolkenschattenkarte hat ab Werk keine zeitliche Glättung (`TemporalFiltering.NewFrameWeight=1`, „experimentell, braucht Arbeit“).
 - Einstellung: Probe `r.VolumetricCloud.ShadowMap 0`. Abhilfe: `...SpatialFiltering 2` bis 4; an der Sonne „Cloud Shadow Ray Sample Count Scale“ erhöhen; Versuch `...NewFrameWeight 0.5`. `SnapLength` (20 km) und `SnapToPixelGrid` (1) halten die Karte beim Fahren schon still.
 - Kosten: mehr Proben deutlich teurer [F]. Nebenwirkung: Wolkenschatten weicher.

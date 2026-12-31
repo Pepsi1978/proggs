@@ -1,5 +1,5 @@
 # Mountainbike-Naturtrails in einer nordischen Waldlandschaft bauen
-**Stand:** 28.12.2026 · **Gültig für:** Unreal Engine 5.9.0, Landschaft im 2-m-Raster; die Maße gelten unabhängig von der Engine. · **Kennzeichen:** [M] gemessen oder gerechnet, [E] eigene Erfahrung, Quellenarten wie in den Tabellen. Im Spiel selbst (Aussehen, Bildzeit) noch nicht bestätigt.
+**Stand:** 28.12.2026 · **Gültig für:** Unreal Engine 5.9.0, Landschaft im 2-m-Raster; die Maße gelten unabhängig von der Engine. · **Kennzeichen:** [M] gemessen oder gerechnet, [E] eigene Erfahrung, Quellenarten wie in den Tabellen. Stand vom 28.12. im Spiel nicht bestätigt; Punkte 8 bis 13 vom 31.12.2026 mit eigenem Vermerk.
 Kurzfassung: `naturwelt-mountainbike-naturtrails-kurzcheck.md`
 
 ## 1. Vorgehen, das funktioniert hat
@@ -10,6 +10,12 @@ Kurzfassung: `naturwelt-mountainbike-naturtrails-kurzcheck.md`
 5. **Schotterzufahrten** mit einer Suche rechnen, deren Zustand die Fahrtrichtung enthält. Sonst entstehen Spitzkehren, die kein Auto fährt.
 6. **Prüfstand:** echter Fahrkern, echte Höhen, echte Stämme. Der gedachte Fahrer braucht Vorausschau (rund 1,5 m plus 0,7 s), Bremsen gegen den Hangabtrieb und ein Kurventempo unter der Griffgrenze des Kerns. Die festgetretene Spur muss im Prüfstand nachgebildet sein, sonst rollt das Rad auf Moos.
 7. **Gefällte Bäume auch aus den Spieldaten nehmen**, sonst prallt das Rad gegen unsichtbare Stämme.
+8. **Rau heißt Form, nicht Textur (31.12.2026).** Glatte Trails mit guter Bodentextur wurden als leblos beanstandet. Netz und Fahrfläche gemeinsam umformen, aus derselben Rechnung (Abweichung unter 0,001 mm), dann sieht und spürt man dasselbe. Zwei Fassungen waren nötig: Fassung 1 mit kantigen, gleichmäßig verteilten Löchern wirkte noch zu zahm. Fassung 2: runde, verzogene Schlaglöcher von 31 bis 89 cm Breite und 3 bis 9 cm Tiefe, einzeln und in Gruppen, dazu Rinnen im Gefälle, schräge Auswaschungen, Steinnasen, Absätze, Bremswellen vor engen Kurven. Streuung in der Spur 2,8 bis 3,6 cm. [M, im Spiel gesehen]
+9. **Grenzen des Netzes beachten:** Bei 12 cm Punktabstand sehen Löcher unter rund 35 cm eckig aus. Sprünge, Landungen, Anlieger nur zu einem Viertel aufrauen, an Stegen, Pflanzen und Anfang und Ende auslaufen lassen. Prüfen: Tempo und Sprungweiten vorher und nachher, Stürze über viele Läufe mit verschiedenem Tempo zählen (einzelne Stürze sind Zufall). Der Federweg stieg bei 25 km/h von 7,5 auf 21 mm Streuung, ohne mehr Stürze. [M]
+10. **Wurzeln vom wirklichen Baum aus führen:** Stränge von 3 bis 9 cm Dicke, 2 bis 6 cm frei, meist quer zum Weg, nur wo ein Stamm unter 6 m steht; einzelne große Kiefernwurzeln vom Stamm über den Weg. Höhe zur Fahrfläche addieren. [M, im Spiel gesehen]
+11. **Sprünge brauchen eine Landung.** Rampe mit abfallender, tiefer liegender Landung bauen und mit dem Fahrkern vorrechnen: 26 Absprünge flogen 1,3 bis 3,7 m (Prüfstand) und setzten im Spiel sauber auf. [M]
+12. **Steine und Spuren zur Laufzeit auf die gebaute Trailfläche setzen,** nicht auf die Landschaft darunter, sonst stecken oder schweben sie. Der erste Wurf war zu klein und lag zu weit außen: 2 bis 6 cm am Spurrand.
+13. **Rollwiderstand prüfen, bevor an Antrieb oder Gefälle gedreht wird:** `bugs/gaming/unreal-engine.md`, 91.
 
 ## 2. Maße mit Quellen
 ## TEIL A: Spur, Boden, Stege, Markierung

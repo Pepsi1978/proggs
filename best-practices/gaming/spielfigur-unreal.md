@@ -21,6 +21,9 @@
 - **NoAI (Stand 28.12.2026):** GASP, Epics MetaHuman-Kleidung und die meisten Fab-Frisuren tragen es. Vor dem Download klären, Modelltraining im KI-Werkzeug ausschalten (8.1).
 - **UAF, Mover, MetaHuman Crowds, Mass Animation sind experimentell:** mit AnimBP, Pose Search und Character Movement bauen (8.2).
 - **Ich-Ansicht:** `First Person` plus `World Space Representation`; Strähnenhaare werden dabei nicht unterstützt; Halsstumpf schließen und Kamera vor die Halsachse (8.4).
+- **Schatten der eigenen Figur:** ausgeblendete Teile werfen keinen; unsichtbarer Doppelgänger mit gleicher Haltung (bugs 84). **Kamera:** nur eine Glättung, aus derselben Haltung wie der sichtbare Körper (bugs 89, 90).
+- **Zwei Fassungen derselben Figur (außen, Ich-Sicht) aus EINER Kleidungsliste bauen.** Sonst wechseln Ärmellänge, Saum oder Hose mit der Perspektive; das fiel erst im Film auf.
+- **Figureneditor zeigt die echte Spielfigur** (gleiche Netze, Stoffe, Haare) im echten Licht der Welt; eine eigene Bühne mit Lampen führte zu falschen Haarfarben (bugs 44).
 - **Nebenfiguren:** Animation Budget Allocator und Animation Sharing vor Mass-Lösungen (8.5).
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-unterwasser-schwimmen-boot-fische.md`, `naturwelt-geraeusche.md` (Schritte), `unreal-boden-streu-und-wald.md` (Verschiebung), `fab-megascans-und-freie-inhalte.md` (Lizenzen).

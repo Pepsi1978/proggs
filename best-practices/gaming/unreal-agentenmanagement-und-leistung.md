@@ -54,6 +54,7 @@ Mehr als etwa sechs Helfer zugleich verbrauchten 3,3 % der Wochenmenge je Stunde
 Projektregeln (CLAUDE.md im Projektordner) verlangen die Startprüfung als ersten Schritt. Stand der Helfer, des Rechners und der Rollen schreiben sich jede Minute selbst (AGENTENSTAND.md, RECHNERSTAND.md, STARTPRUEFUNG.md), die Übergabe hängt also nicht daran, ob noch Zeit zum Schreiben war.
 
 ## 9. Was sich nicht lohnt
+- [M, 29.12.2026] **Wächter und Hilfsprogramme ohne zweite Prüfung zusammenlegen.** Eine von einer KI überarbeitete gemeinsame Fassung, die ihre eigenen Prüfungen bestand, hatte laut Gegenprüfung durch eine zweite KI noch 28 belegte Fehler, 7 davon kritisch (u. a. gegenseitige Sperre beim Beenden des Editors, Rücksicherungen nicht mehr lesbar). Je Fund ein Test, der alt durchfällt und neu besteht; Umstieg erst, wenn niemand spielt oder baut.
 GPU Lightmass mit Lumen, mehr Bauprozesse, Vielecke und Netzbau auf der Karte, kurze Skripte unter 5 s, PCG-GPU für gebackene Inhalte (Recherche vom 26.12.2026).
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`, Abschnitt 31. Verwandt: `best-practices/claude-tooling/kontext.md`, `agents.md`.

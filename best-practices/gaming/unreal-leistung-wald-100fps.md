@@ -6,7 +6,8 @@ Herkunft: **[M]** im eigenen Projekt gemessen (offene Waldwelt, rund 1,7 Mio. B�
 ## 1. Was wirklich gebracht hat [M]
 | Maßnahme | Gewinn in fps | Bild |
 |---|---|---|
-| Alle Rückspiegel aus (Obergrenze) | +5,8 | nur als Messwert; Lösung: EINE breite Rückansicht für alle Spiegel, jeder zeigt seinen Ausschnitt [E] |
+| Alle Rückspiegel aus (Obergrenze) | +5,8 | nur als Messwert; die eine gemeinsame Rückansicht für alle Spiegel [E] brachte im eigenen Bau nur +0,6 bis +0,9 und wurde verworfen [M]; es hilft weniger Aufnahmen je Sekunde (nächste Zeile) |
+| Spiegel mit festem Takt nach Zeit (12 Aufnahmen je Sekunde), weich überblendet, unsichtbare Gläser gar nicht | Bergfahrt 35,9 auf 47,2, Stand 45,5 auf 61,1 | weiches, fließendes Spiegelbild, vom Nutzer so gewünscht; laufen die Außenspiegel im selben Takt mit, kostet das wieder rund 2 fps |
 | Maskierte und windbewegte Pflanzen aus dem programmierbaren Nanite-Pfad (Obergrenze) | rund +5 | Maske und WPO ab Entfernung abschalten: „Nanite Pixel Programmable Distance“, „World Position Offset Disable Distance“ [Q] |
 | Bodenverschiebung (Nanite-Tessellation) aus (Obergrenze) | +4,0 bis +4,8 | nur nah rechnen: Displacement Fade im Material [Q]; Magnitude so klein wie möglich |
 | `r.Nanite.DicingRate` 3 statt 2 | +1,4 | kaum zu sehen |
@@ -22,6 +23,8 @@ Herkunft: **[M]** im eigenen Projekt gemessen (offene Waldwelt, rund 1,7 Mio. B�
 - Laubmaske der Bäume entfernen (43 Stoffe auf massiv): +0,2. Anders als in fremden Messungen [E: bis -30 % Bildzeit], weil die Bäume schon aus echter Geometrie bestehen. **Erst messen, dann umbauen.**
 - Strahlenradius kürzen, `MaxPixelsPerEdge` 1,2, Skelettwald aus der Strahlenszene: 0.
 - `r.Shadow.Virtual.ProjectionResolutionScale 0.75`: sichtbares Punktraster, verworfen.
+- **Zehn Sparvorschläge einer KI für den Bodenstoff** (doppelte Texturzugriffe, Schleifen, Blöcke mit Gewicht null), alle am Text richtig: einzeln gemessen nützte nur EINER (eine Kreisrechnung einmal statt zwölfmal: 6 % des Bodenstoffs an einem Ort, sonst rund 1 %). Vier machten den Wald 0,25 bis 0,34 ms LANGSAMER. Weniger Rechenzeilen heißt nicht weniger Zeit; jede Änderung allein messen, mit Bildgleichheit, sonst verdeckt der eine Gewinn die Verluste.
+- Fernen Wald ruhig stellen, damit der Schattenspeicher greift: +0,8 ±1,2 im Stand, -0,6 in Fahrt, also nichts (die Sonne wandert ohnehin). Gröbere Schattierungsrate: +0,3, der Posten NaniteBasePass blieb gleich, der Regler wirkte dort vermutlich nicht.
 - DLSS „Ausgewogen“ statt „Qualität“: nur 1,3 ms. DLSS „Qualität“ statt DLAA dagegen +31 bis +37 %.
 
 ## 3. Regeln

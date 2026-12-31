@@ -10,6 +10,8 @@
 - **Sonne nie laufend um Tausendstel Grad drehen:** Jede Drehung verwirft alle Schatten. In Schritten oder in jedem Bild, nie dazwischen.
 - **Nie `Zeit * veränderlicher Wert`** in Wolken, Fahnen, Wellen: springt. Weg aufsummieren.
 - **Obergrenzen (`r.Nanite.Max…`) nicht auf Verdacht erhöhen:** blitzende Bodenkacheln.
+- **Am Hang:** Wurzelanläufe neigen und senken, Bäume nach jedem Abtrag neu setzen. **Im Wald:** 20 bis 30 % der Bäume an Wegen unter 3 m. **Äste im Weg:** drehen, tauschen, rücken, nicht fällen.
+- **Häuser und Sockel bis unter das Gelände,** Grabenwasser nie als starrer Spiegel, Bord und Pflaster aus einzelnen Steinen.
 - **Messen nur bei ruhender Kamera,** mit fester Ansicht und Zahl vorher/nachher; danach selbst im Bild ansehen.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.

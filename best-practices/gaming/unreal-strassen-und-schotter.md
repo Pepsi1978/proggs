@@ -57,6 +57,8 @@ Dammbindung (CaCl2/MgCl2) hält Feuchte, fehlt sie, entstehen Staubfahnen; im Ta
 
 **Aufbau [A]:** (1) Untergrundschichten fest/lose/feucht, (2) Verschiebung für Spuren, Mittelgrat, Wälle, Löcher, Waschbrett, (3) echte Steine auf Grat und Rand, nach Größe bis 18/28/45 m, (4) Flecken 0,1 bis 3 m als Decal oder Maske, (5) Fernfarbe mit erhaltenem Kontrast.
 
+**Steine im Asphalt [M, 29.12.2026]:** 7 bis 22 mm große Körner waren im Stoff vorhanden, beim Fahren aber unsichtbar. Erst gröbere, einzeln abgesetzte Steine mit kräftigerem Helligkeitsunterschied fielen im Spiel auf. Immer aus Fahrerhöhe in Bewegung beurteilen, nicht am Standbild von oben.
+
 **Gegen „milchig“ [A]:** Kontrast im Dezimetermaß (Helligkeit ±20 bis 30 %) statt nur cm-Rauschen; Normalen nicht ganz wegblenden (flach gesehen spiegelt eine glatte raue Fläche viel Himmel); Specular in Fugen senken; Bewegungsunschärfe am Boden klein (bei 80 km/h und 6 m Abstand wandert der Boden rund 30 Ausgabepunkte je Bild bei 60 fps in 4K); Dunst und Belichtung prüfen.
 
 **Wiederholung:** Variation aus Weg-Metern der Straße statt Kachel, zweite Skalen 0,7 m / 6 m / 40 m, Hex-Tiling (Mikkelsen, JCGT 2022, https://jcgt.org/published/0011/03/05/) [B].
