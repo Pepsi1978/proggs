@@ -27,6 +27,68 @@ class KontingenteGenauigkeitTest {
         assertTrue(l.resetSatz(0).contains("unbekannt"))
     }
 
+    private val jetzt = 1798750000L // 31.12.2026
+    private fun fableAntwort(zeilen: String) = KontingenteFaehigkeit.claudeLimits(JSONObject(
+        """{"five_hour":null,"seven_day":{"utilization":26,"utilization_precise":25.9,"resets_at":"2027-01-06T11:00:00.5+00:00"},
+            "limits":[{"kind":"weekly_all","percent":26,"scope":null},$zeilen]}"""))
+    private fun fableZeile(werte: String, modell: String = "Fable") =
+        """{"kind":"weekly_scoped","group":"weekly",$werte,"resets_at":"2027-01-06T11:00:00+00:00","scope":{"model":{"id":null,"display_name":"$modell"},"surface":null}}"""
+    private fun claudeStand(l: List<Limit>) = Anbieter("claude", "Claude", "", l, null, false, 0)
+
+    @Test fun fableWirdAufDasWochenlimitUmgerechnet() {
+        val l = fableAntwort(fableZeile(""""percent":9,"percent_precise":8.4"""))
+        assertEquals(listOf("Wochenlimit", "Wochenlimit Fable"), l.map { it.name })
+        assertEquals("8,40 %", l[1].anteil(jetzt))
+        val a = claudeStand(l)
+        val f = a.fable(jetzt)!!
+        assertEquals("4,20 % des Wochenlimits (höchstens 50 %)", f.anteilText())
+        assertEquals("Nach der Fable-Zurücksetzung: 21,70 % des Wochenlimits", f.danachText())
+        assertEquals("4,2 Prozent des Wochenlimits (höchstens 50 Prozent)", f.anteilText(vorlesen = true))
+        assertNull(a.fableFehlt)
+        val text = Stand(listOf(a), 0).text()
+        assertTrue(text, text.contains("Wochenlimit Fable: 4,20 % des Wochenlimits (höchstens 50 %). Nach der Fable-Zurücksetzung: 21,70 % des Wochenlimits. Vom eigenen Fable-Limit: "))
+        // Der gespeicherte Stand kennt Fable weiter; nach dem Verfall der Zurücksetzung entfällt ihre Zeile.
+        assertTrue(KontingenteFaehigkeit.limitAusJson(l[1].json(), ausSpeicher = true)!!.istFable)
+        val verfallen = 1804633200L // 10.03.2027, 00:00 Uhr
+        val spaet = claudeStand(listOf(Limit("Wochenlimit", 25.9, 604800, verfallen + 1000), Limit("Wochenlimit Fable", 8.4, 604800, verfallen + 1000)))
+        assertNotNull(spaet.fable(verfallen - 1)!!.danachText())
+        assertNull(spaet.fable(verfallen)!!.danachText())
+    }
+
+    @Test fun fableOhneGenauenWertHeisstRund() {
+        val f = claudeStand(fableAntwort(fableZeile(""""percent":8"""))).fable(jetzt)!!
+        assertEquals("rund 4 % des Wochenlimits (höchstens 50 %)", f.anteilText())
+        assertEquals("Nach der Fable-Zurücksetzung: rund 22 % des Wochenlimits", f.danachText())
+    }
+
+    @Test fun fableFehltIstNichtNull() {
+        listOf(fableZeile(""""percent":null"""), """{"kind":"weekly_scoped","percent":5,"scope":{"model":null,"surface":{"display_name":"Fable-Oberfläche"}}}""").forEach {
+            val a = claudeStand(fableAntwort(it))
+            assertEquals(1, a.limits.size)
+            assertNull(a.fable(jetzt))
+            val text = Stand(listOf(a), 0).text()
+            assertTrue(text, text.contains("Fable: kein Wert"))
+        }
+        assertNull(Anbieter("codex", "Codex", "", listOf(Limit("Wochenlimit", 5.0, 604800, 0)), null, false, 0).fableFehlt)
+    }
+
+    @Test fun fableNullIstEinWertOhneZurueckgabe() {
+        val a = claudeStand(fableAntwort(fableZeile(""""percent":0""")))
+        assertEquals("0 % des Wochenlimits (höchstens 50 %)", a.fable(jetzt)!!.anteilText())
+        assertNull(a.fable(jetzt)!!.danachText())
+        assertNull(a.fableFehlt)
+    }
+
+    @Test fun unbekannteModelleBehaltenIhrenNamenUndFableStehtZuerst() {
+        val l = fableAntwort(fableZeile(""""percent":12""", "Neues Modell 7") + "," + fableZeile(""""percent":6""", "Claude Fable 5.2"))
+        assertEquals(listOf("Wochenlimit", "Wochenlimit Fable", "Wochenlimit Neues Modell 7"), l.map { it.name })
+        // Als eigenes Feld, doppelt geliefert und neben Feldern, die kein Modell sind.
+        val felder = KontingenteFaehigkeit.claudeLimits(JSONObject("""{"seven_day":{"utilization":26},"seven_day_fable":{"utilization":9},"seven_day_opus":{"utilization":3},
+            "seven_day_oauth_apps":{"utilization":1},"seven_day_sonnet":null,"limits":[${fableZeile(""""percent":9,"percent_precise":8.4""")}]}"""))
+        assertEquals(listOf("Wochenlimit", "Wochenlimit Fable", "Wochenlimit Opus"), felder.map { it.name })
+        assertEquals(8.4, felder[1].genutzt, 0.0)
+    }
+
     @Test fun fehlendeUndUngueltigeProzentSindKeinNullverbrauch() {
         assertTrue(claude("").isEmpty())
         assertTrue(claude(""""utilization":null""").isEmpty())

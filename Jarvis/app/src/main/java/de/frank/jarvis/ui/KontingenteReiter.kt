@@ -56,13 +56,21 @@ internal fun KontingenteReiter(vm: AppViewModel) {
                 LaufAnzeige(vm, a.id, a)
                 if (a.limits.isEmpty() && a.hinweis == null && vm.laufVon(a.id, a) == null) Text("Noch nicht abgefragt.", color = f.textLeise, fontSize = 15.sp)
                 if (a.konto.isNotEmpty()) Text(a.konto, color = f.textSchwach, fontSize = 13.sp)
+                val fable = a.fable(jetzt)
                 a.limits.forEach { l ->
                     val schnell = l.zuSchnell(jetzt)
                     val genutzt = l.genutztJetzt(jetzt).coerceIn(0.0, 100.0)
                     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         Text(l.name, color = f.textLeise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${l.anteil(jetzt)} verbraucht", color = if (schnell) f.gefahr else f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Text("${l.anteil(jetzt, rest = true)} übrig", color = f.textLeise, fontSize = 14.sp)
+                        if (fable != null && l.istFable) {
+                            // Der Balken unten ist voll, wenn Fable seine Hälfte des Wochenlimits verbraucht hat.
+                            Text("Fable: ${fable.anteilText()}", color = if (schnell) f.gefahr else f.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            fable.danachText()?.let { Text(it, color = f.text, fontSize = 14.sp) }
+                            Text("Vom Fable-Limit: ${l.anteil(jetzt)} verbraucht, ${l.anteil(jetzt, rest = true)} übrig", color = f.textLeise, fontSize = 14.sp)
+                        } else {
+                            Text("${l.anteil(jetzt)} verbraucht", color = if (schnell) f.gefahr else f.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                            Text("${l.anteil(jetzt, rest = true)} übrig", color = f.textLeise, fontSize = 14.sp)
+                        }
                         Box(Modifier.padding(top = 6.dp, bottom = 6.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(f.flaecheStark)) {
                             Box(Modifier.fillMaxWidth((genutzt / 100.0).toFloat().coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (schnell) f.gefahr else f.primaer))
                         }
@@ -73,6 +81,7 @@ internal fun KontingenteReiter(vm: AppViewModel) {
                         }
                     }
                 }
+                a.fableFehlt?.let { Text(it, color = f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
                 // Nach einem gescheiterten Einzelabruf steht der Grund schon oben im Bereich.
                 a.hinweis?.takeIf { vm.laufVon(a.id, a)?.fehler == null }?.let { Text(it, color = if (a.limits.isEmpty() && !a.anmeldenNoetig) f.gefahr else f.textLeise, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
                 a.standText().takeIf { it.isNotEmpty() }?.let { Text(it, color = f.textSchwach, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
