@@ -53,10 +53,10 @@ def sicher(c):
                 if a.name not in ERLAUBT: return False
                 mod[a.asname or a.name] = a.name
         if isinstance(n, ast.ImportFrom):
-            if n.level or n.module not in ERLAUBT or n.module != '__future__' and any(a.name not in offen(n.module) for a in n.names): return False
+            if n.level or n.module not in ERLAUBT or n.module != '__future__' and any(a.name not in offen(n.module) or a.name in ('attrgetter', 'methodcaller', 'get_type_hints', 'ForwardRef') for a in n.names): return False
     for n in ast.walk(b):
         if isinstance(n, ast.Attribute):
-            if n.attr.startswith('_') or n.attr in ('format_map', 'gi_frame', 'f_globals', 'f_back', 'cr_frame', 'tb_frame'): return False
+            if n.attr.startswith('_') or n.attr in ('attrgetter', 'methodcaller', 'get_type_hints', 'ForwardRef', 'format_map', 'gi_frame', 'f_globals', 'f_back', 'cr_frame', 'tb_frame'): return False
             if isinstance(n.value, ast.Name) and n.value.id in mod:
                 bases.add(id(n.value))
                 if n.attr not in offen(mod[n.value.id]): return False

@@ -80,7 +80,7 @@ def ausweichen(k):      # Helfer zum zweiten Mal in Folge gesperrt oder überlas
         if re.search(r'^NETZ:[ \t]*ja', t, re.M | re.I) or sum(os.path.getsize(d) for d in dat if os.path.isfile(d)) > 60000 or any(not os.path.isfile(d) for d in dat): continue
         import freiwacht; kann = [z for _, z in freiwacht.passt(art or freiwacht.art(t[:1500]))]      # nur wer diese Art gut kann (Review 6); sonst bleibt der Auftrag liegen
         Z_ = [z for z in kann if z in TEXT and z != k and time.time() > GR[z]['bis']]
-        if not Z_: return
+        if not Z_: continue
         z = min(Z_, key=lambda x: len(wartend(x))); n = re.sub(r'^9(?=\d\d_)|~\d(?=\.md$)', '', f)
         if len(wartend(z)) >= 3 or os.path.exists(S + z + '/' + n): continue
         os.replace(S + k + '/' + f, S + z + '/' + n); buch(f'{k} {n[:-3]}: weitergegeben an {z}')
