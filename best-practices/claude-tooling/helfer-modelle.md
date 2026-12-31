@@ -73,5 +73,6 @@ Stand: 31.12.2026, 00:29 Uhr. [M] selbst gemessen mit bekannter Lösung · [E] E
 - **Werkzeug für alle Projekte:** `python -X utf8 ~/proggs/Werkzeuge/gemini-claude/gemini_claude.py stand | plan | lauf --auftrag a.md --ordner <Ordner> [--modell sonnet]`. Verbrauchsbuch in `~/.gemini-claude/buch.csv`.
 - **Zeitfenster:** Woche und 5 Stunden beginnen mit der ersten Nutzung. Bei 0 % fehlt `reset_time` oder sie ist nur „jetzt plus Fensterlänge“, nie als Termin anzeigen.
 - **Gemessen:** Das 5-Stunden-Fenster fasst genau die halbe Woche (Verhältnis 2,0 in allen Messungen). Beide zugleich auf 100 % zu fahren geht nicht, Ziel ist die Woche. Jeder Start kostet rund 42.000 Token Grundlast (0,42 % der Woche mit Sonnet), eine mittlere Codeprüfung mit Opus 3,4 %.
-- **Folge:** nur abgeschlossene, größere Aufträge, rund vier am Tag. Gegenüber dem Nutzer immer „… über Gemini-Abo“ sagen, damit er es nicht mit dem Claude-Abo verwechselt.
+- **Kosten steigen überproportional:** 113.000 Token kosteten 3,4 % der Woche, 469.000 Token (16 min, viele Dateien) 20,4 % und 40,8 % des 5-Stunden-Fensters.
+- **Folge:** abgeschlossene, aber eng geschnittene Aufträge (eine Datei oder ein Ablauf, „höchstens 20 Werkzeugaufrufe“ verlangen), Ziel 3 bis 5 % je Auftrag. Gegenüber dem Nutzer immer „… über Gemini-Abo“ sagen, damit er es nicht mit dem Claude-Abo verwechselt.
 - **Erste Probe:** zwei offene Funde an einem Zustandsautomaten in C++: beide richtig bewertet, exakte Textersetzungen mit Nebenwirkungen, zwei Minuten.
