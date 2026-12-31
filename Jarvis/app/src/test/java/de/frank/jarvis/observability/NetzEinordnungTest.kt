@@ -56,6 +56,21 @@ class NetzEinordnungTest {
         assertEquals(Ursache.NETZ_INSTABIL, NetzEinordnung.einordnen(abbruch, Lage(nutzbar = true, abbruchImFenster = true, sonde = true)))
     }
 
+    /** Fehler F1798664570781 (30.12.2026, 22:02:50): VPN-Wechsel trennt den Antwortstream, die Probe danach gelingt schon wieder. */
+    @Test fun vomGeraetGetrennteVerbindungIstNetzunterbrechungTrotzGelungenerProbe() {
+        val abbruch = SocketException("Software caused connection abort")
+        val lernlauf = de.frank.jarvis.auth.CodexAuthException(de.frank.jarvis.auth.AuthErrorKind.NETWORK, "Die Antwort konnte nicht vollständig empfangen werden.", abbruch)
+        assertEquals(Ursache.NETZ_GETRENNT, NetzEinordnung.einordnen(lernlauf, stabil))
+        assertTrue(Ursache.NETZ_GETRENNT.netzbedingt)
+        val ssl = javax.net.ssl.SSLException("Read error: ssl=0x7: I/O error during system call, Software caused connection abort", abbruch)
+        assertEquals(Ursache.NETZ_GETRENNT, NetzEinordnung.einordnen(ssl, stabil))
+        // Was der Anbieter auslösen kann, bleibt eine Meldung; ein Heimnetz-Gerät zählt nie dazu.
+        assertEquals(Ursache.ANBIETER, NetzEinordnung.einordnen(SocketException("Connection reset"), stabil))
+        assertEquals(Ursache.ANBIETER, NetzEinordnung.einordnen(java.io.EOFException("unexpected end of stream"), stabil))
+        assertFalse(NetzEinordnung.vomGeraetGetrennt(SocketException("Software caused connection abort: /192.168.1.114")))
+        assertFalse(NetzEinordnung.vomGeraetGetrennt(IllegalStateException("Software caused connection abort")))
+    }
+
     @Test fun eingepackteUrsacheWirdErkannt() {
         val codex = IOException("Codex Cloud nicht erreichbar: timeout", ConnectException("Failed to connect to chatgpt.com/104.18.32.47:443"))
         assertTrue(NetzEinordnung.internetTransport(codex))

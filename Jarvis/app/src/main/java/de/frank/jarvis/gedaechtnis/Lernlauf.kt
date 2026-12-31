@@ -315,6 +315,9 @@ object Lernlauf {
     /** Tatsächlich nutzbares Internet (geprüft, nicht gesperrt), nicht nur eingeschaltetes Netz. */
     private fun netzDa(app: Context): Boolean = de.frank.jarvis.observability.Netzlage.nutzbar(app)
 
+    /** Kein Funktionsfehler, sondern eine Netzunterbrechung: Das Internet fehlt, oder ein Netz- oder VPN-Wechsel hat die Verbindung getrennt. */
+    private fun unterbrochen(app: Context, t: Throwable): Boolean = de.frank.jarvis.observability.NetzEinordnung.let { it.vomGeraetGetrennt(t) || (it.internetTransport(t) && !netzDa(app)) }
+
     /** Für den Bildschirm: Ist die Automatik an, wann wurde zuletzt vollständig geprüft, was kam heraus, was hält sie gerade auf? */
     fun automatikText(context: Context): String {
         val app = context.applicationContext
@@ -435,9 +438,11 @@ object Lernlauf {
 
     /** [ursache]: die schon mit Ursache gemeldete Ausnahme eines Fehlers (keine zweite Meldung im Protokoll). */
     private fun beende(app: Context, b: Lernbericht, ursache: Throwable? = null): Lernbericht {
-        val fertig = b.copy(ende = System.currentTimeMillis(), schritt = "")
-        // Eine Netzunterbrechung verlängert die Wartezeit der Automatik nicht: Mit Netz läuft der nächste Lauf wie geplant.
-        val netz = ursache != null && de.frank.jarvis.observability.NetzEinordnung.internetTransport(ursache) && !netzDa(app)
+        val unterbrochen = b.zustand == FEHLER && ursache != null && unterbrochen(app, ursache)
+        val fertig = b.copy(ende = System.currentTimeMillis(), schritt = "", grund = if (unterbrochen) "Die Internetverbindung brach ab; der nächste Lauf holt es nach." else b.grund)
+        // Fehlt das Netz, verlängert das die Wartezeit der Automatik nicht: Mit Netz läuft der nächste Lauf wie geplant. Nach einer bloß
+        // getrennten Verbindung (Netz ist da) gilt sie, damit ein flatterndes VPN nicht jede Minute eine neue große Anfrage auslöst.
+        val netz = unterbrochen && !netzDa(app)
         if (fertig.zustand == FEHLER && !netz) merkeAusgang(app, gescheitert = true) else if (fertig.zustand == FERTIG) merkeAusgang(app, gescheitert = false)
         letzteUrsache = ursache
         veroeffentliche(app, fertig)
@@ -447,7 +452,7 @@ object Lernlauf {
         if (fertig.ausloeser == VON_HAND || fertig.aenderungen > 0 || fertig.bestaetigen.isNotEmpty() || fertig.zustand == FEHLER) {
             val einzeln = (fertig.neu.map { "Neu: ${it.text}" } + fertig.aktualisiert.map { "Aktualisiert: ${it.text}" } + fertig.entfernt.map { "Entfernt: ${it.text} (${it.grund})" }).take(8)
             Protokoll.melde(Quelle.JARVIS, "Lernlauf (${fertig.ausloeser})", (listOf(zeile) + einzeln).joinToString(" · "), ok = fertig.zustand != FEHLER,
-                ursache = letzteUrsache, melden = letzteUrsache == null)
+                ursache = letzteUrsache, melden = letzteUrsache == null, hinweis = unterbrochen)
         }
         if (fertig.aenderungen > 0) Lagebild.anstossen(app, listOf(Bereich.GEMERKT, Bereich.GESPRAECHE), "Lernlauf")
         return fertig
@@ -679,7 +684,7 @@ object Lernlauf {
                 geprueft++
                 val versuch = runCatching { pruefe(app, agent, e, p, auftraege) }
                 // Netzunterbrechung: kein Urteil „ungeprüft“ speichern (es gälte 12 Stunden), sondern beim nächsten Lauf mit Netz prüfen.
-                val netzWeg = versuch.exceptionOrNull()?.let { it !is CancellationException && de.frank.jarvis.observability.NetzEinordnung.internetTransport(it) && !netzDa(app) } == true
+                val netzWeg = versuch.exceptionOrNull()?.let { it !is CancellationException && unterbrochen(app, it) } == true
                 if (netzWeg) {
                     Logbuch.fehler("Lernlauf: Codeprüfung", versuch.exceptionOrNull())
                     if (s.ursache == null) s.ursache = versuch.exceptionOrNull()

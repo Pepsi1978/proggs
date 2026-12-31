@@ -377,14 +377,15 @@ class CodexAuthManager(context: Context) {
 
     /**
      * Führt ein Gespräch mit dem Modell. [onDelta] bekommt jedes Textstück, sobald es eintrifft,
-     * damit die Antwort Wort für Wort erscheint.
+     * damit die Antwort Wort für Wort erscheint. Ohne [onDelta] (Hintergrundaufgaben) hat niemand den Anfang gesehen:
+     * Dann wird eine mitten im Text abgerissene Antwort neu geholt.
      */
     suspend fun streamChat(
         instructions: String,
         turns: List<ChatTurn>,
         model: CodexModel,
         reasoningEffort: ReasoningEffort,
-        onDelta: suspend (String) -> Unit = {},
+        onDelta: (suspend (String) -> Unit)? = null,
         /** Bekommt die verbrauchten Ausgabe-Token dieser Antwort (Denken eingeschlossen), für Franks Tokenlimit je Aufgabe. */
         onUsage: (Int) -> Unit = {},
     ): String = withContext(Dispatchers.IO) {
@@ -695,7 +696,7 @@ class CodexAuthManager(context: Context) {
      */
     private suspend fun requestCodexResponse(
         payload: JSONObject,
-        onDelta: suspend (String) -> Unit = {},
+        onDelta: (suspend (String) -> Unit)? = null,
     ): String = requestCodexAccumulated(payload, onDelta).result()
 
     /**
@@ -713,7 +714,7 @@ class CodexAuthManager(context: Context) {
 
     private suspend fun requestCodexAccumulated(
         payload: JSONObject,
-        onDelta: suspend (String) -> Unit = {},
+        onDelta: (suspend (String) -> Unit)? = null,
         textPflicht: Boolean = true,
     ): CodexSseAccumulator {
         var attempt = 0
@@ -721,26 +722,19 @@ class CodexAuthManager(context: Context) {
             var deliveredText = false
             try {
                 return requestCodexResponseOnce(payloadForAttempt(payload, attempt), textPflicht = textPflicht) { delta ->
-                    deliveredText = true
-                    onDelta(delta)
+                    if (onDelta != null) { deliveredText = true; onDelta(delta) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (deliveredText || attempt >= TRANSIENT_RETRY_DELAYS_MS.size || !error.isTransient()) {
+                if (!darfWiederholen(error, attempt, deliveredText)) {
                     throw error
                 }
                 delay(TRANSIENT_RETRY_DELAYS_MS[attempt])
                 attempt++
             }
         }
-    }
-
-    private fun Exception.isTransient(): Boolean = when (this) {
-        is CodexAuthException -> retryable
-        is IOException -> true
-        else -> false
     }
 
     /**
@@ -885,7 +879,7 @@ class CodexAuthManager(context: Context) {
         turns: List<ChatTurn>,
         model: CodexModel,
         reasoningEffort: ReasoningEffort,
-        onDelta: suspend (String) -> Unit,
+        onDelta: (suspend (String) -> Unit)?,
         onUsage: (Int) -> Unit = {},
     ): String {
         val key = anthropicSchluessel().ifBlank {
@@ -899,8 +893,7 @@ class CodexAuthManager(context: Context) {
             var deliveredText = false
             try {
                 return requestAnthropicOnce(anthropicChatPayload(instructions, turns, model, reasoningEffort, mitFallback), key, mitFallback && model.mitFallback, pflicht, onUsage) { delta ->
-                    deliveredText = true
-                    onDelta(delta)
+                    if (onDelta != null) { deliveredText = true; onDelta(delta) }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -909,7 +902,7 @@ class CodexAuthManager(context: Context) {
                 // Lehnt Anthropic die Anfrage mit 400 ab (etwa weil das Konto die Ersatzmodell-Beta nicht kennt), einmal ohne versuchen statt zu scheitern.
                 if (!deliveredText && mitFallback && model.mitFallback && error is CodexAuthException &&
                     error.message.orEmpty().startsWith(ANTHROPIC_FEHLER_PREFIX + "400")) { mitFallback = false; continue }
-                if (deliveredText || attempt >= TRANSIENT_RETRY_DELAYS_MS.size || !error.isTransient()) throw error
+                if (!darfWiederholen(error, attempt, deliveredText)) throw error
                 delay(TRANSIENT_RETRY_DELAYS_MS[attempt])
                 attempt++
             }
@@ -1180,6 +1173,16 @@ class CodexAuthManager(context: Context) {
         }
     }
 }
+
+private fun Exception.isTransient(): Boolean = when (this) {
+    is CodexAuthException -> retryable
+    is IOException -> true
+    else -> false
+}
+
+/** Neuer Versuch nach [versuch] Wiederholungen? Nie, wenn schon Text beim Empfänger ankam ([ausgeliefert]): Er stünde sonst doppelt da. */
+internal fun darfWiederholen(fehler: Exception, versuch: Int, ausgeliefert: Boolean): Boolean =
+    !ausgeliefert && versuch < CodexAuthManager.TRANSIENT_RETRY_DELAYS_MS.size && fehler.isTransient()
 
 private fun streamException(error: JSONObject?): CodexAuthException {
     val message = error?.optString("message")?.takeIf(String::isNotBlank)

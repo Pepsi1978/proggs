@@ -156,11 +156,11 @@ object Netzlage {
     }
 
     /** Netzlage für eine Störung um [zeit]: Abbruch zwischen [zeit] − Fenster und jetzt, andere gestörte Funktionen im Umkreis. */
-    private fun lage(funktion: String, zeit: Long, sonde: Boolean?): NetzEinordnung.Lage {
+    private fun lage(funktion: String, fehler: Throwable, zeit: Long, sonde: Boolean?): NetzEinordnung.Lage {
         val jetzt = System.currentTimeMillis()
         val abbruch = synchronized(wechsel) { wechsel.any { (z, n) -> !n && z in (zeit - FENSTER_MS)..jetzt } }
         val andere = synchronized(stoerungen) { stoerungen.filter { (z, f) -> f != funktion && z in (zeit - ANDERE_MS)..(jetzt) }.map { it.second }.toSet().size }
-        return NetzEinordnung.Lage(nutzbar(), abbruch, sonde, andere, signalSchwach())
+        return NetzEinordnung.Lage(nutzbar(), abbruch, sonde, andere, signalSchwach(), NetzEinordnung.vomGeraetGetrennt(fehler))
     }
 
     /** Kurze Internetprobe an zwei unabhängige Ziele; eine Minute gemerkt, nie im Sprachgespräch (dann null). Läuft nur auf [faden]. */
@@ -195,7 +195,7 @@ object Netzlage {
         runCatching {
             faden.execute {
                 runCatching {
-                    val sofort = lage(funktion, zeit, null)
+                    val sofort = lage(funktion, fehler, zeit, null)
                     var ursache = NetzEinordnung.einordnen(sofort)
                     if (ursache == NetzEinordnung.Ursache.ANBIETER) ursache = NetzEinordnung.einordnen(sofort.copy(sonde = sonde()))
                     if (ursache.netzbedingt) return@runCatching abschliessen(funktion, fehler, details, zeit, ursache, zustand, weiter)
@@ -205,7 +205,7 @@ object Netzlage {
                         "${fehler.javaClass.simpleName}: ${fehler.message.orEmpty()}".take(300) + " ($zustand)", zeit = zeit)
                     faden.schedule({
                         runCatching {
-                            val spaeter = lage(funktion, zeit, sondeOk.takeIf { System.currentTimeMillis() - sondeZeit < SONDE_GILT_MS } ?: sonde())
+                            val spaeter = lage(funktion, fehler, zeit, sondeOk.takeIf { System.currentTimeMillis() - sondeZeit < SONDE_GILT_MS } ?: sonde())
                             abschliessen(funktion, fehler, details, zeit, NetzEinordnung.einordnen(spaeter), zustand, weiter)
                         }.onFailure { Log.w(TAG, "Einordnung nach Nachfrist gescheitert", it); weiter("") }
                     }, NACHFRIST_MS, TimeUnit.MILLISECONDS)

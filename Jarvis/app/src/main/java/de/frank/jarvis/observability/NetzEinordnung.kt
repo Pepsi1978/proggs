@@ -21,6 +21,8 @@ object NetzEinordnung {
         /** Transportfehler gegen ein Gerät im Heimnetz oder im Tunnel: hat mit dem Internet nichts zu tun. Bisheriger Weg mit Meldung. */
         LOKALES_GERAET("", false),
         NETZ_FEHLT("Kein nutzbares Internet zum Störungszeitpunkt", true),
+        /** Das Gerät selbst hat die offene Verbindung beendet ([vomGeraetGetrennt]), nicht der Anbieter. */
+        NETZ_GETRENNT("Laufende Verbindung durch einen Netz- oder VPN-Wechsel am Gerät getrennt", true),
         NETZ_INSTABIL("Instabile oder schwache Internetverbindung zum Störungszeitpunkt", true),
         /** Internet nachweislich erreichbar (Probe gelungen), nur dieser Dienst nicht: echte Störung, Meldung bleibt. */
         ANBIETER("Internet zum Störungszeitpunkt erreichbar, nur dieser Dienst antwortete nicht", false),
@@ -35,6 +37,7 @@ object NetzEinordnung {
      * [sonde]: Ergebnis der kurzen Internetprobe an zwei unabhängige Ziele; null = nicht geprüft.
      * [andereGestoert]: Zahl anderer Funktionen mit Transportfehlern kurz davor oder danach.
      * [signalSchwach]: Mobilfunk- oder WLAN-Empfang gemessen schwach.
+     * [getrennt]: Die Störung ist eine vom Gerät selbst beendete Verbindung ([vomGeraetGetrennt]).
      */
     data class Lage(
         val nutzbar: Boolean,
@@ -42,6 +45,7 @@ object NetzEinordnung {
         val sonde: Boolean? = null,
         val andereGestoert: Int = 0,
         val signalSchwach: Boolean = false,
+        val getrennt: Boolean = false,
     )
 
     /** Ab so vielen anderen gleichzeitig gestörten Funktionen gilt die Verbindung als instabil (drei unabhängige Dienste zusammen). */
@@ -50,7 +54,7 @@ object NetzEinordnung {
     fun einordnen(fehler: Throwable?, lage: Lage): Ursache = when {
         fehler == null || !transportfehler(fehler) -> Ursache.KEIN_TRANSPORT
         lokalesZiel(fehler) -> Ursache.LOKALES_GERAET
-        else -> einordnen(lage)
+        else -> einordnen(lage.copy(getrennt = lage.getrennt || vomGeraetGetrennt(fehler)))
     }
 
     /** Transportfehler ins Internet (nicht ins Heimnetz): nur solche ordnet [Netzlage] ein. */
@@ -59,6 +63,8 @@ object NetzEinordnung {
     /** Für einen bereits als Transportfehler ins Internet erkannten Fehler. */
     fun einordnen(lage: Lage): Ursache = when {
         !lage.nutzbar -> Ursache.NETZ_FEHLT
+        // Vor der Probe: Die gelingt nach einem Netzwechsel schon wieder und sagt nichts über die getrennte Verbindung.
+        lage.getrennt -> Ursache.NETZ_GETRENNT
         lage.abbruchImFenster -> Ursache.NETZ_INSTABIL
         lage.sonde == false -> Ursache.NETZ_FEHLT
         lage.signalSchwach -> Ursache.NETZ_INSTABIL
@@ -101,6 +107,14 @@ object NetzEinordnung {
         // SSL-Fehler nur, wenn sie erkennbar ein Abbruch sind (nie bei Zertifikat- oder Handshake-Ablehnung).
         return k.any { e -> e is javax.net.ssl.SSLException && TRANSPORT_TEXT.containsMatchIn(e.message.orEmpty()) && !KEIN_TRANSPORT_TEXT.containsMatchIn(e.message.orEmpty()) }
     }
+
+    /**
+     * Hat das Gerät selbst die offene Verbindung beendet? ECONNABORTED setzt nur der eigene Netzwerkstapel, wenn Android beim Wechsel von Netz
+     * oder VPN die alten Verbindungen schließt; ein Anbieter kann es nicht auslösen (er erzeugt „connection reset“, Streamende oder Zeitüberschreitung).
+     */
+    fun vomGeraetGetrennt(t: Throwable): Boolean = internetTransport(t) && kette(t).any { GETRENNT_TEXT.containsMatchIn(it.message.orEmpty()) }
+
+    private val GETRENNT_TEXT = Regex("software caused connection abort|ECONNABORTED", RegexOption.IGNORE_CASE)
 
     private fun klassen(e: Throwable): Sequence<String> = generateSequence<Class<*>>(e.javaClass) { it.superclass }.map { it.name }
 
