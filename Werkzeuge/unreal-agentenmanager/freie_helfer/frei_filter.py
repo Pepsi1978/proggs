@@ -1,4 +1,4 @@
-# frei_filter.py (Frank [281], 31.12.2026): Was an kostenlose Modelle geht, enthält nie Schlüssel, Zugangsdaten, Links, Webadressen, Mailadressen, private Pfade oder Kennzeichen. pruefe(text) nennt die Art der Treffer, nie den Treffer selbst.
+# frei_filter.py (Vorgabe [281], 31.12.2026): Was an kostenlose Modelle geht, enthält nie Schlüssel, Zugangsdaten, Links, Webadressen, Mailadressen, private Pfade oder Kennzeichen. pruefe(text) nennt die Art der Treffer, nie den Treffer selbst.
 import re
 MUSTER = {
     'Schlüssel': r'\b(?:sk|pk|rk|nvapi|ghp|gho|github_pat|xox[abp]|AIza|AKIA|hf|tvly|fc)[-_][A-Za-z0-9_-]{12,}|\bAIza[\w-]{20,}|\bAKIA[A-Z0-9]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY',

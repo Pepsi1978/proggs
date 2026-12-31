@@ -1,4 +1,4 @@
-# frei_ruf.py (Frank [278]): ein Aufruf an ein kostenloses Modell bei OpenRouter (nur „:free“, Kosten müssen 0 sein) oder NVIDIA (build.nvidia.com, Testzugang). Schlüssel nur zur Laufzeit, nie in Ausgaben.
+# frei_ruf.py (Vorgabe [278]): ein Aufruf an ein kostenloses Modell bei OpenRouter (nur „:free“, Kosten müssen 0 sein) oder NVIDIA (build.nvidia.com, Testzugang). Schlüssel nur zur Laufzeit, nie in Ausgaben.
 import json, os, re, time, urllib.request, urllib.error
 def schluessel(w):
     if w == 'or': return re.search(r'sk-or-v1-[A-Za-z0-9]{20,}', open(os.path.expanduser('~/SK/ClaudeCodeOpenRouter/openrouter.key'), encoding='utf-8').read())[0]      # die Datei hat Kommentarzeilen
@@ -9,7 +9,7 @@ def ruf(w, modell, text, zeit=120, mehr=4000, sperre_daten=False):
     """(Antwort, Sekunden, Vermerk); Vermerk leer = gut"""
     if w == 'or': assert modell.endswith(':free'), 'nur kostenlose Modelle'
     import frei_filter
-    if (x := frei_filter.pruefe(text)): return '', 0., 'NICHT GESENDET, enthält: ' + ', '.join(x)      # Frank [281]
+    if (x := frei_filter.pruefe(text)): return '', 0., 'NICHT GESENDET, enthält: ' + ', '.join(x)      # Vorgabe [281]
     k = dict(model=modell, messages=[dict(role='user', content=text)], max_tokens=mehr, temperature=.2)
     if w == 'or': k['usage'] = dict(include=True); k.update(provider=dict(data_collection='deny') if sperre_daten else {})
     ab = time.time(); k['stream'] = True; r = ''; denk = 0; kosten = 0.; fehler = ''      # fortlaufend empfangen: NVIDIA denkt oft minutenlang, am Stück bricht die Leitung ab

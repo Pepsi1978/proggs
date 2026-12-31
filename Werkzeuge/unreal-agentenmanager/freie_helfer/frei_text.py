@@ -1,4 +1,4 @@
-# frei_text.py <thema> <auftrag.md> [dateien …] (Frank [283]): Auftrag an ein kostenloses NVIDIA-Modell. SANDBOX: nur Text hin und zurück, das Modell hat keinerlei Zugriff auf den Rechner. Modell über FREI_MODELL.
+# frei_text.py <thema> <auftrag.md> [dateien …] (Vorgabe [283]): Auftrag an ein kostenloses NVIDIA-Modell. SANDBOX: nur Text hin und zurück, das Modell hat keinerlei Zugriff auf den Rechner. Modell über FREI_MODELL.
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frei_ruf
 NV = {'inkling-2-small': 'thinkingmachines/inkling-2-small', 'nemotron-super-vl-nv': 'nvidia/nemotron-3.5-super-vl-120b-a12b', 'qwen4-35b': 'qwen/qwen4-35b-a3b'}
 n = os.environ['FREI_MODELL']; W = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/'; thema, auf, *dat = sys.argv[1:]; a = f'{W}antworten/{thema}_{n}'

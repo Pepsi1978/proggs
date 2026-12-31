@@ -1,0 +1,1 @@
+Prüfe k_code.py auf echte Fehler im Ergebnis (nicht Stil, nicht Tempo). Rechtecke haben immer x0<x1 und y0<y1, a und b sind endliche Zahlenpaare und dürfen gleich sein. Antworte in höchstens fünf Zeilen auf Deutsch. Beginne mit „FEHLER:“ oder „KEIN FEHLER“ und begründe.

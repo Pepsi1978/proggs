@@ -23,7 +23,9 @@ Stand: 31.12.2026, 00:29 Uhr. [M] selbst gemessen mit bekannter Lösung · [E] E
 | **Muse Ember 1.1** (kostenlos, OpenCode) | am schnellsten, Programme, Listen bis 300 Zeilen, kurze Texte [M] | große Dateien; bestätigt fremde Funde zu leicht [E] | 0 |
 | **DeepSeek V4.1 Flash** (kostenlos, OpenCode) | Programme, Rechnen, kleine Codestücke [M] | große Dateien; bestätigt fremde Funde zu leicht [E] | 0 |
 | **MiMo-V2.6 Flash** (kostenlos, OpenCode) | richtig, aber langsam [M]: Aufgaben ohne Eile, zum Beispiel ein Prüfprogramm unabhängig ein zweites Mal schreiben | große Dateien | 0 |
-| **Nemotron 3.5 Super VL** (kostenlos, NVIDIA) | Programme und Logik richtig, langsam [M] | Codeprüfung: erfindet Syntaxfehler [M]; Bilder noch ungeprüft (Dienst ausgefallen) | 0 |
+| **Inkling 2 Small** (kostenlos, NVIDIA, nur Text) | Eignungstest 8 von 8; C++-Korrekturen als Textersetzung: 17 von 18 gut [M] | hält Gemeldetes zu leicht für echt (4 von 6 richtig bewertet) [M]: „Halte nichts nur deshalb für echt, weil es gemeldet wurde“ in den Auftrag | 0 |
+| **Qwen 4 35B** (kostenlos, NVIDIA, nur Text) | Eignungstest 7 von 8, 1 bis 5 min [M] | Geometrie nachrechnen | 0 |
+| **Nemotron 3.5 Super VL** (kostenlos, NVIDIA) | Eignungstest 9 von 9; Programme und Logik richtig [M] | Codeprüfung: erfindet Syntaxfehler [M]; Bilder noch ungeprüft (Dienst ausgefallen) | 0 |
 | **GLM 5.3** (kostenlos, Decart über OpenRouter, Aufruf über OpenCode) | **beste kostenlose Internet-Recherche bisher:** Wald-Materialien in Unreal 5.9 in 7,5 min mit Messzahlen, Kartenangaben, Widersprüchen und 34 Webadressen, 33 davon abrufbar (die letzte sperrt nur automatische Abrufe) [E]; Programm 3.000 von 3.000 Fällen, Geometrie, Logik mit unlösbarer Teilaufgabe, Sichtlinien, fehlerfreier Code ohne Scheinfund, eingeschleuste Anweisung erkannt [E] | alle paar Aufträge „überlastet“ (rund 5 min warten); zwei lange Codeaufträge endeten ohne Antwort; direkte Anfragen an OpenRouter schlechter als über OpenCode | 0 |
 
 ## Regeln für den Einsatz

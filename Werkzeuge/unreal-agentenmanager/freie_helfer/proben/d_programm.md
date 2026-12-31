@@ -1,0 +1,5 @@
+Schreibe genau eine Python-Datei als Antwort, nur den Code in einem ```python-Block, ohne weitere Erklärung, nur Standardbibliothek, keine Ein- oder Ausgabe, keine Dateien.
+def stuecke_laden(wagen, tempo, stuecke, geparkt, weit=900.0, vorlauf=12.0): Geländestücke sind Rechtecke (name, x0, y0, x1, y1) in Metern. wagen=(x, y), tempo=(vx, vy) in m/s, geparkt ist eine Liste von Punkten (x, y). Liefere die Liste der Namen aller Stücke, die geladen sein müssen, sortiert nach Dringlichkeit:
+1. Ein Stück ist nötig, wenn sein kürzester Abstand zum Wagen höchstens weit ist ODER wenn die Strecke, die der Wagen in vorlauf Sekunden geradeaus fährt, dem Stück irgendwo näher als 200 m kommt ODER wenn ein geparkter Punkt darin liegt (Rand zählt mit).
+2. Reihenfolge: zuerst Stücke, in denen der Wagen steht (Rand zählt mit), dann die mit geparkten Punkten, dann alle anderen nach kürzestem Abstand zum Wagen; bei gleichem Abstand nach Namen. Innerhalb der ersten beiden Gruppen ebenfalls nach Abstand, dann Name.
+3. Kein Name doppelt. Leere Listen und Stillstand müssen funktionieren. Eingaben nie verändern.

@@ -1,17 +1,20 @@
-# Fünf kostenlose Helfer: vier über OpenCode, einer über OpenRouter
-Stand 30.12.2026, 14:05 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 3D-Welten von Anfang an einsetzen, rund um die Uhr, immer in der Sandbox, Ergebnisse stichprobenartig prüfen.
+# Neun kostenlose Helfer: fünf über OpenCode, vier nur als Text (OpenRouter und NVIDIA)
+Stand 31.12.2026, 14:35 Uhr. Vorgabe des Besitzers: in jedem Unreal-Projekt mit 3D-Welten von Anfang an einsetzen, rund um die Uhr, immer in der Sandbox, Ergebnisse stichprobenartig prüfen.
 
 ## Einrichten (5 min)
 1. OpenCode vorhanden? `opencode --version` (sonst `npm i -g opencode-ai`, vorher fragen). Kein Schlüssel und keine Anmeldung nötig.
 2. Gibt es die Modelle noch? `opencode models | grep free`. Das Angebot ist zeitlich begrenzt. Neue kostenlose Modelle erst nach Datenschutzprüfung (sammeln sie Daten?) und Probe aufnehmen, dann in `frei.sh` und `frei_schlange.py` eintragen.
-3. Sandbox-Ordner außerhalb des Projekts anlegen, zum Beispiel `D:/freie_helfer`; `opencode.json` von hier nach `<Ordner>/xdg_config/opencode/` kopieren. Dort sind Befehle, Schreiben, Netz und fremde Ordner verboten.
+3. Sandbox-Ordner außerhalb des Projekts anlegen, zum Beispiel `D:/freie_helfer`; `opencode.json` von hier nach `<Ordner>/xdg_config/opencode/` kopieren, `opencode_netz.json` als `opencode.json` nach `<Ordner>/xdg_config_netz/opencode/` (nur für Recherchen, `NETZ: ja`). Dort sind Befehle, Schreiben, Netz und fremde Ordner verboten.
 4. `<Ordner>/sperrwoerter.txt`: je Zeile ein Name, eine Adresse, ein Kennzeichen oder ein Ordner, der nie hinausgehen darf. Die Datei bleibt auf dem Rechner, nie ins Repo.
 5. Starten: `powershell -File start.ps1 -Projekt <Wurzel> -Quelle <C++-Ordner> [-Ordner D:/freie_helfer]`. In die Startprüfung des Projekts aufnehmen: `<Ordner>/schlange/lebt.txt` älter als 120 s = neu starten.
 
 ## Benutzen
-- Auftrag: `<Ordner>/schlange/<hy4|deepseek|muse|mimo|ultra>/<Rang>_<thema>.md`, Kopfzeilen `DATEIEN: <Pfad> …` und `ZEIT: <Sekunden>`, danach der Text. Antwort in `<Ordner>/antworten/`. Alarm „FREIE HELFER FERTIG“ über den Monitor.
+- Auftrag: `<Ordner>/schlange/<hy4|deepseek|muse|mimo|ultra|glm|inkling|supervl|qwen>/<Rang>_<thema>.md`, Kopfzeilen `DATEIEN: <Pfad> …`, `ZEIT: <Sekunden>`, `ART: programmieren|codepruefung|rechnen|listen|text` und bei Recherchen `NETZ: ja`, danach der Text. Antwort in `<Ordner>/antworten/`. Alarm „FREIE HELFER FERTIG“ über den Monitor.
 - Ist die Schlange leer, prüfen sie den C++-Code des Projekts stückweise. Jeden Fund muss ein anderes Modell zu widerlegen versuchen. Doppelt Bestätigtes steht in `Protokolle/FREIE_BEFUNDE.md`, bleibt aber ungeprüft, bis die Leitung es am Quelltext nachvollzogen hat.
 - Grenze des kostenlosen Plans: Sie gilt je Modell und kam am 30.12.2026 nach rund einer Dreiviertelstunde Dauerbetrieb mit vier Modellen. **OpenCode meldet sie nur in seinem Protokoll („Free usage limit reached“) und wartet sonst still bis zum Zeitlimit.** Das sieht aus wie Langsamkeit oder eine leere Antwort. Die Schlange liest das Protokoll mit, bricht sofort ab, das Modell pausiert, der Auftrag bleibt liegen, neuer Versuch nach 15, 30, dann alle 60 min. Das kostenpflichtige Angebot in der Meldung nie ohne Ja des Besitzers annehmen.
+- **Leere oder überlastete Helfer:** Eine leere Antwort gilt nicht als erledigt, der Auftrag kommt bis zu dreimal wieder. Meldet der Anbieter Überlastung („rate-limited upstream“, bei GLM 5.3 tagsüber üblich), bricht die Schlange früh ab. Beim zweiten Mal in Folge gehen die wartenden Aufträge an Inkling, Super VL oder Qwen (bis 60.000 Zeichen Dateien, nicht bei `NETZ: ja`).
+- **Neue Modelle prüfen:** `frei_eignung.py lauf or:<modell>:free nv:<modell>`, danach `frei_eignung.py tafel`: neun Aufgaben mit fester Lösung, nur erfundene Inhalte (Ordner `proben`).
+- **Ist das Modell wirklich eingesperrt?** Vor dem ersten Einsatz über OpenCode eine Testdatei mit einem Zufallswort außerhalb des Ordners anlegen und das Modell beide lesen lassen: die eigene muss es lesen, die fremde nicht. Nur dann zählt der Test. Immer mit `< /dev/null` starten, sonst wartet OpenCode still auf Eingaben. Die Sperre sitzt im Programm, nicht in Windows; Modelle der Gruppe TEXT haben gar keinen Zugriff.
 - `frei_schlange.py stand` zeigt die Lage. Dateien `PAUSE` und `KEINE_DAUER` im Ordner `schlange` halten an.
 
 ## Stärken (Proben vom 30.12.2026 mit bekannter Lösung)

@@ -1,10 +1,10 @@
-# freiwacht.py (Frank [274] bis [277], 31.12.2026): achtet darauf, dass die kostenlosen Modelle immer Arbeit haben und nur bekommen, was sie gut können.
+# freiwacht.py (Vorgabe [274] bis [277], 31.12.2026): achtet darauf, dass die kostenlosen Modelle immer Arbeit haben und nur bekommen, was sie gut können.
 #   python -X utf8 freiwacht.py            Lage je Modell, Verstöße, Vorschläge aus den offenen Aufgaben
 #   python -X utf8 freiwacht.py bilanz <modell> <art> gut|schlecht "Notiz"      nach jeder Abnahme (Notiz beginnt mit dem Namen des Auftrags); ohne Angaben: Übersicht, ab wann Stichproben genügen
 #   python -X utf8 freiwacht.py passt "Beschreibung eines Auftrags"     welches kostenlose Modell das übernehmen kann; VOR jedem eigenen Helfer aufrufen
 # Eingebaut in helferwacht.py (alle 5 min, Alarm über das Mithören) und startpruefung.py (alle 20 min, TUN-Liste). Stärken ändern: nur STAERKEN hier, nach jeder Probe nachführen.
 import json, os, re, sys, time
-S = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/schlange/'; P = os.environ.get('FREI_PROJEKT', 'E:/SchwedischerSee').rstrip('/') + '/'; BEFUNDE = P + 'Protokolle/FREIE_BEFUNDE.md'; PLAN = P + 'Protokolle/FAHRPLAN_TEST1.md'
+S = os.environ.get('FREI_ORDNER', 'D:/freie_helfer').rstrip('/') + '/schlange/'; P = os.environ.get('FREI_PROJEKT', os.getcwd().replace('\\', '/')).rstrip('/') + '/'; BEFUNDE = P + 'Protokolle/FREIE_BEFUNDE.md'; PLAN = P + 'Protokolle/FAHRPLAN_TEST1.md'
 FREI_AB = 10 * 60; GRENZE_BALD = 15 * 60; OFFEN_ZUVIEL = 12
 
 # Arten: programmieren (Korrektur schreiben), codepruefung, codepruefung_gross, rechnen (Programme gegen Testfälle, Zahlen, Logik), listen (Daten, Koordinaten, Tabellen), text (kurze deutsche Texte), recherche (NETZ: ja)
@@ -12,7 +12,7 @@ FREI_AB = 10 * 60; GRENZE_BALD = 15 * 60; OFFEN_ZUVIEL = 12
 STAERKEN = {
     'glm': ('GLM 5.3', {'programmieren': 1, 'codepruefung': 1, 'text': 2, 'recherche': 1, 'listen': 3}, 'Stücke bis rund 300 Zeilen; bei Überlastung später wieder'),
     'hy4': ('Hy4.1', {'codepruefung_gross': 1, 'codepruefung': 2, 'programmieren': 2, 'rechnen': 2, 'text': 1, 'listen': 2}, 'kann als einziges große Dateien'),
-    'ultra': ('Nemotron Ultra', {'rechnen': 1, 'codepruefung': 3}, 'nur Text, höchstens 300 Zeilen, keine deutschen Texte für Frank, Zeilennummern nachprüfen'),
+    'ultra': ('Nemotron Ultra', {'rechnen': 1, 'codepruefung': 3}, 'nur Text, höchstens 300 Zeilen, keine deutschen Texte für den Besitzer, Zeilennummern nachprüfen'),
     'deepseek': ('DeepSeek', {'listen': 1, 'rechnen': 3, 'programmieren': 3, 'codepruefung': 4}, 'nur kleine Stücke, nie großer Code'),
     'muse': ('Muse Ember', {'text': 1, 'listen': 2, 'rechnen': 4, 'codepruefung': 5}, 'nur kleine Stücke, nie großer Code'),
     'inkling': ('Inkling 2 Small', {'programmieren': 1, 'rechnen': 2, 'codepruefung': 4, 'text': 3}, 'NVIDIA, nur Text; schreibt sehr gute Korrekturen, hält aber Falsches für echt, wenn der Zusammenhang fehlt'),
@@ -72,7 +72,12 @@ def lage():      # je Modell: läuft gezielt?, wartende Aufträge, Grenze bis (S
     return r
 
 
-def offene_befunde(): return [z for z in lies(BEFUNDE).split('\n') if z.startswith('- [ ]') and 'bestätigt von' in z]
+def offene_befunde():      # ohne die schon als Korrekturauftrag vergebenen (frei_paket.py schreibt sie nach vergeben.txt)
+    v = set(lies(P + 'Zwischenspeicher/glm_fix/vergeben.txt').split('\n')); r = []
+    for z in lies(BEFUNDE).split('\n'):
+        m = re.match(r'- \[ \] (\S+ \S+) \*\*(\S+)\*\* (\d+)', z)
+        if z.startswith('- [ ]') and 'bestätigt von' in z and not (m and f'{m[1]} {m[2]} {m[3]}' in v): r.append(z)
+    return r
 
 
 def vorschlaege(k, zahl=3):
@@ -88,7 +93,7 @@ def vorschlaege(k, zahl=3):
 
 
 
-BILANZ = P + 'Protokolle/FREIE_BILANZ.csv'; AB_ZAHL = 10; AB_QUOTE = .9; AB_AUFTRAEGE = 3      # Frank [278]: neue Modelle anfangs JEDES Ergebnis prüfen, Stichproben erst, wenn ein Bereich dauerhaft gut ist
+BILANZ = P + 'Protokolle/FREIE_BILANZ.csv'; AB_ZAHL = 10; AB_QUOTE = .9; AB_AUFTRAEGE = 3      # Vorgabe [278]: neue Modelle anfangs JEDES Ergebnis prüfen, Stichproben erst, wenn ein Bereich dauerhaft gut ist
 
 
 def bilanz():      # {(Modell, Art): (geprüft, gut)}; die letzten 20 Urteile zählen, damit ein Nachlassen auffällt
@@ -125,7 +130,7 @@ def pruefe():      # Verstöße: (Kennung, Modell, Text)
             a = art(lies(S + k + '/' + f))
             if a and a not in st:
                 bes = passt(a); r.append(('FALSCHER HELFER', n, f"{f}: „{a}“ ist keine Stärke von {n}, besser {STAERKEN[bes[0][1]][0] if bes else 'eine eigene Kopie'} (Auftrag verschieben nach schlange/{bes[0][1] if bes else '…'})"))
-    if (n := len(offene_befunde())) > OFFEN_ZUVIEL: r.append(('FUNDE LIEGEN', 'Kostenlose Helfer', f'{n} bestätigte Funde in Protokolle/FREIE_BEFUNDE.md sind nicht abgearbeitet: GLM die Korrekturen schreiben lassen, prüfen, einbauen, abhaken'))
+    if (n := len(offene_befunde())) > OFFEN_ZUVIEL: r.append(('FUNDE LIEGEN', 'Kostenlose Helfer', f'{n} bestätigte Funde in Protokolle/FREIE_BEFUNDE.md sind nicht abgearbeitet: mit Werkzeug/frei_paket.py an ein kostenloses Modell geben, Antworten prüfen, einbauen, abhaken'))
     return r
 
 
