@@ -821,3 +821,21 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 69. Falsche EULA-Fassung gelesen (Webrecherche, 31.12.2026)
 **Symptom:** `unrealengine.com/eula/unreal` zeigt noch Update 22, obwohl für UE 5.9 die Fassung vom 10.12.2026 gilt. **Ursache:** alte Adresse. **Abhilfe:** `https://www.unrealengine.com/eula/unrealengine` lesen und mit dem Änderungsprotokoll abgleichen. Automatische Abrufe bekommen dort HTTP 403, im Browser geht es.
+
+## 70. Zwischenbilder (DLSS-G) deckeln die echte Bildrate (selbst erlebt, 5.9.0, 31.12.2026)
+**Symptom:** Mit sechsfachen Zwischenbildern läuft das Spiel an einem 144-Hz-Schirm nie über rund 23 echte fps, obwohl die Karte mehr schafft. **Ursache:** `t.MaxFPS` knapp unter dem Bildschirmtakt zählt die gezeigten Bilder, geteilt durch sechs bleiben 23. **Abhilfe:** Faktor so wählen, dass Grenze geteilt durch Faktor über der erreichbaren echten Rate liegt (hier dreifach = 46). Echte und gezeigte Rate immer getrennt anzeigen.
+
+## 71. Lokale Schattenlichter viel zu fein: Lagerfeuer und Scheinwerfer kosten bis 8 fps (selbst erlebt, 5.9.0, 31.12.2026)
+**Symptom:** Feuer oder Scheinwerfer bei Nacht drücken die Bildrate, `ShadowDepths` steigt von 4 auf 11 ms. Licht festhalten hilft nicht, Zwischenspeicher-Schalter auch nicht. **Ursache:** `r.Shadow.Virtual.ResolutionLodBiasLocal` steht auf 0, in 4K werden die Schattenseiten viel feiner gerechnet als sichtbar; für ruhende Lichter gilt 0, für bewegte 1, darum wird ein stillgehaltenes Licht sogar teurer. **Abhilfe:** `ResolutionLodBiasLocal` und `ResolutionLodBiasLocalMoving` beide auf 2. Gemessen (4K, RTX 5090): Lagerfeuer 48,5 auf 51,3 fps, Nacht am Steuer 41,0 auf 43,6, beides 27 auf 35, Bild gleich.
+
+## 72. Neue Weichschatten von 5.9 (SPCSS) wirken härter als die alten (selbst erlebt, 5.9.0, 31.12.2026)
+**Symptom:** `r.Shadow.Virtual.ProjectionMethodDirectional 1` ist schneller, Baumschatten werden aber hart. **Ursache:** `r.Shadow.Virtual.PCSS.MaxRadiusTexels` 16 begrenzt den Halbschatten, die Skalierungsstufen setzen nur 1 bis 24 Proben. Die SMRT-Regler wirken hier nicht. **Abhilfe:** MaxRadiusTexels 64, RadiusScale 600, SampleCountDirectional 32: weich wie SMRT, ohne messbare Kosten, rund 2,5 fps schneller als SMRT.
+
+## 73. Standbilder 0,3 bis 0,8 s ohne Laden: Aufräumen des Skelettspeichers (5.9.0, 31.12.2026, Ursache sehr wahrscheinlich)
+**Symptom:** einzelne Bilder mit 300 bis 700 ms, CSV `STAT_SkinningSceneExtension` 305 bis 470 ms. **Ursache:** Fällt die Belegung unter `r.Skinning.Buffers.Defrag.LowWatermark` (0,375), legt SkinningSceneExtension.cpp alles neu an, etwa wenn viele Skelettbäume wegfallen. **Abhilfe:** in `[SystemSettings]` auf 0.1. Messfahrt im Wechsel: schlimmster Ruckler 369 und 170 ms gegen 104 und 96 ms (zusammen mit Nr. 74).
+
+## 74. UnrealEditor -game wartet beim Nachladen auf jedes Netz (selbst erlebt, 5.9.0, 31.12.2026)
+**Symptom:** „Waiting on static mesh … being ready before playing“, AddToWorld bis 183 ms. **Ursache:** `Editor.AsyncStaticMeshPlayInEditorMode` steht auf 0. **Abhilfe:** in `[SystemSettings]` auf 2 (wartet nur auf Netze mit Kollision nahe an Figuren) und nachgeladene Karten erst zeigen, wenn kein Netz mehr `IsCompiling()` meldet, mit Höchstwartezeit.
+
+## 75. Messfalle: gemessen wurde nicht der Ort, den man meint (selbst erlebt, 31.12.2026)
+**Symptom:** Ein Umbau wirkt im Spiel plötzlich viel schneller oder eine Korrektur scheint wertlos. **Ursache:** Nach einer Bilderrunde stand die Kamera woanders; eine Figur, die im Auto sitzt, wird vom Reisebefehl nicht versetzt; ein Feuer war noch klein. **Abhilfe:** vor jeder Messung Ort, Blick und Zustand ausgeben und ein Bild ansehen, immer im Wechsel A B A B. **Lehre:** Bleibt ein erwarteter Gewinn aus, erst prüfen, ob die Änderung überhaupt wirkt, dann urteilen.
