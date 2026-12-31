@@ -309,6 +309,7 @@ pruefe("technische Zweitkategorie bleibt beim ausdrücklichen Merken", E[did("Ko
 pruefe("Stämme: gleich und verschieden", G._kat_stamm("Filme") == G._kat_stamm("Film") and G._kat_stamm("Idee") == G._kat_stamm("Ideen") and G._kat_stamm("Ziele 2026") != G._kat_stamm("Ziele 2027") and G._kat_stamm("KI") != G._kat_stamm("KI/KI-Arbeitsweise"))
 
 # Höchstens ein Stand im Titel (31.12.2026: „…, Stand 31.12.2026, 15:56 Uhr, Stand 31.12.2026, 15:56 Uhr“ nach zwei Ergänzungen)
+WURZEL = Path(__file__).resolve().parents[1]; G_KERN = Path(G.__file__).read_text("utf-8").split("    while (m := _STAND_SUFFIX")[1].split("    return titel")[0]
 UHR = ["31.12.2026, 15:56 Uhr"]; wann_alt, L.wann = L.wann, lambda iso: UHR[0]
 Z = "Ziel: Jarvis vollständig per Sprache bedienen"; S = lambda: next(iter(E.values()))["title"]
 def ergaenze(titel_vom_modell, zeit): UHR[0] = zeit; KORB.append({"urteil": "ergaenzen", "eintrag": "A", "titel": titel_vom_modell, "text": S() and next(iter(E.values()))["text"] + " Und mehr."}); return M(text="Frank möchte noch mehr.", titel="Mehr")
@@ -324,6 +325,29 @@ leer(); lege("L" * 170 + ", Stand Mai 2026", "Frank hat das.", stand=AB); ergaen
 leer(); a = lege("Rad, Stand Mai 2026", "Frank hat ein Rad.", stand=AB); G.bearbeite(a, "", "Rad, Stand Mai 2026", "Frank hat zwei Räder."); pruefe("von Hand bearbeitet bleibt der Titel", S() == "Rad, Stand Mai 2026")
 pruefe("neuer Eintrag: von mehreren bleibt der letzte Stand", G._ein_stand("X, Stand 1.1.2026, Stand 2.1.2026, 9:05 Uhr") == "X, Stand 2.1.2026, 9:05 Uhr" and G._ein_stand("X – Stand Mai 2026") == "X – Stand Mai 2026" and G._ein_stand("Konto-Stand 2026") == "Konto-Stand 2026" == G._ohne_stand("Konto-Stand 2026"))
 pruefe("Stand-Erkennung ist in beiden Diensten gleich", all(z in (Path(__file__).resolve().parents[1] / "brain-api/app.py").read_text("utf-8") for z in Path(G.__file__).read_text("utf-8").splitlines() if z.startswith(("_MONAT = ", "_STAND_SUFFIX = "))))
+pruefe("gleiche Schleife in beiden Diensten", G_KERN in (WURZEL / "brain-api/app.py").read_text("utf-8") and G_KERN in Path(G.__file__).read_text("utf-8"))
+for t, soll in (("Projekt X (Phase 2, Stand Mai 2026)", "Projekt X (Phase 2)"), ("Projekt X (Stand Mai 2026)", "Projekt X"), ("Messe Köln, Stand 4012", None), ("Laden, Stand Augsburg", None), ("Laden, Stand Mainz", None),
+                ("Messe, Stand Maier 2026", None), ("X, Stand Sept. 2026", "X"), ("X, Stand 24. Dezember 2026", "X"), ("X, Stand 2026", "X")):
+    pruefe(f"Stand-Erkennung: {t}", G._ohne_stand(t) == (soll or t))
+leer(); a = lege("Idee X, Stand Mai 2026", "Frank hat eine Idee.", ["Ideen"], AB); ergaenze("Idee X, Stand 31.12.2026", UHR[0]); pruefe("Ideen behalten ihren Titel, Entropie Reductor gleicht darüber ab", list(E) == [a] and E[a]["text"].endswith("Und mehr."))
+leer(); lege("Bericht, Stand Mai 2026", "x" * 7000, stand=AB); eintrag = G._eintrag; ZAHL = []
+def kaputt(d):
+    if S().endswith("17:00 Uhr"): raise httpx.HTTPStatusError("503", request=httpx.Request("GET", "http://x"), response=httpx.Response(503, request=httpx.Request("GET", "http://x")))
+    return eintrag(d)
+G._eintrag = kaputt; KORB += [{"urteil": "ergaenzen", "eintrag": "A", "titel": "Bericht", "text": "kurz"}]; r = M(text="Noch ein Befund dazu.", titel="Befund"); G._eintrag = eintrag
+pruefe("Lesefehler nach dem Schreiben legt nichts doppelt an", len(E) == 1 and r["art"] == "ergaenzt" and r["titel"] == S())
+leer(); a = lege("Rad, Stand Mai 2026", "Frank hat ein Rad.", stand=AB); b = lege("Tour", "Frank fährt Touren.", stand=AB); ST["finding_keys"] = {"paar:" + "|".join(sorted([a, b])): {"status": "abgelehnt", "date": jetzt()}, "alt:" + b: {"status": "offen"}}
+G._schreib("fragen.json", [{"id": "f", "key": "alt:" + a, "art": "veraltet", "frage": "?", "hintergrund": "", "optionen": [], "doc_ids": [a], "basis": {}, "erstellt": jetzt(), "stand": "beantwortet", "beantwortet": jetzt()}])
+n = G._haenge_an(G._eintrag(a), "Es ist blau.", "t"); pruefe("Entscheidungen wandern mit der neuen Kennung", n != a and "paar:" + "|".join(sorted([n, b])) in ST["finding_keys"] and "alt:" + b in ST["finding_keys"] and not any(a in k for k in ST["finding_keys"]) and not G._frage_moeglich("alt:" + n))
+leer(); a = lege("Rad, Stand Mai 2026", "Frank hat ein Rad.", stand=AB); upd = L.brain_update
+def spaet(*x, **k): upd(*x, **k); raise httpx.ReadTimeout("zu spät")
+L.brain_update = spaet; n = G._haenge_an(G._eintrag(a), "Es ist blau.", "t"); L.brain_update = upd
+pruefe("Zeitlimit nach gelungener Umbenennung: gilt als gelungen und ist zurücknehmbar", list(E) == [n] and verlauf()[-1]["doc_id"] == n and G.zuruecknehmen(verlauf()[-1]["id"]) and S() == "Rad, Stand Mai 2026")
+leer(); a = lege("Rad, Stand Mai 2026", "Frank hat ein Rad.", ["Auto"], AB); KORB += [{"urteil": "ergaenzen", "eintrag": "A", "titel": "Rad", "text": "Frank hat ein Rad. Es ist blau."}]
+vorschlag(task="sonst", aktion={"typ": "neu", "titel": "Rad", "text": "Franks Rad ist blau.", "kategorie": "Auto"}); vorschlag(task="sonst", aktion={"typ": "update", "doc_id": a, "text": "Frank hat ein altes Rad."}); z = G.autopilot()
+pruefe("Vorschlag zur alten Kennung wird keine Frage ins Leere", not G._offene() and len(E) == 1 and z["fehler"] == 0 and REPS["r"]["items"][1]["ergebnis"].startswith("Überholt"))
+leer(); a = lege("Fahrrad", "Frank hat ein Fahrrad.", stand=AB); b = lege("Rad", "Frank hat ein blaues Rad.", stand=AB); m = G._lege_zusammen({"doc_ids": [a, b], "titel": "Rad, Stand 1.1.2026", "text": "Frank hat ein blaues Fahrrad."}, "t")
+pruefe("Zusammenlegen nennt den wirklichen Titel und erfindet keinen Stand", len(E) == 1 and S() in m and S() == "Rad, Stand 1.1.2026")
 L.wann = wann_alt
 
 print(f"{sum(ERG)} von {len(ERG)} bestanden"); sys.exit(0 if all(ERG) else 1)

@@ -549,6 +549,7 @@ VERSION = "1.44.0 (24.12.2026, 15:18 Uhr)"  # 1.44.0: Herkunft. Jede Fassung tr�
 VERSION = "1.44.1 (24.12.2026, 15:30 Uhr)"  # 1.44.1 (Review): Zusammenlegen übernimmt jede Herkunft einzeln, Zurücknehmen löst sie wieder, volle Platte legt den Zeitstrahl nicht beiseite, geleerter Papierkorb vergisst auch Chat und Herkunftssatz.
 VERSION = "1.45.0 (24.12.2026, 19:44 Uhr)"  # 1.45.0: Lesen findet Einträge auch ohne den „Stand …“ im Titel und unter einem früheren Titel (/by-title mit gemeint, /kontext/zeitstrahl).
 VERSION = "1.45.1 (24.12.2026, 19:51 Uhr)"  # 1.45.1 (Review): Aufgelöst wird nur bei genau einem Kandidaten, ein später gelöschter Namensvetter verhindert es, „Konto-Stand“ ist kein Zeitstempel, die Antwort nennt nur_stand.
+VERSION = "1.45.2 (31.12.2026, 22:27 Uhr)"  # 1.45.2: Auch ein mehrfach angehängter Stand im Titel gilt als derselbe Eintrag; Standnummern und Orte („Stand 4012“, „Stand Augsburg“) zählen nicht als Datum.
 
 # Startup-Banner (Observability-First: Log-Pfad + Version EINMAL ausgeben)
 _log(logging.INFO, "brain-api startet", version=VERSION, log_path=LOG_PATH)
@@ -845,14 +846,18 @@ def resolve_title(user_id: str, title: str) -> "tuple[str, str] | None":
 
 # Titel tragen oft ihren Stand („…, Stand 24.12.2026, 13:17 Uhr“); er wechselt mit jedem Nachtrag, und Modelle lassen ihn beim zweiten Zugriff weg.
 # Ein Bindestrich trennt nur nach einem Leerzeichen: „Konto-Stand 2026“ ist ein Wort, kein Zeitstempel.
-_MONAT = r"(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?"
-_STAND_SUFFIX = re.compile(r"(?:\s*[,;:·|(–—]|\s+-)\s*Stand:?\s+(?:vom\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?|\d{1,2}/\d{4}|(?:\d{1,2}\.\s?)?" + _MONAT + r"(?:\s+\d{4})?|\d{4})"
+_MONAT = r"(?:Jan(?:uar)?|Feb(?:ruar)?|Mär(?:z)?|Apr(?:il)?|Mai|Juni?|Juli?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Okt(?:ober)?|Nov(?:ember)?|Dez(?:ember)?)\.?"
+_STAND_SUFFIX = re.compile(r"(?:\s*[,;:·|(–—]|\s+-)\s*Stand:?\s+(?:vom\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?|\d{1,2}/\d{4}|(?:\d{1,2}\.\s?)?" + _MONAT + r"(?:\s+\d{4})?|(?:19|20)\d{2})"
                            r"(?:\s*[,–—-]?\s+(?:um\s+)?\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*Uhr)?)?\s*\)?\s*$", re.IGNORECASE)
 
 
 def _ohne_stand(title: str) -> str:
-    """Vergleichsnormalform ohne den Stand: Gleich heißt, die Titel nennen denselben Eintrag, höchstens mit anderem Stand."""
-    return _STAND_SUFFIX.sub("", _norm_cmp(title))
+    """Vergleichsnormalform ohne den Stand: Gleich heißt, die Titel nennen denselben Eintrag, höchstens mit anderem Stand.
+    Gleiche Schleife wie in librarian/gedaechtnis.py: Auch ein mehrfach angehängter Stand fällt ganz weg."""
+    titel = _norm_cmp(title)
+    while (m := _STAND_SUFFIX.search(titel)) and (kurz := titel[:m.start()].strip()):
+        titel = kurz + (")" if m.group().rstrip().endswith(")") and kurz.count("(") > kurz.count(")") else "")   # „X (Phase 2, Stand Mai)“: die Klammer gehört zu „X“
+    return titel
 
 
 def finde_gemeinten(user_id: str, title: str) -> "tuple[tuple[str, str] | None, list[str]]":

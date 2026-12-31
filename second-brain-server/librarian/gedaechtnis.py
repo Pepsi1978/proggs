@@ -307,28 +307,32 @@ def _titel_frei(titel: str, eigen: str = "") -> bool:
 
 
 # Dieselbe Erkennung wie _STAND_SUFFIX in brain-api/app.py; Änderungen immer in beiden Dateien.
-_MONAT = r"(?:Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?"
-_STAND_SUFFIX = re.compile(r"(?:\s*[,;:·|(–—]|\s+-)\s*Stand:?\s+(?:vom\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?|\d{1,2}/\d{4}|(?:\d{1,2}\.\s?)?" + _MONAT + r"(?:\s+\d{4})?|\d{4})"
+_MONAT = r"(?:Jan(?:uar)?|Feb(?:ruar)?|Mär(?:z)?|Apr(?:il)?|Mai|Juni?|Juli?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Okt(?:ober)?|Nov(?:ember)?|Dez(?:ember)?)\.?"
+_STAND_SUFFIX = re.compile(r"(?:\s*[,;:·|(–—]|\s+-)\s*Stand:?\s+(?:vom\s+)?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{2,4})?|\d{1,2}/\d{4}|(?:\d{1,2}\.\s?)?" + _MONAT + r"(?:\s+\d{4})?|(?:19|20)\d{2})"
                            r"(?:\s*[,–—-]?\s+(?:um\s+)?\d{1,2}[:.]\d{2}(?::\d{2})?(?:\s*Uhr)?)?\s*\)?\s*$", re.IGNORECASE)
 
 
 def _ohne_stand(titel: str) -> str:
     """Der Titel ohne jeden angehängten Stand, auch wenn er mehrfach dasteht."""
     titel = titel.strip()
-    while (kurz := _STAND_SUFFIX.sub("", titel).strip()) and kurz != titel:
-        titel = kurz
+    while (m := _STAND_SUFFIX.search(titel)) and (kurz := titel[:m.start()].strip()):
+        titel = kurz + (")" if m.group().rstrip().endswith(")") and kurz.count("(") > kurz.count(")") else "")   # „X (Phase 2, Stand Mai)“: die Klammer gehört zu „X“
     return titel
 
 
 def _ein_stand(titel: str) -> str:
     """Höchstens ein Stand am Ende: Von mehreren bleibt der letzte, alles andere unverändert."""
     m = _STAND_SUFFIX.search(titel)
-    return _ohne_stand(titel[:m.start()]) + titel[m.start():] if m and titel[:m.start()].strip() else titel
+    davor = titel[:m.start()].strip() if m else ""
+    return titel if _ohne_stand(davor) == davor else _ohne_stand(davor) + m.group()
 
 
 def _titel_danach(e: dict, vorschlag: str = "") -> str:
     """Der Titel nach einer inhaltlichen Änderung; leer = bleibt. Trug er einen Stand, wird genau dieser durch den heutigen ersetzt, sonst kommt keiner dazu.
-    Den Stand setzt nie das Modell: Es schrieb ihn aus der Anzeige des Eintrags in den Titel, bei jeder Ergänzung noch einmal (31.12.2026)."""
+    Den Stand setzt nie das Modell: Es schrieb ihn aus der Anzeige des Eintrags in den Titel, bei jeder Ergänzung noch einmal (31.12.2026).
+    Was Entropie Reductor über den Titel abgleicht, behält ihn immer: Unter einem neuen fände die App ihr Gegenstück nicht mehr und löschte es."""
+    if any(_app_bereich(k) for k in e["kategorien"]) or "EntropieReductor:" in e["titel"]:
+        return ""
     if _ohne_stand(e["titel"]) == e["titel"].strip():
         return _ohne_stand(vorschlag)
     zusatz = f", Stand {L.wann(_jetzt())}"
@@ -381,6 +385,12 @@ def _letzte_id(doc_id: str) -> str:
         return next((v["id"] for v in reversed(_lies("verlauf.json")) if v["doc_id"] == doc_id), "")
 
 
+def _titel_jetzt(doc_id: str, sonst: str) -> str:
+    """So heißt ein eben geänderter Eintrag, aus dem eigenen Verlauf: Ein Netzfehler nach dem Schreiben ließe die gelungene Änderung als gescheitert gelten, und die Angabe käme doppelt."""
+    with _sperre:
+        return next((v["titel"] for v in reversed(_lies("verlauf.json")) if v["doc_id"] == doc_id), "") or sonst
+
+
 def _verlauf_setze(vid: str, **werte: Any) -> None:
     with _sperre:
         v = _lies("verlauf.json")
@@ -396,13 +406,24 @@ def _verlauf_weg(vid: str) -> None:
 
 
 def _id_nachziehen(alt: str, neu: str) -> None:
-    """Ein neuer Titel gibt dem Eintrag eine neue doc_id: Offene Fragen und der Verlauf zeigen danach auf die neue."""
+    """Ein neuer Titel gibt dem Eintrag eine neue doc_id: Offene Fragen, der Verlauf und Franks Entscheidungen („getrennt lassen“) zeigen danach auf die neue."""
     if not neu or alt == neu:
         return
+
+    def schluessel(k: str) -> str:
+        k = k.replace(alt, neu)
+        return "paar:" + "|".join(sorted(k[5:].split("|"))) if k.startswith("paar:") else k
+
     with _sperre:
+        st = L.load_state()
+        if any(alt in k for k in st.get("finding_keys") or {}):
+            st["finding_keys"] = {schluessel(k) if alt in k else k: v for k, v in st["finding_keys"].items()}
+            L.save_state(st)
         for datei in ("fragen.json", "verlauf.json", "eigen.json"):
             d = _lies(datei)
             for x in d:
+                if alt in (x.get("key") or ""):
+                    x["key"] = schluessel(x["key"])
                 if x.get("doc_id") == alt:
                     x["doc_id"] = neu
                 if alt in (x.get("doc_ids") or []):
@@ -477,6 +498,11 @@ def _aendere(e: dict, text: str, titel: str, art: str, anlass: str, extra: "dict
         jetzt = None
         try:
             jetzt = _eintrag(e["doc_id"])
+            if jetzt is None and neu_titel:                    # unter der alten Kennung weg: Steht der neue Text unter dem neuen Titel, kam nur die Antwort nicht an
+                da = _brain("GET", "/by-title", params={"title": neu_titel, "user_id": L.USER_ID})
+                if da.get("doc_id") and da.get("title") == neu_titel and da.get("text") == text:
+                    _id_nachziehen(e["doc_id"], da["doc_id"])
+                    return da["doc_id"]
         except Exception:  # noqa: BLE001
             pass
         if jetzt and jetzt["text"] == e["text"]:
@@ -518,12 +544,13 @@ def _lege_zusammen(aktion: dict, anlass: str) -> str:
     titel = (aktion.get("titel") or alte[0]["titel"]).strip()[:180]
     haupt = next((e for e in alte if e["titel"] == titel), alte[0])
     weg = next(e for e in alte if e["doc_id"] != haupt["doc_id"])
-    titel = _titel_danach(haupt, titel) or haupt["titel"]
+    titel = _ein_stand(titel)                                  # Zusammenlegen bringt nichts Neues, also auch keinen neuen Stand
     kats: list[str] = []
     for k in [*haupt["kategorien"], *weg["kategorien"]]:
         if k.casefold() not in [x.casefold() for x in kats]:
             kats.append(k)
     did = _aendere(haupt, text, titel, "zusammengelegt", anlass, extra={"kategorien": haupt["kategorien"], "originale": [weg]})
+    titel = _titel_jetzt(did, titel)                           # der vorgeschlagene war womöglich vergeben
     # Ab hier ist nichts mehr verloren, wenn ein Schritt scheitert: Dann steht der zweite Eintrag eben noch doppelt da.
     try:
         with L.herkunft(vorgang=_letzte_id(did), anlass=f"Zusammengelegt mit „{titel}“"):
@@ -903,14 +930,14 @@ def _fuehre_aus(a: dict, anlass: str) -> str:
         _entferne(e, anlass)
         return f"„{e['titel']}“ liegt im Papierkorb."
     if typ == "einarbeiten":
-        _arbeite_ein(e, a["text"], anlass)
-        return f"„{e['titel']}“ ist auf dem neuen Stand."
+        did = _arbeite_ein(e, a["text"], anlass)
+        return f"„{_titel_jetzt(did, e['titel'])}“ ist auf dem neuen Stand."
     if typ == "aendern" and (a.get("text") or "").strip():
         if _darf_umschreiben(e["text"], a["text"]):
-            _aendere(e, a["text"].strip(), _titel_danach(e, a.get("titel") or ""), "ersetzt", anlass)
+            did = _aendere(e, a["text"].strip(), _titel_danach(e, a.get("titel") or ""), "ersetzt", anlass)
         else:
-            _haenge_an(e, a["text"], anlass)
-        return f"„{e['titel']}“ ist auf dem neuen Stand."
+            did = _haenge_an(e, a["text"], anlass)
+        return f"„{_titel_jetzt(did, e['titel'])}“ ist auf dem neuen Stand."
     raise ValueError(f"Unbekannte Aktion {typ}")
 
 
@@ -1122,12 +1149,12 @@ def uebernimm(fakt: dict, anlass: str, modell: str, zeit: str = "", ausdruecklic
             did = _aendere(frisch, neu_text, _titel_danach(frisch, u.get("titel") or ""), art, anlass)
             if not ausdruecklich:                              # beim ausdrücklichen Merken ergänzt merke_ausdruecklich und sagt es Frank
                 _ergaenze_kategorien(did, kategorie, anlass, zur_aenderung=True)
-            return art, (_eintrag(did) or frisch)["titel"]
+            return art, _titel_jetzt(did, frisch["titel"])
         if frisch and len(frisch["text"]) > GESEHEN:
             did = _haenge_an(frisch, text, anlass, zeit)
             if not ausdruecklich:
                 _ergaenze_kategorien(did, kategorie, anlass, zur_aenderung=True)
-            return "ergaenzt", (_eintrag(did) or frisch)["titel"]
+            return "ergaenzt", _titel_jetzt(did, frisch["titel"])
     if e and urteil == "fragen" and not ausdruecklich and (u.get("frage") or "").strip() and len(_offene()) < FRAGEN_OFFEN:
         key = "widerspruch:" + e["doc_id"] + ":" + _abdruck(text)
         if _stelle_frage(key, u["frage"], f"Gespeichert ({e['stand']}): {e['text'][:350]}\nNeu gesagt: {text[:350]}", [
@@ -1276,7 +1303,7 @@ class _Lauf:
             return self.schliesse(item, "Kategorie bleibt")
         if typ in ("kategorie_umbenennen", "kategorie_aufteilen"):
             return self.schliesse(item, "Kategorien bleiben, wie sie sind")
-        if any(d in self.angefasst or _seitdem_geaendert(self.alle[d], item) for d in ids):
+        if any(self.ueberholt(d, item) for d in ids):
             return self.schliesse(item, "Überholt: Der Eintrag hat sich seitdem geändert", merken=False)
         if typ == "update":
             return self.update(item, a, did)
@@ -1289,6 +1316,13 @@ class _Lauf:
         self.frage(item, item["titel"], f"{item.get('beschreibung') or ''}\n{item.get('empfehlung') or ''}", [
             {"text": item.get("ja_label") or "Ja", "aktion": {"typ": "alt", "aktion": a, "item": {"kontext": item.get("kontext") or []}}},
             {"text": item.get("nein_label") or "Nein", "aktion": {"typ": "behalten"}}], ids, task or "sonstiges")
+
+    def ueberholt(self, did: str, item: dict) -> bool:
+        """Beruht der Vorschlag auf einem alten Text? Auch eine Übernahme in diesem Lauf („neu“) kann den Eintrag geändert oder ihm mit dem Titel eine neue Kennung gegeben haben."""
+        if did in self.angefasst or _seitdem_geaendert(self.alle[did], item):
+            return True
+        e = _eintrag(did)
+        return e is None or bool(self.alle[did]["text"]) and _abdruck(e["text"]) != _abdruck(self.alle[did]["text"])
 
     def kategorie(self, item: dict, a: dict, did: str) -> None:
         ziel = self.kats.get((a.get("kategorie") or "").strip().casefold())
@@ -1335,7 +1369,7 @@ class _Lauf:
     def widerspruch(self, item: dict, a: dict, did: str, paar: list[str]) -> None:
         if len(paar) < 2 or any(_geschuetzt(self.alle[d]["categories"]) or _technisch(self.alle[d]["categories"]) for d in paar):
             return self.schliesse(item, "Hinfällig")
-        if any(d in self.angefasst or _seitdem_geaendert(self.alle[d], item) for d in paar):
+        if any(self.ueberholt(d, item) for d in paar):
             return self.schliesse(item, "Überholt: Ein Eintrag hat sich seitdem geändert", merken=False)
         weg = did if did in paar else ""
         anderer = next(d for d in paar if d != weg) if weg else ""

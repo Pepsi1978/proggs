@@ -88,6 +88,7 @@ VERSION = "0.23.2 (24.12.2026, 15:34 Uhr)"  # 0.23.2: Ein genanntes Datum landet
 VERSION = "0.24.0 (24.12.2026, 19:44 Uhr)"  # 0.24.0: Lesen und gezieltes Ändern finden den Eintrag auch ohne den „Stand …“ im Titel; kommen mehrere infrage, nennt die Absage sie.
 VERSION = "0.24.1 (24.12.2026, 19:51 Uhr)"  # 0.24.1 (Review): Ändern und Einordnen treffen nie einen Eintrag, der heute anders heißt; die Absage nennt ihn.
 VERSION = "0.24.2 (31.12.2026, 16:03 Uhr)"  # 0.24.2: Ein Titel trägt höchstens einen „Stand …“; beim Ergänzen wird er ersetzt statt noch einmal angehängt.
+VERSION = "0.24.3 (31.12.2026, 22:27 Uhr)"  # 0.24.3 (Review): Beim Stand im Titel bleiben Einträge aus Entropie Reductor unangetastet, Entscheidungen und Fragen wandern mit der Kennung, gelungene Änderungen gelten nie als gescheitert.
 _VERSION_ALT = "0.16.2 (18.11.2026, 08:45 Uhr)"  # 0.16.2: Modellwahl auf GPT-6.2 Sol und GPT-6.2 Astra umgestellt. Alt: 0.16.1.
 AGENT_URL = os.getenv("AGENT_URL", "http://agent:8002").rstrip("/")   # LLM-Durchgriff fuer Codex/GPT (agent 0.52.0)
 # Stille Notbremse gegen Endlosschleifen, wenn 'Ohne Begrenzung' aktiv ist (Almanach ai-agent §2.1:
@@ -1701,7 +1702,7 @@ def _execute_action(aktion: dict, item: "dict | None" = None) -> str:
         _log(logging.WARNING, "Phone-only-Kategorie fuer Bibliothekar-Aktion blockiert", typ=typ, aktion=aktion)
         return "Blockiert: Der Nachtschicht-Bibliothekar darf Entropie, Thesen, Tagebuch, Mental und Gewohnheiten nicht verändern."
     if typ == "merge":
-        titel = (aktion.get("titel") or "").strip()
+        titel = gedaechtnis._ein_stand((aktion.get("titel") or "").strip())
         kats = [c for c in (aktion.get("kategorien") or []) if c and c.strip()]
         stored = brain_store(aktion.get("text") or "", titel, (aktion.get("kategorie") or "").strip(), categories=kats or None)
         new_id = stored.get("doc_id") or ""
@@ -1724,7 +1725,7 @@ def _execute_action(aktion: dict, item: "dict | None" = None) -> str:
         r = brain_delete(aktion.get("doc_id") or "")
         return "In den Papierkorb verschoben (wiederherstellbar)." if r.get("deleted") else "Eintrag war schon nicht mehr da."
     if typ == "update":
-        r = brain_update(aktion.get("doc_id") or "", aktion.get("text") or "", aktion.get("titel"))
+        r = brain_update(aktion.get("doc_id") or "", aktion.get("text") or "", aktion.get("titel") and gedaechtnis._ein_stand(aktion["titel"]))
         return f"Eintrag aktualisiert („{r.get('title') or aktion.get('doc_id')}“)."
     if typ == "kategorie":
         r = brain_add_category(aktion.get("doc_id") or "", (aktion.get("kategorie") or "").strip())
@@ -1747,7 +1748,7 @@ def _execute_action(aktion: dict, item: "dict | None" = None) -> str:
                 _log(logging.WARNING, "Aufteilung: Einzel-Move fehlgeschlagen", doc_id=z.get("doc_id"), exc_info=True)
         return f"{n} Einträge in Unterkategorien einsortiert."
     if typ == "neu":
-        stored = brain_store(aktion.get("text") or "", (aktion.get("titel") or "").strip(),
+        stored = brain_store(aktion.get("text") or "", gedaechtnis._ein_stand((aktion.get("titel") or "").strip()),
                              (aktion.get("kategorie") or "").strip())
         return f"Neuer Eintrag „{stored.get('title') or aktion.get('titel')}“ angelegt."
     raise ValueError(f"Unbekannter Aktions-Typ: {typ}")
