@@ -1,0 +1,85 @@
+# fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern
+
+**Stand:** 01.01.2027, 14:14 Uhr · **Gültig für:** jedes Spiel und jede 3D-Anwendung; Beispiele aus Unreal Engine 5.9 unter Windows 11 (RTX 5090, 4K).
+**Herkunft:** Vorgaben des Besitzers vom 01.01.2027 und eigene Messreihen in einer großen Naturwelt. **[M]** gemessen · **[R]** gerechnet · **[V]** Vorgabe oder Vermutung, noch nicht im Ergebnis bestätigt.
+**Kurzfassung zum Abhaken:** [fps-tests-leitfaden-kurzcheck.md](fps-tests-leitfaden-kurzcheck.md)
+
+## Kurzcheck (vor jedem fps-Test)
+
+1. **Nur echte Bilder messen.** Zwischenbilder (Frame Generation), Bildratenbegrenzung und vertikale Synchronisierung aus. Zwischenbilder bekommen einen eigenen Test.
+2. **Zuerst klären, wer bremst:** Grafikkarte oder Prozessor. Zeit beider je Bild mitschreiben, dazu einmal mit weniger Bildpunkten messen.
+3. **Immer derselbe Aufbau:** gleiche Orte, gleicher Blick, gleiche Uhrzeit, gleiches Wetter, gleiche Auflösung, gleiche Startparameter wie im echten Spiel.
+4. **Abwechselnd messen:** normal, geändert, normal, geändert, normal. Nie gegen eine Zahl von gestern.
+5. **Zwei Richtungen:** jede Ebene einzeln ausblenden UND die Welt Ebene für Ebene aufbauen, in zwei Reihenfolgen.
+6. **Jede Ebene zählt:** Objektarten, Bodenschichten, Texturarten, Licht, Schatten, Spiegelung, Nebel, Wind, Anzeigen, Spielrechnung und jede Wetterstufe.
+7. **Menge, Zeit, Bewegung:** ein Viertel, Hälfte, drei Viertel, alles · morgens, mittags, nachmittags, abends, nachts · im Stand und in Bewegung.
+8. **Ohne Nachweis keine Zahl:** ein Foto je Zustand zeigt, dass die Ebene wirklich weg war.
+9. **Erst wiederholt ist belegt.** Zwei Durchgänge, gleiche Richtung, Unterschied größer als das Doppelte der Streuung.
+10. **Oben anfangen:** die zwei, drei größten Posten billiger darstellen, Aussehen danach am Bild vergleichen, erneut messen.
+
+## 1. Was eine gute Messung ausmacht
+
+- **Bildzeit statt fps rechnen, fps berichten.** Millisekunden lassen sich addieren, fps nicht: Von 30 auf 40 fps sind es 8,3 ms, von 90 auf 100 nur 1,1 ms. Im Bericht stehen beide, fps zuerst, weil sie anschaulicher sind.
+- **Median und schlechtestes 1 Prozent.** Der Median zeigt die Dauerlast, das schlechteste Prozent die Ruckler. Der Durchschnitt vermischt beides.
+- **Aufwärmen.** Nach jedem Umschalten warten, bis Schattenspeicher, indirektes Licht, zeitliche Glättung und Nachladen zur Ruhe gekommen sind (bei uns 5 s), dann mindestens 100 Bilder aufnehmen (4 s).
+- **Streuung kennen.** Zuerst den unveränderten Zustand mehrfach messen. Liegen zwei gleiche Messungen 2,8 ms auseinander, ist ein „Gewinn“ von 1 ms keiner [M]. Im besten Fall lagen 25 Grundwerte zwischen 27,7 und 28,5 ms [M].
+- **Ein Ausreißer ist kein Fund.** Ein einzelner Lauf zeigte 48,5 statt 39 fps und löste einen ganzen Umbauauftrag aus; der zweite Lauf zeigte nichts [M]. Erst wiederholen, dann bauen.
+
+## 2. Testplan in sieben Stufen
+
+| Stufe | Frage | Vorgehen |
+|---|---|---|
+| 1 Grenze | Bremst Grafikkarte oder Prozessor? | Zeiten beider je Bild; Auflösung senken. Wird es kaum schneller, bremst der Prozessor oder die Geometrie |
+| 2 Ausblenden | Was ließe sich höchstens sparen? | Jede Ebene einzeln aus und wieder an, im Wechsel mit dem Normalzustand |
+| 3 Aufbauen | Was fügt jede Ebene hinzu? | Leere Welt, dann Ebene für Ebene dazu; als Treppe auftragen. Zweite Reihenfolge, weil sich Ebenen verdecken |
+| 4 Menge | Wächst der Preis gleichmäßig oder bricht er ein? | 25, 50, 75, 100 Prozent aller Elemente, gleichmäßig verteilt. Bei einem Knick feiner messen und nach vollen Speichern oder festen Obergrenzen suchen |
+| 5 Licht mal Menge | Was kosten Sonne, Schatten, indirektes Licht? | Bei jeder Menge: alles an, ohne Schatten, ohne indirektes Licht, ohne Sonne, ohne alles |
+| 6 Zeit und Wetter | Wann ist es am langsamsten? | Fünf Tageszeiten; jede Wetterstufe als eigene Ebene. Nachts künstliche Lichter einzeln |
+| 7 Bewegung | Ruckelt es beim Gehen und Fahren? | Immer dieselbe Strecke mit gleichem Tempo; Nachladen, neue Schatten, frisch erzeugte Pflanzen |
+
+**Aufwand begrenzen:** Nicht alles mit allem kreuzen. Erst an einem Ort bei Standardwetter alle Ebenen sieben. Nur die teuersten zehn kommen in Bewegung, an anderen Orten, zu anderen Zeiten und bei anderem Wetter dran. Läufe auf höchstens fünf Minuten schneiden, damit jeder einzeln wiederholbar ist.
+
+## 3. Zahlen richtig deuten
+
+- **Einzelpreise addieren sich nicht.** Ohne Bäume sieht man mehr Boden, und der kostet wieder. Darum je Ebene vier Zahlen nebeneinander: allein, früh aufgebaut, spät aufgebaut, ausgeblendet. Was sich wirklich sparen lässt, sagt das Ausblenden aus der vollen Welt.
+- **„Ganz aus“ ist die Obergrenze,** nie das Ziel. Sie sagt nur, wo sich Nachdenken lohnt.
+- **Kleine Posten liegen lassen,** solange ein großer offen ist. Beispiel Wald [M, erster Durchgang, noch nicht bestätigt]: Grundzustand 35,7 fps; ohne Bodenstoff 42,1; ohne Gras 41,2; ohne Sonne 38,9; ohne Bäume 38,4; Steine, Wasser, Häuser, Fahrzeuge und Tiere ohne messbaren Unterschied.
+- **Der Verdacht trügt oft.** Bäume galten als größter Posten, Boden und Gras kosteten je mehr als das Doppelte.
+
+## 4. Zwischenbilder (Frame Generation) getrennt betrachten
+
+- Sie erhöhen die gezeigte, nicht die gerechnete Bildrate. Alle anderen Tests laufen ohne sie.
+- **Sie begrenzen die echten Bilder.** Mit Begrenzung knapp unter dem Takt des Bildschirms gilt: höchstens echte fps = gezeigte Grenze geteilt durch den Faktor. Bei 144 Hz und Grenze 138 sind das 69 bei zweifach, 46 bei dreifach, 23 bei sechsfach [R].
+- Darum den Faktor nach der echten Bildrate wählen: hoher Faktor nur, wenn die echte Rate deutlich unter dieser Grenze liegt; steigt sie, Faktor senken.
+- Sie kosten selbst Rechenzeit. Aus, zweifach und dreifach im Wechsel messen und die ECHTEN Bilder vergleichen.
+
+## 5. Vom Leistungsfresser zur Lösung
+
+1. Woran genau hängt der Preis: Bildpunkte, Dreiecke, Zahl der Objekte, Texturzugriffe, Schatten, Nachladen?
+2. Der Reihe nach fragen: Kann es ganz entfallen, wo man es nicht sieht? Einmal statt in jedem Bild gerechnet werden? In der Ferne einfacher? Aus einer vorberechneten Karte kommen? Gröber, ohne dass man es sieht?
+3. Jede Lösung mit Rückweg einbauen, einzeln, nie mehrere zugleich messen.
+4. Aussehen am Bild in voller Größe vergleichen, an mindestens sechs Orten. Die Bildqualität bleibt gleich oder kommt auf dasselbe Niveau zurück.
+5. Nachmessen wie vorher. Kein belegter Gewinn: zurückbauen, Ergebnis trotzdem aufschreiben.
+
+## 6. Typische Fehler
+
+- **Schalter wirkt nicht.** Drei Anzeigeschalter ließen die Bäume stehen, die Zahl war wertlos [M]. Darum Foto je Zustand und Wert zurücklesen.
+- **Auswertung wirft Daten weg.** Unreal schreibt bei `csvprofile` den vollständigen Spaltenkopf ans Ende der Datei, wenn unterwegs Spalten dazukommen. Wer nur die erste Zeile liest, wertet 8 statt 140 Bilder aus [M]. Zahl der ausgewerteten Bilder immer mit ausgeben.
+- **Testlauf und echtes Spiel mit verschiedenen Startparametern,** zum Beispiel exklusives Vollbild gegen Fenster ohne Rand: Man vergleicht zwei verschiedene Programme.
+- **Nebenlast.** Während der Messung keine großen Berechnungen, Bauten oder Kopien starten.
+- **Auflösung oder Raytracing mitten im Lauf umschalten** kann abstürzen oder die Bildrate bis zum Neustart halbieren.
+- **Alte Zahlen.** Nach jedem größeren Einbau gilt die Rangliste nicht mehr.
+
+## 7. Für neue Spiele von Anfang an
+
+- **Bildzeit-Budget festlegen,** bevor die Welt wächst: Bei 100 fps sind es 10 ms für alles. Auf Boden, Pflanzen, Licht, Schatten und Nachbearbeitung verteilen und jeden Einbau daran messen.
+- **Schalter gleich mitbauen:** Jede Objektart, jede Bodenschicht und jedes Licht bekommt einen Messschalter und einen Dichteregler. Nachträglich ist das teuer.
+- **Feste Messorte und eine feste Fahrstrecke** schon in der ersten Spielfassung; nach jedem großen Bau automatisch messen und mit der letzten Fassung vergleichen.
+- **Die schwächste unterstützte Karte mitdenken:** Speichergrenze und Einstellungsstufen früh prüfen, nicht erst vor dem Verkauf.
+- **Ergebnisse als Tabelle aufheben:** Datum, Fassung, Ort, Uhrzeit, Wetter, Auflösung, echte fps, schlechtestes 1 Prozent.
+
+## 8. Vorlage für den Bericht
+
+Ort · Uhrzeit · Wetter · Auflösung · Zwischenbilder aus · Fassung. Dann: wer bremst; Rangliste mit fps vorher und ohne die Ebene; was belegt und was vorläufig ist; die drei größten Posten mit Vorschlag; was nicht gemessen wurde.
+
+Siehe auch: [100 fps im Wald](unreal-leistung-wald-100fps.md) · [Weltbau, Leistung und Stabilität](unreal-weltbau-leistung-und-stabilitaet.md) · Fehler dazu in `bugs/gaming/unreal-engine.md`.

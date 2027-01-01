@@ -20,7 +20,7 @@ THEMEN=[('Licht, Schatten, Schwarzes','schwarz|dunkel|licht|schatten|lumen|sonne
 ('Einlesen, Bauen, Editor, Abstürze','import|einles|fbx|absturz|editor|bau\\b|bauen|python|mcp|cook|paket|crash|speicher|laden|streaming|world partition','Import, Skripte, Abstürze, Laden, Speicher'),
 ('Vorgehen, Prüfen, KI-Helfer','vorgehen|prüf|regel|reihenfolge|agent|helfer|lehre|foto|vergleich|realis|fahrplan','Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern')]
 def norm(s): return s.lower().replace('ß','ss')
-def dateien(): return sorted({p.replace('\\','/') for m in ('bugs/gaming/unreal-engine.md','best-practices/gaming/unreal-*.md','best-practices/gaming/naturwelt-*.md','best-practices/gaming/gebaeude-*.md','best-practices/gaming/fab-*.md') for p in glob.glob(R+m) if 'kurzcheck' not in p and not p.endswith('unreal-wissen-index.md')})
+def dateien(): return sorted({p.replace('\\','/') for m in ('bugs/gaming/unreal-engine.md','best-practices/gaming/unreal-*.md','best-practices/gaming/fps-*.md','best-practices/gaming/naturwelt-*.md','best-practices/gaming/gebaeude-*.md','best-practices/gaming/fab-*.md') for p in glob.glob(R+m) if 'kurzcheck' not in p and not p.endswith('unreal-wissen-index.md')})
 def kurz(p): n=os.path.basename(p)[:-3]; return 'fehler' if '/bugs/' in p else re.sub(r'^(unreal|naturwelt)-','',n)
 def abschnitte():
     A=[]
