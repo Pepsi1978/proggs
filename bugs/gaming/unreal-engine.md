@@ -972,3 +972,6 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 119. Schrift aus einer variablen Schriftdatei wirkt zerschnitten, wenn man sie in Holz fräst (Blender nach Unreal, 01.01.2027)
 **Symptom:** Haarfeine Stege in A, B, D, K, N, P, Y, e und a, die Buchstaben sehen aus wie eine Schablone. **Ursache:** Variable Schriften (hier Inter) setzen Buchstaben aus überlappenden Umrissen zusammen; beim Ausschneiden hebt sich die Überlappung auf. **Abhilfe:** Umrisse je Zeile vor dem Schneiden vereinigen, danach rechnerisch zählen, ob jeder Buchstabe die richtige Zahl an Flächen und Löchern hat (63 Schilder, 11 Zeilen, alle richtig).
+
+## 120. Physikalisch richtige Fußabdrücke wirken viel zu tief (01.01.2027)
+**Symptom:** Jeder Schritt hinterlässt auf Waldboden, Gras und Schotter deutlich sichtbare Löcher. **Ursache:** Die gerechnete Einsinktiefe (für Klang, Nässe, Rollwiderstand) ging unverändert ins Bild. **Abhilfe:** Anzeige von der Rechnung trennen und je Boden begrenzen: Fels, Holz, Asphalt 0; Schotter höchstens 0,08 cm; Gras und Moos 0,32; Erde 0,45; Sand 0,9; Matsch 1,2 cm. Mit 0,25 cm auf Erde war nichts mehr zu erkennen, das ist die untere Grenze.

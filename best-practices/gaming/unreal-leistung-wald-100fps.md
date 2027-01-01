@@ -27,6 +27,25 @@ Herkunft: **[M]** im eigenen Projekt gemessen (offene Waldwelt, rund 1,7 Mio. B�
 - Fernen Wald ruhig stellen, damit der Schattenspeicher greift: +0,8 ±1,2 im Stand, -0,6 in Fahrt, also nichts (die Sonne wandert ohnehin). Gröbere Schattierungsrate: +0,3, der Posten NaniteBasePass blieb gleich, der Regler wirkte dort vermutlich nicht.
 - DLSS „Ausgewogen“ statt „Qualität“: nur 1,3 ms. DLSS „Qualität“ statt DLAA dagegen +31 bis +37 %.
 
+### Nachtrag 01.01.2027: jeder Effekt einzeln, drei Orte, je vorher/geändert/zurück [M]
+Echte fps in 4K DLAA, Ausgangswert Straße 38, Wald 39, Weg am See 43 (Streulicht ohne Hardware-Strahlen).
+| Ganz aus (Obergrenze) | Straße | Wald | Weg |
+|---|---|---|---|
+| alles Programmierbare (Wind, Maske, Bodenverschiebung) | +11,0 | +9,5 | +10,8 |
+| alle Schatten | +3,7 | +4,5 | +4,0 |
+| Landschaftsgras | +4,2 | +4,2 | +4,3 |
+| Wolken | +1,8 | +1,8 | +1,2 |
+| Volumennebel / Höhennebel | +1,2 / +1,1 | +1,1 / +1,2 | +1,2 / +0,8 |
+| Spiegelungen (Lumen) | +0,6 | +0,5 | +1,0 |
+| Tiefen- und Bewegungsunschärfe, Kontaktschatten, Durchscheinen, Partikel | rund 0 | rund 0 | rund 0 |
+
+- **Geschenkt:** `ResolutionLodBiasDirectional` (und `…Moving`) 0 statt -0,5 bringt +1,3 bis +1,9, in voller Größe kein Unterschied zu sehen.
+- **Verformung der Pflanzen zerlegt (Wald):** Bodengräser +3,6, Rasen +1,2, übrige Streu +1,1, alle zusammen +6,5. Werte, die nur vom Fußpunkt abhängen, gehören in die Instanz statt in den Stoff (dort laufen sie je Bildpunkt sechsmal).
+- **Ohne Wirkung (unter ±0,3):** Reichweite der Baumbewegung 420, 210 oder 140 m, Dichte des Nachwuchses, Jungbäume, Böenumkreis, Tiere, Wolkenproben 4 auf 3.
+- **Hardware-Strahlen nur fürs Wasser:** volle Spiegelung statt Bildraum kostete am Waldsee 0,1 fps, änderte aber das Waldlicht, solange auch das Streulicht umgestellt wird.
+- **Lagerfeuer:** zwei schattenwerfende Lichter, die jedes Bild wandern, kosten 5 fps (45 auf 40): Jede Bewegung oder Änderung der Reichweite wirft die zwischengespeicherten Schatten weg.
+- Baumkosten nur mit wirklich ausgeblendeten Bauteilen und Foto messen (bugs/gaming/unreal-engine.md, 115).
+
 ## 3. Regeln
 1. **Immer mit den echten Einstellungen des Spielers messen** (Auflösung, Einzelstufen, Spiegel, Aufnahme). Full HD verdeckte hier tagelang, dass 4K nur halb so schnell war.
 2. **Obergrenzen zuerst:** eine Gruppe ganz abschalten, Gewinn messen, dann erst entscheiden, ob sich Arbeit lohnt. `r.Nanite.ProgrammableRaster 0` zeigt in Sekunden, was Masken, WPO und Verschiebung zusammen kosten.

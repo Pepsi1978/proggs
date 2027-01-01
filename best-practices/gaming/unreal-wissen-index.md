@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 812 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 814 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -16,7 +16,7 @@ Stand 01.01.2027. 812 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token.
 | **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
-| **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
+| **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
 | **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89, 101, 109, 115 | wind-und-bewegung |
 | **Gebäude und Ortschaften** | Häuser, Straßen, Innenräume | 104 | gebaeude-westschweden-blender-unreal |
 | **Klang** | Naturklänge, Motor, Schritte, Stimmen | 36 | geraeusche, klangsynthese, spuren-lose-dinge-stossklang |
@@ -55,14 +55,14 @@ Stand 01.01.2027. 812 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token.
 | fernsicht-und-kameraeffekte | Glaubwürdige Ferne, Kameraeffekte und Grafikschalter (Unreal Engine 5.9) | 26 | 9 | best-practices/gaming/unreal-fernsicht-und-kameraeffekte.md |
 | fernsteuerung-mcp-python-sprache | Unreal fernsteuern: Installation, MCP, Python, Canvas und Spracheingabe | 19 | 13 | best-practices/gaming/unreal-fernsteuerung-mcp-python-sprache.md |
 | flackern-und-flimmern | Flackern, Flimmern und Helligkeitspumpen in Unreal Engine 5 | 7 | 6 | best-practices/gaming/unreal-flackern-und-flimmern.md |
-| leistung-wald-100fps | Unreal 5.9: Bildrate im dichten Wald, Weg zu 100 fps (RTX 5090, 4080, 3080) | 7 | 2 | best-practices/gaming/unreal-leistung-wald-100fps.md |
+| leistung-wald-100fps | Unreal 5.9: Bildrate im dichten Wald, Weg zu 100 fps (RTX 5090, 4080, 3080) | 8 | 3 | best-practices/gaming/unreal-leistung-wald-100fps.md |
 | rechner-auslasten | Best Practices: Rechner beim Entwickeln mit Unreal 5.9 auslasten | 3 | 1 | best-practices/gaming/unreal-rechner-auslasten.md |
 | regelbare-welt | Unreal: per Skript regelbare Welt (PCG, Landscape Edit Layers, Himmel, Rücknahme) | 10 | 5 | best-practices/gaming/unreal-regelbare-welt.md |
 | spieloberflaeche | Spieloberfläche und Bedienung in Unreal Engine 5.9 | 22 | 8 | best-practices/gaming/unreal-spieloberflaeche.md |
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 121 | 59 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 122 | 59 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -186,3 +186,4 @@ Stand 01.01.2027. 812 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token.
 - 117 · Absturz in InstancedStaticMesh.cpp:1194 beim Aufbau von Pflanzengruppen (Quelltext belegt, 5.9.0, 01.01.2 (Z. 967–969)
 - 118 · Schnurgerade Kanten und Stufen im Boden, wo Karten mit wenigen Punkten gemischt werden (gerechnet, 01.01. (Z. 970–972)
 - 119 · Schrift aus einer variablen Schriftdatei wirkt zerschnitten, wenn man sie in Holz fräst (Blender nach Unr (Z. 973–975)
+- 120 · Physikalisch richtige Fußabdrücke wirken viel zu tief (01.01.2027) (Z. 976–978)
