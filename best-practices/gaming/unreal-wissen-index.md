@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 865 Abschnitte in 40 Dateien, zusammen rund 375 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 867 Abschnitte in 40 Dateien, zusammen rund 378 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -11,8 +11,8 @@ Stand 01.01.2027. 865 Abschnitte in 40 Dateien, zusammen rund 375 Tausend Token.
 |---|---|---|---|
 | **Licht, Schatten, Schwarzes** | Etwas ist zu dunkel, zu hell, schwarz oder wirft falsche Schatten | 14, 16, 26, 29, 31, 33, 42, 44, 49, 71, 72, 76, 77, 78, 80, 82, 84, 87, 90, 103, 124, 135 | wetter-licht-himmel, wolken |
 | **Bildruhe: Flackern, Krisseln, Schlieren** | Bild flackert, rauscht, zieht nach oder ist unscharf | 19, 23, 38, 37, 53, 54, 56, 57, 70, 72, 86, 88, 127 | bildqualitaet, flackern-und-flimmern |
-| **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110, 125, 126, 137, 138, 144, 145, 146 | fab-megascans-und-freie-inhalte, fps-datenbank, fps-tests-leitfaden, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
-| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123, 125, 129, 131 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, fernsicht-und-kameraeffekte, leistung-wald-100fps |
+| **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110, 125, 126, 137, 138, 144, 145, 146, 147 | fab-megascans-und-freie-inhalte, fps-datenbank, fps-tests-leitfaden, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
+| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123, 125, 129, 131, 148 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, fernsicht-und-kameraeffekte, leistung-wald-100fps |
 | **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141, 146 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63, 123, 138 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94, 136 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
@@ -27,7 +27,7 @@ Stand 01.01.2027. 865 Abschnitte in 40 Dateien, zusammen rund 375 Tausend Token.
 | Kennung | Inhalt | Abschnitte | Tausend Token | Datei |
 |---|---|---|---|---|
 | fab-megascans-und-freie-inhalte | Fab, Megascans, Megaplants und freie Inhalte: Kosten, Lizenz, Assetliste Nordwald und See | 12 | 5 | best-practices/gaming/fab-megascans-und-freie-inhalte.md |
-| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 10 | best-practices/gaming/fps-datenbank.md |
+| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 13 | best-practices/gaming/fps-datenbank.md |
 | fps-tests-leitfaden | fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern | 9 | 3 | best-practices/gaming/fps-tests-leitfaden.md |
 | gebaeude-westschweden-blender-unreal | Gebäude: Häuser in Westschweden bauen (Blender, Unreal) | 6 | 3 | best-practices/gaming/gebaeude-westschweden-blender-unreal.md |
 | bauen-regelwerk | Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9) | 21 | 11 | best-practices/gaming/naturwelt-bauen-regelwerk.md |
@@ -65,7 +65,7 @@ Stand 01.01.2027. 865 Abschnitte in 40 Dateien, zusammen rund 375 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 148 | 64 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 150 | 64 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -216,3 +216,5 @@ Stand 01.01.2027. 865 Abschnitte in 40 Dateien, zusammen rund 375 Tausend Token.
 - 144 · Leere Testwelt hängt an der Bildbegrenzung: Schichten wirken zu billig (gemessen, 5.9.0, 01.01.2027) (Z. 1048–1050)
 - 145 · Rücklesen großer Konsolenwerte: Unreal rundet auf sechs Stellen (gemessen, 5.9.0, 01.01.2027) (Z. 1051–1053)
 - 146 · Höchstens 64 Texturen je Shader, die Engine zählt mit (gemessen, 5.9.0, 01.01.2027) (Z. 1054–1056)
+- 147 · Stofffunktion per Skript neu gebaut: Alle Stoffe verlieren still ihre Verbindungen (gemessen, 5.9.0, 01.0 (Z. 1057–1059)
+- 148 · Gras: Windgrenze der Engine schneidet auch die Lage ab, nicht nur den Wind (Quelltext, 5.9.0, 01.01.2027) (Z. 1060–1062)
