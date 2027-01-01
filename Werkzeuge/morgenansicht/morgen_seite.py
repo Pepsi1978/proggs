@@ -5,8 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from PIL import Image
 FELDER = '''kurz       genau drei Sätze für den Kopf
-nacht      [{satz, vorher?, nachher?}]  über Nacht verbessert, je Punkt ein Satz, wenn möglich mit Bildpaar
-vergleiche [{name, text, vorher, nachher, links?, rechts?}]  Bildpaare, gleiche Kamera, mindestens 2560 breit
+nacht      [{satz, vorher?, nachher?, dazu die Pflichtfelder der Bildpaare}]  über Nacht verbessert, je Punkt ein Satz, wenn möglich mit Bildpaar
+vergleiche [{name, text, vorher, nachher, name_vorher, name_nachher, anders, vorher_satz?}]  Bildpaare, gleiche Kamera, mindestens 2560 breit
+           Pflicht je Paar (auch in nacht): name_vorher und name_nachher (wenige Worte), anders (EIN Satz, was am Nachher-Bild anders ist)
 videos     [{name, text, datei, einstellung, fps?}]  ein bis zwei, kurz, ohne Ton
 fps        {satz, orte: [{ort, gestern, heute, hinweis?}]}  Zahl oder null (= nicht gemessen)
 bestaetigen [{id, frage, text?, antworten: [..]}]  nur, was allein der Nutzer entscheiden oder tun kann
@@ -39,7 +40,8 @@ def film(p):
 def texte(A):
     """Alles, was auf der Seite gelesen wird -> [(Ort, Text)]"""
     a = [('Kopf', s) for s in A.get('kurz') or []] + [('Über Nacht', p.get('satz', '')) for p in A.get('nacht') or []]
-    for p in A.get('vergleiche') or []: a += [('Bildvergleich', p.get(k) or '') for k in ('name', 'text', 'links', 'rechts')]
+    for p in A.get('vergleiche') or []: a += [('Bildvergleich', p.get(k) or '') for k in ('name', 'text')]
+    for p in paare(A): a += [('Bildbeschriftung', p.get(k) or '') for k in ('name_vorher', 'name_nachher', 'anders', 'vorher_satz')]
     for p in A.get('videos') or []: a += [('Video', p.get(k) or '') for k in ('name', 'text', 'einstellung')]
     f = A.get('fps') or {}; a += [('fps', f.get('satz') or '')] + [('fps', f"{o.get('ort', '')} {o.get('hinweis') or ''}") for o in f.get('orte') or []]
     for p in A.get('bestaetigen') or []: a += [('Bitte bestätige', ' '.join([p.get('frage', ''), p.get('text') or ''] + list(p.get('antworten') or [])))]
@@ -55,6 +57,9 @@ def pruefe(A):
     n = len(paare(A))
     if n < 4: L.append(f'nur {n} Bildvergleiche mit Schieberegler, mindestens vier nötig')
     for p in paare(A):
+        n_ = p.get('name') or p.get('satz') or '?'; f_ = [k for k in ('name_vorher', 'name_nachher', 'anders') if not str(p.get(k) or '').strip()]
+        if f_: L.append(f'Bildpaar „{n_[:60]}“: Pflichtangaben fehlen: {", ".join(f_)}')
+        elif re.search(r'[.!?]\s+\S', p['anders'].strip()): L.append(f'Bildpaar „{n_[:60]}“: „anders“ soll genau ein Satz sein')
         g = []
         for b in (p['vorher'], p['nachher']):
             if not os.path.exists(b): L.append(f'Bild fehlt: {b}'); continue
@@ -108,10 +113,15 @@ def md(t):
     return ''.join(o) + ('</ol>' if auf else '')
 
 
+def punktlos(t): return str(t or '').strip().rstrip('.')
+def satz(t): t = str(t or '').strip(); return t if not t or t[-1] in '.!?' else t + '.'
+
+
 def paar(p, a, b, i):
-    return (f'<figure><div class="paar" role="slider" tabindex="0" aria-label="{e(p.get("name") or p.get("satz") or "Bildvergleich")}: vorher und nachher" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-nr="{i}" data-titel="{e(p.get("name") or p.get("satz"))}">'
+    return (f'<figure><div class="paar" role="slider" tabindex="0" aria-label="{e(p.get("name") or p.get("satz") or "Bildvergleich")}: vorher und nachher" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-nr="{i}" data-v="{e(punktlos(p.get("name_vorher")) or "Name fehlt")}" data-n="{e(punktlos(p.get("name_nachher")) or "Name fehlt")}" data-a="{e(satz(p.get("anders")) or "Angabe fehlt.")}" data-s="{e(satz(p.get("vorher_satz")))}" data-titel="{e(p.get("name") or p.get("satz"))}">'
             f'<img src="{b}" alt="Nachher" loading="lazy" decoding="async" draggable="false"><img class="vor" src="{a}" alt="Vorher" loading="lazy" decoding="async" draggable="false"><span class="griff" aria-hidden="true"></span>'
-            f'<span class="schild l">{e(p.get("links") or "Vorher")}</span><span class="schild re">{e(p.get("rechts") or "Nachher")}</span></div></figure>')
+            f'<span class="schild v"><b>VORHER</b><i>{e(p.get("name_vorher") or "")}</i></span><span class="schild n"><b>NACHHER</b><i>{e(p.get("name_nachher") or "")}</i></span></div>'
+            f'<figcaption><p class="siehst"></p><div class="nur"><button type="button" class="nv">Nur vorher</button><button type="button" class="nn">Nur nachher</button></div></figcaption></figure>')
 
 
 def baue(A, ordner, name, entwurf=False, dienst='http://127.0.0.1:8795/', sprich=''):
@@ -134,7 +144,7 @@ def baue(A, ordner, name, entwurf=False, dienst='http://127.0.0.1:8795/', sprich
     T = {}
     T['nacht'] = ''.join(f'<article class="punkt"><p>{e(p["satz"])}</p>{p_(p)}</article>' for p in A.get('nacht') or [] if p.get('satz'))
     T['vergleiche'] = ''.join(f'<article class="punkt"><h3>{e(p["name"])}</h3><p>{e(p.get("text") or "")}</p>{b}</article>' for p in A.get('vergleiche') or [] if (b := p_(p)))
-    if T['vergleiche']: T['vergleiche'] = '<p class="leise">Zieh den Regler mit Maus oder Finger, oder nimm die Pfeiltasten. Ein Klick aufs Bild zeigt es im Vollbild.</p>' + T['vergleiche']
+    if T['vergleiche']: T['vergleiche'] = '<p class="leise">Zieh den Regler mit Maus oder Finger, oder nimm die Pfeiltasten. Unter dem Bild steht immer, was du gerade siehst. Ein Klick aufs Bild zeigt es im Vollbild.</p>' + T['vergleiche']
     for v in A.get('videos') or []:
         if not os.path.exists(v.get('datei', '')): continue
         q = film(v['datei']); z = lege(v['datei'], '.mp4'); f = v.get('fps') or q['fps']
@@ -174,39 +184,47 @@ p{margin:14px 0 0;max-width:66ch}.erstellt{color:var(--leise);font-weight:600;ma
 .paar{--x:50%;position:relative;overflow:hidden;border-radius:8px;background:#000;aspect-ratio:16/9;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .paar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}.vor{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
 .griff{position:absolute;top:0;bottom:0;left:var(--x);width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.55);pointer-events:none}.griff:after{content:"◂ ▸";position:absolute;top:50%;left:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#fff;color:#12303d;display:grid;place-items:center;font:700 17px/1 "Segoe UI",sans-serif}
-.schild{position:absolute;bottom:14px;padding:5px 13px;border-radius:6px;background:rgba(8,20,28,.78);color:#fff;font-size:17px;font-weight:600;pointer-events:none}.l{left:14px}.re{right:14px}
+/* Vorher immer orange, nachher immer blau, dazu immer das Wort */
+.schild{position:absolute;bottom:14px;padding:6px 13px;border-radius:6px;color:#10202a;font-size:17px;font-weight:600;pointer-events:none;white-space:nowrap}.schild i{font-style:normal;margin-left:.6em}.schild.knapp i{display:none}.schild.weg{visibility:hidden}.v{background:#f2b253}.n{background:#86cbee}.schild.v{left:14px}.schild.n{right:14px}
+figcaption{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-start;justify-content:space-between;margin-top:14px}.siehst{flex:1 1 520px;margin:0;max-width:none;font-size:clamp(20px,1.5vw,24px);line-height:1.5;min-height:3em}.siehst b{color:#10202a;padding:2px 9px;border-radius:5px;font-weight:700}.nur{display:flex;gap:10px}
 video{display:block;width:100%;margin-top:18px;border-radius:8px;background:#000;aspect-ratio:16/9}
 .tab{margin-top:22px;overflow-x:auto;max-width:1180px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{color:var(--leise);font-weight:600;font-size:17px;text-align:left;vertical-align:bottom}td,th{padding:11px 18px 11px 0;border-bottom:1px solid var(--linie);vertical-align:top}td:first-child{font-weight:600}td small{display:block;font-weight:400;font-size:16px;color:var(--leise)}.r{text-align:right}td:last-child,th:last-child{padding-right:0}
 button,input{font:600 18px/1.25 "Segoe UI",system-ui,sans-serif;border-radius:8px;padding:13px 19px;border:1.5px solid var(--linie);background:transparent;color:var(--tinte)}button{cursor:pointer;text-align:left}button:hover{border-color:var(--see)}button[aria-pressed=true],.ab{background:var(--see);border-color:var(--see);color:var(--grund)}input{font-weight:400;flex:1 1 260px;min-width:0;background:var(--grund)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:3px}.frage{background:var(--blatt);border:1px solid var(--linie);border-radius:10px;padding:24px clamp(18px,2.4vw,32px) 26px;margin-top:22px;max-width:1180px}.wahl,.eigen{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.eigen{margin-top:10px}.melde{font-weight:600;min-height:1.6em;margin-top:10px}
 ol{padding-left:1.5em;max-width:1180px;margin:20px 0 0}li{margin:9px 0;max-width:72ch}.offen li{max-width:none;padding:10px 0 10px 6px;border-bottom:1px solid var(--linie);margin:0}.offen em{display:block;font-style:normal;color:var(--leise);font-size:17px}details{margin-top:26px}summary{cursor:pointer;font-weight:600;color:var(--see);padding:8px 0}details h3{margin-top:26px}
 #gross{position:fixed;inset:0;background:#000;color:#fff;display:none;z-index:9}#gross.an{display:block}#gbuehne{position:absolute;inset:0;overflow:hidden;cursor:ew-resize;touch-action:none;--x:50%}#gbuehne img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;user-select:none}#gvor{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--x)) 0 0)}
-#gunten{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:16px 20px;background:linear-gradient(transparent,rgba(0,0,0,.78) 40%)}#gtitel{flex:1 1 300px;text-align:center;font-weight:600;text-shadow:0 1px 4px #000}#gross button{color:#fff;background:rgba(16,24,28,.84);border-color:rgba(255,255,255,.4)}#gross #gweiter{background:#2b6378;font-size:22px;padding:14px 30px}#gross .schild{bottom:auto;top:18px}
-@media(max-width:700px){body{font-size:19px}.paar{aspect-ratio:4/3;margin:0 -10px}.griff:after{width:46px;height:46px;margin:-23px}td,th{padding-right:12px;font-size:17px}#gtitel{order:-1;flex-basis:100%}#gross button{padding:11px 14px;font-size:17px}}
+#gunten{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:34px 20px 16px;background:linear-gradient(transparent,rgba(0,0,0,.8) 34%)}#gunten .siehst{flex:1 0 100%;min-height:0;text-shadow:0 1px 3px #000}#gunten .siehst b{text-shadow:none}#gtitel{flex:1 1 300px;text-align:center;font-weight:600;text-shadow:0 1px 4px #000}#gross button{color:#fff;background:rgba(16,24,28,.84);border-color:rgba(255,255,255,.4)}#gross button[aria-pressed=true]{background:#e6eeea;color:#10202a}#gross #gweiter{background:#2b6378;font-size:22px;padding:14px 30px}#gross .schild{bottom:auto;top:18px}
+@media(max-width:700px){body{font-size:19px}.paar{aspect-ratio:4/3;margin:0 -10px}.siehst{flex-basis:100%;min-height:6em}#gross .siehst{font-size:18px}.griff:after{width:46px;height:46px;margin:-23px}td,th{padding-right:12px;font-size:17px}#gtitel{order:-1;flex-basis:100%}#gross button{padding:11px 14px;font-size:17px}}
 </style></head><body>
 <header id="kopf"><h1>@@TITEL@@</h1><p class="erstellt">@@ERSTELLT@@</p>@@ENTWURF@@<div id="kurz">@@KURZ@@</div><div id="leiste" role="navigation" aria-label="Teile der Seite">@@LEISTE@@</div></header>
 <main>@@TEILE@@</main>
-<div id="gross" role="dialog" aria-modal="true" aria-label="Vollbild"><div id="gbuehne" role="slider" tabindex="0" aria-label="Vorher und nachher" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><img id="gnach" alt="Nachher"><div id="gvor"><img id="gvorb" alt="Vorher"></div><span class="griff"></span></div><span class="schild l" id="gl"></span><span class="schild re" id="gr"></span>
-<div id="gunten"><button id="gzurueck" type="button">Zurück</button><button id="gecht" type="button" aria-pressed="false">Echte Größe</button><div id="gtitel" aria-live="polite"></div><button id="gzu" type="button">Schließen</button><button id="gweiter" type="button">Weiter</button></div></div>
+<div id="gross" role="dialog" aria-modal="true" aria-label="Vollbild"><div id="gbuehne" role="slider" tabindex="0" aria-label="Vorher und nachher" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><img id="gnach" alt="Nachher"><div id="gvor"><img id="gvorb" alt="Vorher"></div><span class="griff"></span><span class="schild v"><b>VORHER</b><i></i></span><span class="schild n"><b>NACHHER</b><i></i></span></div>
+<div id="gunten"><p class="siehst"></p><button type="button" class="nv">Nur vorher</button><button type="button" class="nn">Nur nachher</button><button id="gzurueck" type="button">Zurück</button><button id="gecht" type="button" aria-pressed="false">Echte Größe</button><div id="gtitel" aria-live="polite"></div><button id="gzu" type="button">Schließen</button><button id="gweiter" type="button">Weiter</button></div></div>
 @@SPRICH@@<script>(()=>{'use strict';const $=i=>document.getElementById(i),P=[...document.querySelectorAll('.paar')],klemm=(x,a,b)=>Math.min(b,Math.max(a,x));
-const setze=(d,x)=>{x=klemm(x,0,100);d.style.setProperty('--x',x+'%');d.setAttribute('aria-valuenow',Math.round(x))},wert=d=>parseFloat(d.style.getPropertyValue('--x')||50);
-const pfeil=(d,ev)=>{const s={ArrowLeft:-2,ArrowRight:2}[ev.key];if(!s)return false;setze(d,wert(d)+s*(ev.shiftKey?5:1));ev.preventDefault();return true};
+const RAND=4,BOX=d=>d.id==='gbuehne'?$('gross'):d.closest('figure');
+// Beschriftet wird nur, was zu sehen ist: Am Rand rastet der Regler ein, dann gibt es genau ein Bild und genau einen Zustand. Jedes Schild hängt an seinem Bildteil und verschwindet mit ihm
+const wort=(k,t)=>Object.assign(document.createElement('b'),{className:k,textContent:t});
+function sag(d,x){const B=BOX(d),z=B.querySelector('.siehst'),q=d.dataset;z.replaceChildren(...x<RAND?['Du siehst: ',wort('n','NACHHER'),', '+q.n+'. Anders ist: '+q.a]:x>100-RAND?['Du siehst: ',wort('v','VORHER'),', '+q.v+'. '+(q.s||'Auf dem anderen Bild ist anders: '+q.a)]:['Links vom Regler: ',wort('v','VORHER'),', '+q.v+' · Rechts vom Regler: ',wort('n','NACHHER'),', '+q.n]);d.setAttribute('aria-valuetext',z.textContent);
+ B.querySelector('.nv').setAttribute('aria-pressed',x>100-RAND);B.querySelector('.nn').setAttribute('aria-pressed',x<RAND);
+ for(const[k,a]of[['v',x/100],['n',1-x/100]]){const s=d.querySelector('.schild.'+k),p=d.clientWidth*a-28;s.classList.remove('knapp','weg');if(a===0||s.offsetWidth>p){s.classList.add('knapp');if(a===0||s.offsetWidth>p)s.classList.add('weg')}}}
+const setze=(d,x)=>{x=klemm(x,0,100);if(x<RAND)x=0;if(x>100-RAND)x=100;d.style.setProperty('--x',x+'%');d.setAttribute('aria-valuenow',Math.round(x));sag(d,x)},wert=d=>parseFloat(d.style.getPropertyValue('--x')||50);
+const pfeil=(d,ev)=>{const s={ArrowLeft:-2,ArrowRight:2}[ev.key];if(!s)return false;const w=wert(d);setze(d,w===0&&s>0?Math.max(RAND,s*(ev.shiftKey?5:1)):w===100&&s<0?Math.min(100-RAND,100+s*(ev.shiftKey?5:1)):w+s*(ev.shiftKey?5:1));ev.preventDefault();return true};
 // Ziehen bewegt den Regler, ein Klick ohne Ziehen öffnet das Vollbild
-for(const d of P){let a=null;const hin=ev=>{const r=d.getBoundingClientRect();setze(d,(ev.clientX-r.left)/r.width*100)};
+for(const d of P){const F=d.closest('figure');F.querySelector('.nv').onclick=()=>setze(d,100);F.querySelector('.nn').onclick=()=>setze(d,0);setze(d,50);let a=null;const hin=ev=>{const r=d.getBoundingClientRect();setze(d,(ev.clientX-r.left)/r.width*100)};
  d.onpointerdown=ev=>{if(ev.button)return;a={x:ev.clientX,y:ev.clientY,zog:false};d.setPointerCapture(ev.pointerId)};
  d.onpointermove=ev=>{if(!a)return;if(!a.zog&&Math.abs(ev.clientX-a.x)>5)a.zog=true;if(a.zog)hin(ev)};
  d.onpointerup=ev=>{const k=a&&!a.zog&&Math.abs(ev.clientY-a.y)<6;a=null;if(k)oeffne(+d.dataset.nr)};d.onpointercancel=()=>a=null;
  d.onkeydown=ev=>{if(!pfeil(d,ev)&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();ev.stopPropagation();oeffne(+d.dataset.nr)}}}
 let nr=0,echt=false,vx=0,vy=0,woher=null;const G=$('gbuehne'),N=$('gnach'),V=$('gvorb');
 function lege(){const w=innerWidth,h=innerHeight,b=N.naturalWidth||3840,c=N.naturalHeight||2160,s=echt?1/devicePixelRatio:Math.min(w/b,h/c),x=b*s,y=c*s;vx=klemm(vx,Math.min(0,(w-x)/2),Math.max(0,(x-w)/2));vy=klemm(vy,Math.min(0,(h-y)/2),Math.max(0,(y-h)/2));for(const i of[N,V])Object.assign(i.style,{width:x+'px',height:y+'px',left:(w-x)/2+vx+'px',top:(h-y)/2+vy+'px'})}
-function zeig(){const d=P[nr],I=d.querySelectorAll('img');N.onload=lege;N.src=I[0].currentSrc||I[0].src;V.src=I[1].currentSrc||I[1].src;$('gl').textContent=d.querySelector('.l').textContent;$('gr').textContent=d.querySelector('.re').textContent;$('gtitel').textContent=d.dataset.titel+' ('+(nr+1)+' von '+P.length+')';vx=vy=0;lege();const v=P[(nr+1)%P.length];for(const i of v.querySelectorAll('img'))i.loading='eager'}
-function oeffne(n){nr=n;woher=P[n];setze(G,wert(P[n]));$('gross').classList.add('an');document.body.style.overflow='hidden';zeig();G.focus();$('gross').requestFullscreen?.().then(lege).catch(()=>{})}
+function zeig(){const d=P[nr],I=d.querySelectorAll('img');N.onload=lege;N.src=I[0].currentSrc||I[0].src;V.src=I[1].currentSrc||I[1].src;for(const k of['v','n','a','s'])G.dataset[k]=d.dataset[k];for(const k of['v','n'])G.querySelector('.schild.'+k+' i').textContent=d.querySelector('.schild.'+k+' i').textContent;setze(G,wert(G));$('gtitel').textContent=d.dataset.titel+' ('+(nr+1)+' von '+P.length+')';vx=vy=0;lege();const v=P[(nr+1)%P.length];for(const i of v.querySelectorAll('img'))i.loading='eager'}
+function oeffne(n){nr=n;woher=P[n];$('gross').classList.add('an');document.body.style.overflow='hidden';G.style.setProperty('--x',wert(P[n])+'%');zeig();G.focus();$('gross').requestFullscreen?.().then(lege).catch(()=>{})}
 function zu(){if(!$('gross').classList.contains('an'))return;$('gross').classList.remove('an');document.body.style.overflow='';if(document.fullscreenElement)document.exitFullscreen();P[nr].scrollIntoView({block:'center',behavior:'instant'});P[nr].focus({preventScroll:true})}
-const geh=s=>{nr=(nr+P.length+s)%P.length;zeig()};$('gweiter').onclick=()=>geh(1);$('gzurueck').onclick=()=>geh(-1);$('gzu').onclick=zu;$('gecht').onclick=()=>{echt=!echt;$('gecht').setAttribute('aria-pressed',echt);vx=vy=0;lege()};
+const geh=s=>{nr=(nr+P.length+s)%P.length;zeig()};$('gweiter').onclick=()=>geh(1);$('gzurueck').onclick=()=>geh(-1);$('gzu').onclick=zu;$('gross').querySelector('.nv').onclick=()=>setze(G,100);$('gross').querySelector('.nn').onclick=()=>setze(G,0);$('gecht').onclick=()=>{echt=!echt;$('gecht').setAttribute('aria-pressed',echt);vx=vy=0;lege()};
 // In echter Größe verschiebt Ziehen das Bild, nahe am weißen Strich den Regler
 let z=null;G.onpointerdown=ev=>{G.setPointerCapture(ev.pointerId);const nah=Math.abs(ev.clientX-innerWidth*wert(G)/100)<50,gross=N.offsetWidth>innerWidth+2||N.offsetHeight>innerHeight+2;z={x:ev.clientX,y:ev.clientY,vx,vy,schieb:echt&&gross&&!nah};if(!z.schieb)setze(G,ev.clientX/innerWidth*100)};
 G.onpointermove=ev=>{if(!z)return;if(z.schieb){vx=z.vx+ev.clientX-z.x;vy=z.vy+ev.clientY-z.y;lege()}else setze(G,ev.clientX/innerWidth*100)};G.onpointerup=G.onpointercancel=()=>z=null;
-addEventListener('resize',()=>$('gross').classList.contains('an')&&lege());document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)zu()});
+addEventListener('resize',()=>{P.forEach(d=>setze(d,wert(d)));if($('gross').classList.contains('an')){lege();setze(G,wert(G))}});document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)zu()});
 addEventListener('keydown',ev=>{if(!$('gross').classList.contains('an'))return;if(pfeil(G,ev))return;if(ev.key==='Escape')zu();else if((ev.key===' '||ev.key==='Enter')&&ev.target.tagName!=='BUTTON'){ev.preventDefault();geh(1)}});
 // Antworten gehen an den Seitendienst dieses Rechners
 const DIENSTORT='@@DIENST@@',TAG='@@TAG@@',merk=k=>{try{return localStorage.getItem(k)}catch{return null}};

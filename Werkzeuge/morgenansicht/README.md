@@ -14,6 +14,9 @@ Gebraucht werden Python 3.12 oder neuer mit Pillow, ffmpeg, Node 22 oder neuer u
 ## Fester Aufbau
 Kopf mit Datum, Uhrzeit und drei Sätzen, über Nacht verbessert, Vergleiche mit Schieberegler, Videos, fps, bitte bestätigen, offene Aufgaben, Leistung der KI-Helfer, Code-Prüfungen, Start. Fehlt etwas, steht dort ein ehrlicher Satz.
 
+## Regel: Beschriftet wird nur, was zu sehen ist
+Zwei Beschriftungen verwirren, sobald nur ein Bild zu sehen ist. Unter jedem Vergleich steht darum am Rand genau ein Zustand („Du siehst: NACHHER, … Anders ist: …“), dazwischen beide mit ihrer Seite. Jedes Schild hängt an seinem Bildteil und verschwindet mit ihm, vorher orange, nachher blau, immer mit Wort. Pflicht je Bildpaar: `name_vorher`, `name_nachher` und `anders` (ein Satz). Die Prüfung verweigert sonst, die Probe zählt die sichtbaren Schilder ganz links, in der Mitte und ganz rechts.
+
 ## Bildschau
 `python -X utf8 bildschau.py <name> <plan.json> --auf` zeigt jede Einstellung einzeln im Vollbild. „Löschen“ fragt nach und entfernt nur diesen Ordner, „Behalten“ nimmt ihn vom Aufräumen aus. Alles andere löscht der Dienst nach 24 Stunden. `schau_aufraeumen.py` ohne Angaben ist ein Trockenlauf.
 
@@ -25,4 +28,5 @@ Nur Namen aus Buchstaben ohne Umlaute, Ziffern, `_` und `-`. Nur POST vom eigene
 - Ohne Teilabrufe (Range) kann man in Videos nicht springen, der einfache Python-Server kann das nicht von selbst.
 - Vor dem Löschen muss die Seite ihre Videos loslassen, sonst hält Windows die Dateien fest.
 - Unsichtbares Chrome erlaubt kein echtes Vollbild. Die Probe prüft deshalb, ob die Ansicht das Fenster füllt und Vollbild mit gültigem Klick anfordert.
+- Startskripte von Dauerdiensten nie mit eingesammelter Ausgabe aufrufen (`capture_output`): Der Dienst erbt die Leitung, und der Aufrufer wartet auch nach Ablauf der Zeitgrenze weiter.
 - Vorschläge aus Protokollen sind Rohtext. Die Prüfung lässt die Seite erst durch, wenn jeder in einen Satz gefasst ist.
