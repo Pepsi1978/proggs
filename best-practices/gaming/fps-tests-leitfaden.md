@@ -1,6 +1,6 @@
 # fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern
 
-**Stand:** 01.01.2027, 14:14 Uhr · **Gültig für:** jedes Spiel und jede 3D-Anwendung; Beispiele aus Unreal Engine 5.9 unter Windows 11 (RTX 5090, 4K).
+**Stand:** 01.01.2027, 17:08 Uhr · **Gültig für:** jedes Spiel und jede 3D-Anwendung; Beispiele aus Unreal Engine 5.9 unter Windows 11 (RTX 5090, 4K).
 **Herkunft:** Vorgaben des Besitzers vom 01.01.2027 und eigene Messreihen in einer großen Naturwelt. **[M]** gemessen · **[R]** gerechnet · **[V]** Vorgabe oder Vermutung, noch nicht im Ergebnis bestätigt.
 **Kurzfassung zum Abhaken:** [fps-tests-leitfaden-kurzcheck.md](fps-tests-leitfaden-kurzcheck.md)
 
@@ -16,6 +16,8 @@
 8. **Ohne Nachweis keine Zahl:** ein Foto je Zustand zeigt, dass die Ebene wirklich weg war.
 9. **Erst wiederholt ist belegt.** Zwei Durchgänge, gleiche Richtung, Unterschied größer als das Doppelte der Streuung.
 10. **Oben anfangen:** die zwei, drei größten Posten billiger darstellen, Aussehen danach am Bild vergleichen, erneut messen.
+11. **Vor dem Umbau bei Studios nachsehen:** Wie lösen große Studios genau diesen Punkt (Vorträge, Entwicklerblogs, Engine-Dokumentation, Patchnotizen mit Zahlen)? Die zwei bis drei besten Ansätze bei uns mitmessen und je Ansatz festhalten: Gewinn, übernommen oder verworfen, Grund. Fremde Zahlen sind Anregung, nie Ersatz für die eigene Messung.
+12. **Ein Gewinn zählt erst nach dem Blick auf das Bild.** Messprogramme vergleichen das Foto jeder Stufe mit dem Ausgangsbild und halten an, wenn Flächen schwarz oder leer sind.
 
 ## 1. Was eine gute Messung ausmacht
 
@@ -69,6 +71,7 @@
 
 ## 6. Typische Fehler
 
+- **Der Gewinn kommt vom fehlenden Bild.** Ein Zwischenspeicher für den Boden brachte scheinbar 55 auf 97 fps; auf dem Foto war der Boden jenseits von 4 m schwarz, weil der Speicher nie gefüllt wurde (in Unreal fehlte dem Material der Ausgang „Runtime Virtual Texture Output“) [M, 01.01.2027].
 - **Schalter wirkt nicht.** Drei Anzeigeschalter ließen die Bäume stehen, die Zahl war wertlos [M]. Darum Foto je Zustand und Wert zurücklesen.
 - **Auswertung wirft Daten weg.** Unreal schreibt bei `csvprofile` den vollständigen Spaltenkopf ans Ende der Datei, wenn unterwegs Spalten dazukommen. Wer nur die erste Zeile liest, wertet 8 statt 140 Bilder aus [M]. Zahl der ausgewerteten Bilder immer mit ausgeben.
 - **Testlauf und echtes Spiel mit verschiedenen Startparametern,** zum Beispiel exklusives Vollbild gegen Fenster ohne Rand: Man vergleicht zwei verschiedene Programme.

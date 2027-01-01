@@ -1,6 +1,6 @@
 # fps-Tests: Kurzcheck
 
-**Stand:** 01.01.2027, 14:14 Uhr · gilt für jedes Spiel · ausführlich: [fps-tests-leitfaden.md](fps-tests-leitfaden.md)
+**Stand:** 01.01.2027, 17:08 Uhr · gilt für jedes Spiel · ausführlich: [fps-tests-leitfaden.md](fps-tests-leitfaden.md)
 
 ## Kurzcheck (vor jedem fps-Test)
 
@@ -14,3 +14,5 @@
 8. **Ohne Nachweis keine Zahl:** ein Foto je Zustand zeigt, dass die Ebene wirklich weg war.
 9. **Erst wiederholt ist belegt.** Zwei Durchgänge, gleiche Richtung, Unterschied größer als das Doppelte der Streuung.
 10. **Oben anfangen:** die zwei, drei größten Posten billiger darstellen, Aussehen danach am Bild vergleichen, erneut messen.
+11. **Vor dem Umbau bei Studios nachsehen:** Wie lösen große Studios genau diesen Punkt (Vorträge, Entwicklerblogs, Engine-Dokumentation, Patchnotizen mit Zahlen)? Die zwei bis drei besten Ansätze bei uns mitmessen und je Ansatz festhalten: Gewinn, übernommen oder verworfen, Grund. Fremde Zahlen sind Anregung, nie Ersatz für die eigene Messung.
+12. **Ein Gewinn zählt erst nach dem Blick auf das Bild.** Messprogramme vergleichen das Foto jeder Stufe mit dem Ausgangsbild und halten an, wenn Flächen schwarz oder leer sind.
