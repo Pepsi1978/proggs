@@ -43,8 +43,11 @@
 
 - **Einzelpreise addieren sich nicht.** Ohne Bäume sieht man mehr Boden, und der kostet wieder. Darum je Ebene vier Zahlen nebeneinander: allein, früh aufgebaut, spät aufgebaut, ausgeblendet. Was sich wirklich sparen lässt, sagt das Ausblenden aus der vollen Welt.
 - **„Ganz aus“ ist die Obergrenze,** nie das Ziel. Sie sagt nur, wo sich Nachdenken lohnt.
-- **Kleine Posten liegen lassen,** solange ein großer offen ist. Beispiel Wald [M, erster Durchgang, noch nicht bestätigt]: Grundzustand 35,7 fps; ohne Bodenstoff 42,1; ohne Gras 41,2; ohne Sonne 38,9; ohne Bäume 38,4; Steine, Wasser, Häuser, Fahrzeuge und Tiere ohne messbaren Unterschied.
-- **Der Verdacht trügt oft.** Bäume galten als größter Posten, Boden und Gras kosteten je mehr als das Doppelte.
+- **Kleine Posten liegen lassen,** solange ein großer offen ist. Beispiel Wald [M, zwei Durchgänge, 4K, Grundwert 35,6 fps]: ohne Bodenstoff +6,9; Bewegung des Grases aus +6,8; ohne Sonne +3,2; Bodenrelief aus +2,6; ohne Bäume +2,6; Himmel, Nebel, Wolken je rund +1; Sträucher, Steine, Häuser, Fahrzeuge und Tiere ohne messbaren Unterschied.
+- **Der Verdacht trügt oft.** Bäume galten als größter Posten, Boden und Grasbewegung kosteten je mehr als das Doppelte.
+- **Mehr kann schneller sein.** Aufbautest [M]: leere Welt 140 fps, Gelände als Form 139, mit fertiger Oberfläche 57, mit Bäumen und Streu 54, mit ruhendem Gras dazu **60**, mit Schatten 48, am Ende mit Wind 35,5. Ruhendes Gras verdeckt teuren Boden: Gerechnet wird nur, was man sieht. Billige Dinge vor teuren Flächen sparen Zeit.
+- **fps-Treppen täuschen oben.** Dieselbe Rechenarbeit kostet bei 139 fps viel mehr Bilder als bei 60. Darum je Stufe auch Millisekunden oder den Anteil in Prozent angeben und in zwei Reihenfolgen aufbauen.
+- **Schalter an lebenden Objekten:** Das Spiel baut nachgeladene Flächen während der Messung neu. Nach Namen merken, gelöschte überspringen, neue nachziehen, Wechsel mitzählen [M: drei Abbrüche].
 
 ## 4. Zwischenbilder (Frame Generation) getrennt betrachten
 
