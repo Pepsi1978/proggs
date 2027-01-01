@@ -854,3 +854,10 @@ if __name__ == "__main__":
 - [ ] venv pro Projekt (`.venv`, gitignored), IMMER `python -m pip`, Interpreter via `py -3` korrekt gewaehlt? (§4)
 - [ ] CLI mit `main()`-Pattern + `raise SystemExit(main())`, korrekte Exit-Codes (0/1/2/130)? (§5)
 - [ ] Moderne Typen (`list[str]`, `str | None`), beim Entwickeln `EncodingWarning` aktiv, ruff/mypy eingerichtet? (§6)
+
+## Dauerdienste mit alter Fassung (eigene Erfahrung, 01.01.2027)
+
+- **Symptom:** Ein Programm ist geändert, geprüft und gespeichert, trotzdem verhält sich der laufende Dienst wie vorher oder verwirft gültige Daten, weil ein zweiter Dienst schon mit der neuen Fassung arbeitet. Mehrfach an einem Abend passiert, jedes Mal erst spät bemerkt.
+- **Ursache:** Python liest ein Modul einmal beim Start. Auch eine Änderung an einem nur indirekt eingebundenen Modul erreicht den laufenden Prozess nie.
+- **Dauerhafte Abhilfe:** Ein kleiner Wächter vergleicht alle zwei Minuten je Dienst die Startzeit des Prozesses mit der Änderungszeit des Skripts und aller eigenen Module (Importe über `ast` verfolgen, auch über mehrere Ebenen). Veraltete Dienste lädt er selbst neu: erst 90 Sekunden nach der letzten Änderung, nur wenn alle geänderten Dateien übersetzen, Warteschlangen erst nach ihren laufenden Aufträgen. Fenster, die jemand gerade benutzt, meldet er nur.
+- **Dasselbe bei übersetzten Spielen:** vor jedem Test prüfen, ob die übersetzte Datei neuer ist als jede Quelldatei.

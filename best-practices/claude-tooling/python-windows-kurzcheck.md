@@ -25,3 +25,4 @@
 | 11 | CLI-Skript schreiben | `main()` + `raise SystemExit(main())`, Exit-Codes 0/1/2/130 | §5 |
 | 12 | Encoding-Fallen finden | `-X warn_default_encoding`; moderne Typen + `ruff` | §6 |
 | 13 | Fremdcode ohne explizites `encoding=` | Notbremse: `PYTHONUTF8=1` / `python -X utf8` | §1.6 |
+| 14 | Dauerdienst nach Programmänderung | Python lädt geänderte Module nie nach: Startzeit des Prozesses gegen die Änderungszeit des Skripts und aller eigenen Module prüfen (ast-Importe verfolgen), veraltete Dienste automatisch neu laden | letzter Abschnitt |
