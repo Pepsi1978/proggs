@@ -88,7 +88,8 @@
 3. **Rücklesen prüfen, bevor man sich darauf verlässt.** Manche Werte kann man nur setzen, nicht lesen; dann zählt die Antwort des Setzens. Sonst wartet das Programm endlos auf einen Zustand, der längst da ist.
 4. **Zahlen mit Spielraum vergleichen.** Die Konsole rundet auf sechs Stellen; ein Vergleich auf Gleichheit ließ alle Schichten aus.
 5. **Ein Zustand zur Probe, mit Foto.** Ist etwas schwarz, leer oder unverändert, hier anhalten, nicht nach 30 Messungen.
-6. **Rückfallwege mitprüfen.** Scheitert ein Teil, muss der Ersatzweg allein lauffähig sein; ein nie geprüfter Ersatzweg ließ den ganzen Bau platzen.
+6. **Nach dem Start des Editors auf die Dateiliste warten** (Asset Registry, `wait_for_completion`), bevor ein Skript Dateien sucht: Direkt nach dem Start fehlte sonst ein Foto, das es längst gibt.
+7. **Rückfallwege mitprüfen.** Scheitert ein Teil, muss der Ersatzweg allein lauffähig sein; ein nie geprüfter Ersatzweg ließ den ganzen Bau platzen.
 
 **Ablauf so bauen, dass nichts verloren geht:**
 
@@ -99,6 +100,21 @@
 - Nur ein Großverbraucher zugleich: Editor mit großer Karte (bis 80 GB, beim Bau bis 130 GB) und Testspiel (rund 60 GB) nie gemeinsam.
 - Laufende Skripte nie ändern; eine korrigierte Kopie anlegen und den nächsten Block darauf zeigen lassen.
 - Alle Regler vorher lesen und am Ende zurückstellen, auch nach Abbruch. Bleibt das Spiel nach einem Abbruch offen, neu starten statt weiterzumessen.
+
+**Was am meisten Zeit gekostet hat** (ausgewertete Protokolle 28.12.2026 bis 01.01.2027, Zeiten aus den Zeitstempeln):
+
+| Ursache | wie oft | verlorene Zeit |
+|---|---|---|
+| falsche Fortbewegungsart vor oder während des Laufs (Rad, Auto, Sturz) | 12 | 13,5 min |
+| Rundung beim Zurücklesen, Zustände übersprungen | 26 | 12,5 min |
+| Ort oder Kamera nicht erreicht | 6 | 10,7 min |
+| stummer Abbruch, Protokoll überschrieben | 4 | 10,3 min |
+| Nebenlast (Blender, zweite Sitzung) | 2 | 9,4 min |
+| Schalter ohne Wirkung | 2 | 8,1 min |
+| Zustand nie erreicht, zu lange gewartet | 2 | 5,6 min |
+| Bild schwarz, Reihe ungültig | 1 | 5,2 min |
+
+Nicht enthalten sind Ladezeiten und abgebrochene Bauten. **Ein Programm vor jedem Start** (im Projekt `Werkzeug/vorflug.py`) zeigt diese Lehren an, prüft sie ohne KI und gibt den Test erst dann frei: Wissen, das nur aufgeschrieben ist, verhindert keinen Fehler.
 
 **Richtig rechnen:** die Zeit der Grafikkarte nehmen, nicht die Bildzeit (auf leerer Welt greift die Bildbegrenzung, Nebenlast verfälscht den Prozessor). Unterschiede in Millisekunden rechnen und erst am Ende in fps umrechnen.
 
