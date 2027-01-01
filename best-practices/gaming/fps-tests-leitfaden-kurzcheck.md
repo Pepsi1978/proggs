@@ -17,3 +17,5 @@
 11. **Vor dem Umbau bei Studios nachsehen:** Wie lösen große Studios genau diesen Punkt (Vorträge, Entwicklerblogs, Engine-Dokumentation, Patchnotizen mit Zahlen)? Die zwei bis drei besten Ansätze bei uns mitmessen und je Ansatz festhalten: Gewinn, übernommen oder verworfen, Grund. Fremde Zahlen sind Anregung, nie Ersatz für die eigene Messung.
 12. **Ein Gewinn zählt erst nach dem Blick auf das Bild.** Messprogramme vergleichen das Foto jeder Stufe mit dem Ausgangsbild und halten an, wenn Flächen schwarz oder leer sind.
 13. **Vorflug vor jeder langen Reihe:** jeden neuen Befehl auf leerer Karte ausführen, Ausgangslage herstellen, einen Zustand mit Foto proben, Rückfallwege prüfen. Blöcke kurz halten, jeder Schritt einzeln wiederholbar. Ausführlich: Abschnitt 6b.
+
+- **Gras vor jeder Messung beweisen:** zwei Fotos je Ort, mit und ohne `ShowFlag.InstancedGrass 0`, an mindestens drei Orten; unter 5 % Unterschied gilt keine Messung. Fehlt Gras: Schnelllösung in bugs/gaming/unreal-engine.md Nr. 151 (Werkzeuge/unreal-graskarten). Erlebt am 01.01.2027: rund zwei Stunden Messungen ohne Gras verworfen.

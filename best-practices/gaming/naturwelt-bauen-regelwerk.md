@@ -286,3 +286,6 @@ Bestätigt an rund 80 Bildern aus dem echten Spiel in 4K (60 bis 74 Bilder je Se
 **Schneller Einstieg für ein neues Projekt:** `unreal-3d-welt-lernmomente.md` (erst so, dann so).
 
 Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: `unreal-bildqualitaet.md` · Boden und Wald: `unreal-boden-streu-und-wald.md`, `naturwelt-waldboden-und-vegetation-schweden.md` · Wasser: `naturwelt-see-wasser-und-wellen.md`, `naturwelt-seegrund.md`, `naturwelt-schaum-und-gischt.md` · Wolken und Wetter: `unreal-wolken.md`, `naturwelt-wetter-licht-himmel.md`, `naturwelt-wettersystem.md` · Wind: `naturwelt-wind-und-bewegung.md` · Häuser: `gebaeude-westschweden-blender-unreal.md` · Ferne: `unreal-fernsicht-und-kameraeffekte.md`.
+
+## Graskarten: Sicherung, Reihenfolge, Kontrolle (01.01.2027)
+Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der Karte, bauen, Bilder laden, Graskarten rechnen, speichern, `Werkzeuge/unreal-graskarten/grasnaht.py` (Soll 0 kaputt), Fotos mit und ohne Gras an drei Orten. Sieht ein Wald plötzlich dünner aus als geplant, zuerst die Graskarten prüfen, nicht die Bepflanzung ändern: Falsche Höhen vergraben Pflanzen, ohne dass etwas fehlt. Schnelllösung: bugs/gaming/unreal-engine.md Nr. 151.
