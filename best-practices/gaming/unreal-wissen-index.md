@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 835 Abschnitte in 37 Dateien, zusammen rund 357 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 836 Abschnitte in 37 Dateien, zusammen rund 357 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -16,12 +16,12 @@ Stand 01.01.2027. 835 Abschnitte in 37 Dateien, zusammen rund 357 Tausend Token.
 | **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63, 123, 138 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94, 136 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
-| **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120, 123, 130, 132 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
+| **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120, 123, 130, 132, 142 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
 | **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89, 101, 109, 115, 130 | wind-und-bewegung |
 | **Gebäude und Ortschaften** | Häuser, Straßen, Innenräume | 104 | gebaeude-westschweden-blender-unreal |
 | **Klang** | Naturklänge, Motor, Schritte, Stimmen | 36, 124, 131, 139 | geraeusche, klangsynthese, spuren-lose-dinge-stossklang |
-| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121, 125, 129, 133, 134, 139, 140 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
-| **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46, 102, 103, 127, 128, 132 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
+| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121, 125, 129, 133, 134, 139, 140, 142 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
+| **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46, 102, 103, 127, 128, 132, 142 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
 
 ## Dateien
 | Kennung | Inhalt | Abschnitte | Tausend Token | Datei |
@@ -62,7 +62,7 @@ Stand 01.01.2027. 835 Abschnitte in 37 Dateien, zusammen rund 357 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 143 | 63 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 144 | 63 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -208,3 +208,4 @@ Stand 01.01.2027. 835 Abschnitte in 37 Dateien, zusammen rund 357 Tausend Token.
 - 139 · Asphalt sieht aus wie Sandbeton, obwohl echte Asphalt-Scans geladen sind (am Bild, 01.01.2027) (Z. 1033–1035)
 - 140 · Rundstrecke: zuerst im vorhandenen Wegenetz suchen, dann bauen (01.01.2027) (Z. 1036–1038)
 - 141 · Echte Markennamen in Texturen vor dem Verkauf (01.01.2027) (Z. 1039–1041)
+- 142 · Eingleisige Bahn nach Fahrplan: erst der ganze Tag als Rechnung, dann der Einbau (01.01.2027) (Z. 1042–1044)
