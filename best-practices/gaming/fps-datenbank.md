@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 20:26 Uhr · 172 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 20:47 Uhr · 175 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -28,6 +28,7 @@
 ## 2. Gemessen und als Einstellung wählbar
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
 |---:|---|---|---:|---|---|---|---|
+| 173 | Boden | Leere Welt, nur Gelände: fertig gemischter Boden aus dem Kachelspeicher ab 4 m (ab 15 m 64,3, ab 8 m 75,8 fps) | **+37,3** | 55,0 → 92,3 | gleich | einmal | Auf freiem Boden ist die Mischung der größte Posten: einmal je Kachel rechnen statt je Bildpunkt und Bild bringt dort fast zwei Drittel mehr Bilder |
 | 62 | Auflösung | Renderauflösung vermutlich 50 % statt 100 % (frühe Einzelmessung einer einzelnen Lage; genaue Stufe unsicher) | **+32,0** | 46,0 → 78,0 | sichtbar | einmal | Weniger Bildpunkte sparen bei füllratenbegrenzten Szenen stark, kosten aber sichtbare Schärfe |
 | 105 | Gras | Alte Grasstoffe nach dem Einbruch durch T659 zurückgetauscht (Wald) | **+23,2** | 14,5 → 37,7 | sichtbar | einmal | Bei unerklärtem Einbruch nach einem Bodenumbau zuerst den geteilten Grasstoff isoliert zurücktauschen |
 | 68 | Schatten | Sonnenschatten unter dem Horizont (−2°) aus und Mondschatten bei Scheinwerferfahrt ganz aus (nachts, Cockpit) | **+20,0** | 20,0 → 40,0 | kaum | einmal | Unsichtbare oder von stärkeren Lampen überdeckte Schattenquellen abschalten |
@@ -38,6 +39,7 @@
 | 6 | Auflösung | DLSS „Qualität“ statt voller Auflösung (DLAA) | **+12,0** | 37,0 → 49,0 | kaum | mehrfach | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
 | 63 | Ausgabe | Vollbild ohne Rahmen statt exklusivem Vollbild (löste 144-Hz-Taktbindung bei 36,0 fps) | **+11,5** | 36,0 → 47,5 | gleich | einmal | Eine erzwungene Taktbindung bei der Bildausgabe kann echte Bilder je Sekunde ohne Rechenlast deckeln |
 | 67 | Schatten | Sonnenschatten unter dem Horizont (−2°) aus und Mondschatten eine Stufe gröber (nachts, Cockpit; Sonne 10 ms + Mond 13–15 ms) | **+11,0** | 20,0 → 31,0 | gleich | einmal | Unsichtbare Schattenquellen unter dem Horizont ganz abschalten und schwaches Nachtlicht gröber beschatten |
+| 174 | Boden | Waldweg mit Gras: fertig gemischter Boden aus dem Kachelspeicher schon ab 2 m (ab 3 m 41,9, ab 4 m 39,2 fps; Endkontrolle aus 34,3) | **+10,3** | 34,6 → 44,9 | gleich | einmal | Der teuerste Boden liegt direkt vor der Kamera und füllt das meiste Bild: je näher die Grenze, desto größer der Gewinn, die Schritte werden nicht kleiner |
 | 71 | Schatten | Lokale Schattenkarten zwei Stufen gröber (Auflösungs-Versatz 2 statt 0/1) bei Lagerfeuer und Scheinwerfern zusammen | **+8,0** | 27,0 → 35,0 | gleich | einmal | Bei mehreren gleichzeitigen Schattenlichtern summiert sich die Ersparnis gröberer Schattenkarten stark |
 | 64 | Ausgabe | Latenz-Steuerung im exklusiven Vollbild ausschalten (36,0 → 43,0 bis 46,0 fps) | **+7,0** | 36,0 → 43,0 | gleich | einmal | Ein Eingriff in den Ausgabemodus kann bei Taktbindung Wartezeiten erzeugen statt sie zu senken |
 | 169 | Boden | Fertig gemischten Boden aus dem Kachelspeicher ab 4 m, im Stand und beim Umsehen | **+5,1** | 34,5 → 39,5 | gleich | mehrfach | Je näher die Grenze, desto mehr Bodenpunkte fallen weg; Nahaufnahme prüfen, Kachelauflösung begrenzt die Schärfe vor den Füßen |
@@ -191,6 +193,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 164 | Boden, Überlagerung | Grenze auf die drei oder vier stärksten Bodenfotos je Stelle (geprüft, nicht gebaut) | **+0,0** |  | nur Messung | einmal | Wenn viele Schichten sich an einer Stelle überlagern, liegt es nahe, nur die stärksten zu rechnen. Zählt man vorher je Bildpunkt, zeigt sich, ob das lohnt: Hier sind im Mittel nur 2,6 Fotos aktiv; teuer ist das Nachsehen in 12 bis 13 Datenkarten, nicht die Zahl der Fotos. |
 | 171 | Schatten | Acht Feinregler der virtuellen Schatten (Projektion nebenher, Projektion 75 Prozent, ohne Verschiebung, ohne Grobseiten, 8 Strahlen, Empfängermaske, HZB vorab, gröbere Schattenform) | **+0,0** | 34,5 → 34,5 | gleich | mehrfach | Ist die Schattenzeit an die Zahl der schattenwerfenden Bäume gebunden, bringen Schärfe- und Strahlenregler nichts; Projektion nebenher war sogar 0,4 ms langsamer |
 | 172 | Licht | Laub ohne Spiegelstrahlen, Strahlenwelt 150 statt 300 m, Rückmeldung der Strahlen, Spiegelung nebenher | **+0,0** | 34,6 → 34,7 | gleich | mehrfach | Im dichten Wald sind Spiegelungen ein kleiner Posten; erst Posten messen, dann Regler suchen |
+| 175 | Schatten | Waldweg: ferne Baumgruppen werfen ab 500, 250, 120 oder 60 m keinen Schatten (nur ganze Zellen von rund 2 km abschaltbar, deshalb untere Grenze) | **+0,0** | 34,6 → 34,5 | nur Messung | einmal | Schattenweite je Bauteil greift nicht, wenn Bäume in riesigen Zellen zusammengefasst sind; erst nachzählen, wie viele Bauteile die Grenze wirklich trifft |
 | 75 | Schatten | Sonne anhalten, damit zwischengespeicherte Schatten halten (Fahrt 60 km/h, je 3: 33,2/32,8/33,2 gegen 34,9/30,8/33,2) | **−0,1** | 33,1 → 33,0 | gleich | mehrfach | Das Festhalten einer einzelnen Störquelle reicht nicht, solange Wind oder Bewegung den Speicher weiter leeren |
 | 76 | Schatten | Windbewegung im Sonnenschatten abschalten — Fehlkonfiguration als vermeintlicher Abstand (Schalter 0 gegen 100/2000/5000, Stand: 40,6/40,6 gegen 40,4/40,8 · 40,7/40,9 · 40,9/39,2) | **−0,1** | 40,6 → 40,5 | gleich | mehrfach | Vor einer Messreihe die Bedeutung jedes Schalters im Quelltext und seine Wirkung am Zielposten prüfen |
 | 96 | Pflanzen | Maskenweite 30 m für Bäume an vier Orten (2 Läufe: −0,51 und −0,05 fps; 0/4 Orte bestätigt, extreme Unruhe 9,5–13,0 fps danach) | **−0,3** |  | gleich | mehrfach | Einzelumstellungen im laufenden Betrieb können starke Nachwirkungen erzeugen und unbestätigte Werte liefern |
@@ -209,6 +212,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9:** ohne Spiel: 2.300 Weltpunkte am echten Shader-Zwischencode gezählt (Wald, Wiese, zwei Straßen, Westkarte zufällig)
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor, 840 Weltpunkte x 12 Ausgabewerte bitgleich, jede Lage mit eigener Prüffarbe; Wirkung im Spiel offen
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor; im Spiel ungeprüft
+- **Unreal Engine 5.9.0:** leere Welt, nur Gelände, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps
 - **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** offene Waldwelt, 144-Hz-Bildschirm, 4K, RTX 5090, ungepackte Fassung (30.12.2026)
