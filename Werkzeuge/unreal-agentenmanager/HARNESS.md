@@ -42,6 +42,7 @@ Stand 01.01.2027. Maßgeblich für Aufbau, Start und Erweiterung. Was hier nicht
 - Wiederholte innere Fehler werden zum Auftrag an die Wächterpflege. Die Leitung bekommt nur die Zusammenfassung.
 - Anzeigen prüfen sich mit: Jede Startprüfung ruft jeden Bereich der Helferübersicht wirklich ab und meldet „nicht lesbar“ als Fehler. Ein Protokoll, das niemand liest, ersetzt das nicht (01.01.2027: Anzeige fast zwei Stunden defekt, Fehler stand achtmal im Protokoll).
 - Wird eine Liste durch ein Nachschlagewerk (Mapping) ersetzt: alle Schleifen darüber suchen. Eine Schleife läuft dann über die Schlüssel statt über die Einträge; `.values()` ergänzen und jede Aufrufstelle einmal wirklich ausführen.
+- Lebt ein Dienst? Nie nur das Alter seiner letzten Meldung prüfen, immer auch den Prozess. Nach dem Beenden zeigte die Startprüfung zwei Dienste noch minutenlang als laufend an, weil die Frist bis zu 15 Minuten betrug (01.01.2027).
 
 ## Rollen der Wächterpflege
 Programm ohne KI zählt und testet · günstiges Modell fasst Auffälliges zusammen · starkes Modell entscheidet und entwirft, höchstens täglich und nur bei Auffälligem · ein anderes starkes Modell prüft den Entwurf · günstiges Modell baut genau das geprüfte Paket ein · Leitung gibt frei. Ein günstiges Modell entwirft nie allein Umbauten an der Überwachung: Ein Versuch hätte echte Warnungen verschluckt.
