@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 873 Abschnitte in 40 Dateien, zusammen rund 382 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 383 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -11,7 +11,7 @@ Stand 01.01.2027. 873 Abschnitte in 40 Dateien, zusammen rund 382 Tausend Token.
 |---|---|---|---|
 | **Licht, Schatten, Schwarzes** | Etwas ist zu dunkel, zu hell, schwarz oder wirft falsche Schatten | 14, 16, 26, 29, 31, 33, 42, 44, 49, 71, 72, 76, 77, 78, 80, 82, 84, 87, 90, 103, 124, 135, 150 | wetter-licht-himmel, wolken |
 | **Bildruhe: Flackern, Krisseln, Schlieren** | Bild flackert, rauscht, zieht nach oder ist unscharf | 19, 23, 38, 37, 53, 54, 56, 57, 70, 72, 86, 88, 127 | bildqualitaet, flackern-und-flimmern |
-| **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110, 125, 126, 137, 138, 144, 145, 146, 147, 149, 150, 152 | fab-megascans-und-freie-inhalte, fps-datenbank, fps-tests-leitfaden, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
+| **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110, 125, 126, 137, 138, 144, 145, 146, 147, 149, 150, 151, 152 | fab-megascans-und-freie-inhalte, fps-datenbank, fps-tests-leitfaden, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
 | **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123, 125, 129, 131, 148, 151 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, fernsicht-und-kameraeffekte, leistung-wald-100fps |
 | **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141, 146, 150, 151, 153 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63, 123, 138 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
@@ -30,7 +30,7 @@ Stand 01.01.2027. 873 Abschnitte in 40 Dateien, zusammen rund 382 Tausend Token.
 | fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 13 | best-practices/gaming/fps-datenbank.md |
 | fps-tests-leitfaden | fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern | 10 | 4 | best-practices/gaming/fps-tests-leitfaden.md |
 | gebaeude-westschweden-blender-unreal | Gebäude: Häuser in Westschweden bauen (Blender, Unreal) | 6 | 3 | best-practices/gaming/gebaeude-westschweden-blender-unreal.md |
-| bauen-regelwerk | Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9) | 21 | 11 | best-practices/gaming/naturwelt-bauen-regelwerk.md |
+| bauen-regelwerk | Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9) | 22 | 11 | best-practices/gaming/naturwelt-bauen-regelwerk.md |
 | geraeusche | Naturwelt: Geräusche für Wald, See, Wetter und Schritte | 32 | 14 | best-practices/gaming/naturwelt-geraeusche.md |
 | klangsynthese | Naturwelt: Naturklänge rechnen statt aufnehmen | 20 | 7 | best-practices/gaming/naturwelt-klangsynthese.md |
 | lagerfeuer-und-kochen | Naturwelt: Lagerfeuer, Holz und Kochen | 4 | 3 | best-practices/gaming/naturwelt-lagerfeuer-und-kochen.md |
@@ -65,7 +65,7 @@ Stand 01.01.2027. 873 Abschnitte in 40 Dateien, zusammen rund 382 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 155 | 66 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 155 | 67 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -220,6 +220,6 @@ Stand 01.01.2027. 873 Abschnitte in 40 Dateien, zusammen rund 382 Tausend Token.
 - 148 · Gras: Windgrenze der Engine schneidet auch die Lage ab, nicht nur den Wind (Quelltext, 5.9.0, 01.01.2027) (Z. 1060–1062)
 - 149 · Ein Rücksprung im Custom-Knoten hält den teuren Farbteil in der Rasterung (gemessen, 5.9.0, 01.01.2027) (Z. 1063–1065)
 - 150 · Runtime Virtual Texture bleibt leer, Boden in der Ferne schwarz (gemessen und Quelltext, 5.9.0, 01.01.202 (Z. 1066–1068)
-- 151 · Nach jedem Bodenbau sind die Graskarten ungültig: Gras und Kleinpflanzen fehlen still (erlebt, 5.9.0, 01. (Z. 1069–1074)
-- 152 · Befehle und Regler, die es gar nicht gibt oder die im laufenden Spiel nichts tun (gemessen, 5.9.0, 01.01. (Z. 1075–1081)
-- 153 · Rechner stürzt beim Beenden des Testspiels ab: Bild weg, dann reagiert nichts mehr (erlebt, 5.9.0, Treibe (Z. 1082–1095)
+- 151 · Gras und Kleinpflanzen fehlen nach Bodenbau oder Speichern der Karte: Graskarten leer oder mit falschen H (Z. 1069–1088)
+- 152 · Befehle und Regler, die es gar nicht gibt oder die im laufenden Spiel nichts tun (gemessen, 5.9.0, 01.01. (Z. 1089–1095)
+- 153 · Rechner stürzt beim Beenden des Testspiels ab: Bild weg, dann reagiert nichts mehr (erlebt, 5.9.0, Treibe (Z. 1096–1109)
