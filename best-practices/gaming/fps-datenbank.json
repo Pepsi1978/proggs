@@ -2834,7 +2834,7 @@
  },
  {
   "bereich": "Boden",
-  "massnahme": "Fertig gemischten Boden aus dem Kachelspeicher ab 4 m, im Stand und beim Umsehen",
+  "massnahme": "Fertig gemischten Boden aus dem Kachelspeicher ab 4 m, im Stand und beim Umsehen · MEDIANWERTE mit zu kleinem Plattenvorrat, echter Durchschnitt rund 3 bis 4 fps niedriger",
   "prinzip": "Je näher die Grenze, desto mehr Bodenpunkte fallen weg; Nahaufnahme prüfen, Kachelauflösung begrenzt die Schärfe vor den Füßen",
   "vorher": 34.5,
   "nachher": 39.55,
@@ -2902,7 +2902,7 @@
  },
  {
   "bereich": "Boden",
-  "massnahme": "Leere Welt, nur Gelände: fertig gemischter Boden aus dem Kachelspeicher ab 4 m (ab 15 m 64,3, ab 8 m 75,8 fps)",
+  "massnahme": "Leere Welt, nur Gelände: fertig gemischter Boden aus dem Kachelspeicher ab 4 m (ab 15 m 64,3, ab 8 m 75,8 fps) · MEDIANWERTE mit zu kleinem Plattenvorrat, echter Durchschnitt rund 3 bis 4 fps niedriger",
   "prinzip": "Auf freiem Boden ist die Mischung der größte Posten: einmal je Kachel rechnen statt je Bildpunkt und Bild bringt dort fast zwei Drittel mehr Bilder",
   "vorher": 55.0,
   "nachher": 92.3,
@@ -2919,7 +2919,7 @@
  },
  {
   "bereich": "Boden",
-  "massnahme": "Waldweg mit Gras: fertig gemischter Boden aus dem Kachelspeicher schon ab 2 m (ab 3 m 41,9, ab 4 m 39,2 fps; Endkontrolle aus 34,3)",
+  "massnahme": "Waldweg mit Gras: fertig gemischter Boden aus dem Kachelspeicher schon ab 2 m (ab 3 m 41,9, ab 4 m 39,2 fps; Endkontrolle aus 34,3) · MEDIANWERTE mit zu kleinem Plattenvorrat, echter Durchschnitt rund 3 bis 4 fps niedriger",
   "prinzip": "Der teuerste Boden liegt direkt vor der Kamera und füllt das meiste Bild: je näher die Grenze, desto größer der Gewinn, die Schritte werden nicht kleiner",
   "vorher": 34.6,
   "nachher": 44.9,
@@ -2958,7 +2958,7 @@
   "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder",
   "datum": "01.01.2027",
   "sicher": "einmal",
-  "massnahme": "Waldweg, doppelt so feine Bodenplatten (1.024 Punkte, Vorrat 256 MB) ab 2 m: BESTWERT. Ab 4 m 41,1, ab 1 m 45,1, ab 0 m 44,6 fps",
+  "massnahme": "Waldweg, doppelt so feine Bodenplatten (1.024 Punkte, Vorrat 256 MB) ab 2 m: BESTWERT. Ab 4 m 41,1, ab 1 m 45,1, ab 0 m 44,6 fps · MEDIANWERTE mit zu kleinem Plattenvorrat, echter Durchschnitt rund 3 bis 4 fps niedriger",
   "prinzip": "Bei Augenhöhe 1,70 m liegt beim Blick nach vorn fast aller sichtbare Boden jenseits von 2 m: näher heranzugehen erfasst keine Fläche mehr und macht das Bild nur weicher",
   "vorher": 35.1,
   "nachher": 46.1,
@@ -2975,7 +2975,7 @@
   "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder",
   "datum": "01.01.2027",
   "sicher": "einmal",
-  "massnahme": "Straßenrand mit Gras, feine Bodenplatten ab 2 m (ab 4 m 46,0 fps)",
+  "massnahme": "Straßenrand mit Gras, feine Bodenplatten ab 2 m (ab 4 m 46,0 fps) · MEDIANWERTE mit zu kleinem Plattenvorrat, echter Durchschnitt rund 3 bis 4 fps niedriger",
   "prinzip": "Auch auf Asphalt zählt die Grenze 2 m; der größte Schritt fällt hier schon bei 4 m an, weil der Vordergrund aus Wiese besteht",
   "vorher": 40.2,
   "nachher": 48.5,
@@ -3001,5 +3001,22 @@
   "datum": "01.01.2027",
   "beleg": "runde_echt.log film_echt",
   "nr": 178
+ },
+ {
+  "bereich": "Boden",
+  "massnahme": "Vorrat der Bodenplatten von 256 auf rund 560 MB (r.VT.PoolSizeScale 4 auf 9), Platten ab 2 m, Waldweg: Durchschnitt 42,5 auf 45,1 fps, schlechtestes 1 % 21,0 auf 38,7; gegen „ohne Platten“ (34,6) +10,5 fps",
+  "prinzip": "Ein überbuchter Kachelvorrat füllt auch im Stand ständig nach: kleine Dauerruckler, die der Median verschweigt. Immer Durchschnitt und schlechtestes Prozent ansehen",
+  "vorher": 34.6,
+  "nachher": 45.1,
+  "gewinn": 10.5,
+  "bild": "gleich",
+  "stand": "einstellung",
+  "sicher": "mehrfach",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, Durchschnitt",
+  "datum": "01.01.2027",
+  "beleg": "runde_platten.log pv9w, pv4w",
+  "nr": 179
  }
 ]
