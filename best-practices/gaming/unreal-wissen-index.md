@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 814 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 817 Abschnitte in 37 Dateien, zusammen rund 353 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -12,15 +12,15 @@ Stand 01.01.2027. 814 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token.
 | **Licht, Schatten, Schwarzes** | Etwas ist zu dunkel, zu hell, schwarz oder wirft falsche Schatten | 14, 16, 26, 29, 31, 33, 42, 44, 49, 71, 72, 76, 77, 78, 80, 82, 84, 87, 90, 103 | wetter-licht-himmel, wolken |
 | **Bildruhe: Flackern, Krisseln, Schlieren** | Bild flackert, rauscht, zieht nach oder ist unscharf | 19, 23, 38, 37, 53, 54, 56, 57, 70, 72, 86, 88 | bildqualitaet, flackern-und-flimmern |
 | **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110 | fab-megascans-und-freie-inhalte, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
-| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, fernsicht-und-kameraeffekte, leistung-wald-100fps |
+| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, fernsicht-und-kameraeffekte, leistung-wald-100fps |
 | **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, leistung-wald-100fps, regelbare-welt |
-| **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
+| **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63, 123 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
-| **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
+| **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120, 123 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
 | **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89, 101, 109, 115 | wind-und-bewegung |
 | **Gebäude und Ortschaften** | Häuser, Straßen, Innenräume | 104 | gebaeude-westschweden-blender-unreal |
 | **Klang** | Naturklänge, Motor, Schritte, Stimmen | 36 | geraeusche, klangsynthese, spuren-lose-dinge-stossklang |
-| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
+| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
 | **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46, 102, 103 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
 
 ## Dateien
@@ -62,7 +62,7 @@ Stand 01.01.2027. 814 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 122 | 59 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 125 | 60 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -187,3 +187,6 @@ Stand 01.01.2027. 814 Abschnitte in 37 Dateien, zusammen rund 352 Tausend Token.
 - 118 · Schnurgerade Kanten und Stufen im Boden, wo Karten mit wenigen Punkten gemischt werden (gerechnet, 01.01. (Z. 970–972)
 - 119 · Schrift aus einer variablen Schriftdatei wirkt zerschnitten, wenn man sie in Holz fräst (Blender nach Unr (Z. 973–975)
 - 120 · Physikalisch richtige Fußabdrücke wirken viel zu tief (01.01.2027) (Z. 976–978)
+- 121 · Absturz in FrontLayerTranslucency.cpp:254, wenn eine Konsolenvariable je Ansicht im Zeichenfaden umgescha (Z. 979–981)
+- 122 · Ein einziger fehlender Eintrag verwirft stillschweigend eine ganze Datendatei (eigener Fehler, 01.01.2027 (Z. 982–984)
+- 123 · Spiegelbild der Bäume im Wasser verschwindet beim Umsehen (Film, Quelltext und Messung, 5.9.0, RTX 5090,  (Z. 985–987)

@@ -44,7 +44,7 @@ Echte fps in 4K DLAA, Ausgangswert Straße 38, Wald 39, Weg am See 43 (Streulich
 - **Ohne Wirkung (unter ±0,3):** Reichweite der Baumbewegung 420, 210 oder 140 m, Dichte des Nachwuchses, Jungbäume, Böenumkreis, Tiere, Wolkenproben 4 auf 3.
 - **Hardware-Strahlen nur fürs Wasser:** volle Spiegelung statt Bildraum kostete am Waldsee 0,1 fps, änderte aber das Waldlicht, solange auch das Streulicht umgestellt wird.
 - **Lagerfeuer:** zwei schattenwerfende Lichter, die jedes Bild wandern, kosten 5 fps (45 auf 40): Jede Bewegung oder Änderung der Reichweite wirft die zwischengespeicherten Schatten weg.
-- Baumkosten nur mit wirklich ausgeblendeten Bauteilen und Foto messen (bugs/gaming/unreal-engine.md, 115).
+- **Alle Bäume ausgeblendet (mit Fotobeleg):** nur +2,1 (Waldweg 39,4 auf 41,5) und +4,3 (Lichtung 47,5 auf 51,7). 10 % weniger Bäume bringen also rund 0,2 bis 0,4 fps; Gras, Schatten und Pflanzenverformung sind die besseren Hebel. Gemessen mit wirklich ausgeblendeten Bauteilen, ShowFlags greifen nicht (bugs/gaming/unreal-engine.md, 115).
 
 ## 3. Regeln
 1. **Immer mit den echten Einstellungen des Spielers messen** (Auflösung, Einzelstufen, Spiegel, Aufnahme). Full HD verdeckte hier tagelang, dass 4K nur halb so schnell war.
