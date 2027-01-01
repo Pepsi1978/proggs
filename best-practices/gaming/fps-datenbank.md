@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 20:47 Uhr · 175 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 21:24 Uhr · 177 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -39,7 +39,9 @@
 | 6 | Auflösung | DLSS „Qualität“ statt voller Auflösung (DLAA) | **+12,0** | 37,0 → 49,0 | kaum | mehrfach | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
 | 63 | Ausgabe | Vollbild ohne Rahmen statt exklusivem Vollbild (löste 144-Hz-Taktbindung bei 36,0 fps) | **+11,5** | 36,0 → 47,5 | gleich | einmal | Eine erzwungene Taktbindung bei der Bildausgabe kann echte Bilder je Sekunde ohne Rechenlast deckeln |
 | 67 | Schatten | Sonnenschatten unter dem Horizont (−2°) aus und Mondschatten eine Stufe gröber (nachts, Cockpit; Sonne 10 ms + Mond 13–15 ms) | **+11,0** | 20,0 → 31,0 | gleich | einmal | Unsichtbare Schattenquellen unter dem Horizont ganz abschalten und schwaches Nachtlicht gröber beschatten |
+| 176 | Boden | Waldweg, doppelt so feine Bodenplatten (1.024 Punkte, Vorrat 256 MB) ab 2 m: BESTWERT. Ab 4 m 41,1, ab 1 m 45,1, ab 0 m 44,6 fps | **+11,0** | 35,1 → 46,1 | gleich | einmal | Bei Augenhöhe 1,70 m liegt beim Blick nach vorn fast aller sichtbare Boden jenseits von 2 m: näher heranzugehen erfasst keine Fläche mehr und macht das Bild nur weicher |
 | 174 | Boden | Waldweg mit Gras: fertig gemischter Boden aus dem Kachelspeicher schon ab 2 m (ab 3 m 41,9, ab 4 m 39,2 fps; Endkontrolle aus 34,3) | **+10,3** | 34,6 → 44,9 | gleich | einmal | Der teuerste Boden liegt direkt vor der Kamera und füllt das meiste Bild: je näher die Grenze, desto größer der Gewinn, die Schritte werden nicht kleiner |
+| 177 | Boden | Straßenrand mit Gras, feine Bodenplatten ab 2 m (ab 4 m 46,0 fps) | **+8,3** | 40,2 → 48,5 | gleich | einmal | Auch auf Asphalt zählt die Grenze 2 m; der größte Schritt fällt hier schon bei 4 m an, weil der Vordergrund aus Wiese besteht |
 | 71 | Schatten | Lokale Schattenkarten zwei Stufen gröber (Auflösungs-Versatz 2 statt 0/1) bei Lagerfeuer und Scheinwerfern zusammen | **+8,0** | 27,0 → 35,0 | gleich | einmal | Bei mehreren gleichzeitigen Schattenlichtern summiert sich die Ersparnis gröberer Schattenkarten stark |
 | 64 | Ausgabe | Latenz-Steuerung im exklusiven Vollbild ausschalten (36,0 → 43,0 bis 46,0 fps) | **+7,0** | 36,0 → 43,0 | gleich | einmal | Ein Eingriff in den Ausgabemodus kann bei Taktbindung Wartezeiten erzeugen statt sie zu senken |
 | 169 | Boden | Fertig gemischten Boden aus dem Kachelspeicher ab 4 m, im Stand und beim Umsehen | **+5,1** | 34,5 → 39,5 | gleich | mehrfach | Je näher die Grenze, desto mehr Bodenpunkte fallen weg; Nahaufnahme prüfen, Kachelauflösung begrenzt die Schärfe vor den Füßen |

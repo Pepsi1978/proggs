@@ -2950,5 +2950,39 @@
   "datum": "01.01.2027",
   "beleg": "runde_a.log c_weite_wald",
   "nr": 175
+ },
+ {
+  "bereich": "Boden",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder",
+  "datum": "01.01.2027",
+  "sicher": "einmal",
+  "massnahme": "Waldweg, doppelt so feine Bodenplatten (1.024 Punkte, Vorrat 256 MB) ab 2 m: BESTWERT. Ab 4 m 41,1, ab 1 m 45,1, ab 0 m 44,6 fps",
+  "prinzip": "Bei Augenhöhe 1,70 m liegt beim Blick nach vorn fast aller sichtbare Boden jenseits von 2 m: näher heranzugehen erfasst keine Fläche mehr und macht das Bild nur weicher",
+  "vorher": 35.1,
+  "nachher": 46.1,
+  "gewinn": 11.0,
+  "bild": "gleich",
+  "stand": "einstellung",
+  "beleg": "runde_boden.log kd730w",
+  "nr": 176
+ },
+ {
+  "bereich": "Boden",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder",
+  "datum": "01.01.2027",
+  "sicher": "einmal",
+  "massnahme": "Straßenrand mit Gras, feine Bodenplatten ab 2 m (ab 4 m 46,0 fps)",
+  "prinzip": "Auch auf Asphalt zählt die Grenze 2 m; der größte Schritt fällt hier schon bei 4 m an, weil der Vordergrund aus Wiese besteht",
+  "vorher": 40.2,
+  "nachher": 48.5,
+  "gewinn": 8.3,
+  "bild": "gleich",
+  "stand": "einstellung",
+  "beleg": "runde_boden.log kd730s",
+  "nr": 177
  }
 ]
