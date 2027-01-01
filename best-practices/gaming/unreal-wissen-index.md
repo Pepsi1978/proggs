@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 852 Abschnitte in 39 Dateien, zusammen rund 361 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 853 Abschnitte in 39 Dateien, zusammen rund 361 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -64,7 +64,7 @@ Stand 01.01.2027. 852 Abschnitte in 39 Dateien, zusammen rund 361 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 144 | 63 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 145 | 63 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -211,3 +211,4 @@ Stand 01.01.2027. 852 Abschnitte in 39 Dateien, zusammen rund 361 Tausend Token.
 - 140 · Rundstrecke: zuerst im vorhandenen Wegenetz suchen, dann bauen (01.01.2027) (Z. 1036–1038)
 - 141 · Echte Markennamen in Texturen vor dem Verkauf (01.01.2027) (Z. 1039–1041)
 - 142 · Eingleisige Bahn nach Fahrplan: erst der ganze Tag als Rechnung, dann der Einbau (01.01.2027) (Z. 1042–1044)
+- 143 · Zeichenfaden zeigt hohe Zeit, bremst aber nicht (ausgewertet, 5.9.0, 01.01.2027) (Z. 1045–1047)
