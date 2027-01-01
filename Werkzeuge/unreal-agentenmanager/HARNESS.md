@@ -35,6 +35,12 @@ Stand 01.01.2027. Maßgeblich für Aufbau, Start und Erweiterung. Was hier nicht
 - Die Wächterpflege schlägt auch Neues vor, wenn Bedarf belegt ist, vor allem für wiederkehrende Handgriffe der Leitung: höchstens ein Vorschlag je Tag, mit Bedarf, Kosten, Nutzen und Rückweg in Zahlen. Die Leitung prüft jeden Vorschlag, bevor gebaut wird.
 - Löschen, Abschalten und Zusammenlegen nie von selbst: nur als Vorschlag an den Auftraggeber, der als offene Frage im Morgenbericht steht, bis er antwortet.
 
+## Programm vor KI
+- Zählen, Messen, Vergleichen und Selbsttests übernimmt ein Programm ohne KI, sobald es das zuverlässig kann.
+- Nachweis: Selbsttest mit einem erfundenen richtigen und einem falschen Fall, vor dem Einbau und danach täglich; Stichproben am echten Ergebnis.
+- Vollständiges Protokoll samt innerer Fehler: nie still verschlucken; je Fehler Zeit, Programm, Stelle, Ursache, Häufigkeit; Dateien drehen sich nach Größe.
+- Wiederholte innere Fehler werden zum Auftrag an die Wächterpflege. Die Leitung bekommt nur die Zusammenfassung.
+
 ## Rollen der Wächterpflege
 Programm ohne KI zählt und testet · günstiges Modell fasst Auffälliges zusammen · starkes Modell entscheidet und entwirft, höchstens täglich und nur bei Auffälligem · ein anderes starkes Modell prüft den Entwurf · günstiges Modell baut genau das geprüfte Paket ein · Leitung gibt frei. Ein günstiges Modell entwirft nie allein Umbauten an der Überwachung: Ein Versuch hätte echte Warnungen verschluckt.
 

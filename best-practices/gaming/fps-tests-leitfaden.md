@@ -1,6 +1,6 @@
 # fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern
 
-**Stand:** 01.01.2027, 17:08 Uhr · **Gültig für:** jedes Spiel und jede 3D-Anwendung; Beispiele aus Unreal Engine 5.9 unter Windows 11 (RTX 5090, 4K).
+**Stand:** 01.01.2027, 17:45 Uhr · **Gültig für:** jedes Spiel und jede 3D-Anwendung; Beispiele aus Unreal Engine 5.9 unter Windows 11 (RTX 5090, 4K).
 **Herkunft:** Vorgaben des Besitzers vom 01.01.2027 und eigene Messreihen in einer großen Naturwelt. **[M]** gemessen · **[R]** gerechnet · **[V]** Vorgabe oder Vermutung, noch nicht im Ergebnis bestätigt.
 **Kurzfassung zum Abhaken:** [fps-tests-leitfaden-kurzcheck.md](fps-tests-leitfaden-kurzcheck.md)
 
@@ -78,6 +78,29 @@
 - **Nebenlast.** Während der Messung keine großen Berechnungen, Bauten oder Kopien starten.
 - **Auflösung oder Raytracing mitten im Lauf umschalten** kann abstürzen oder die Bildrate bis zum Neustart halbieren.
 - **Alte Zahlen.** Nach jedem größeren Einbau gilt die Rangliste nicht mehr.
+
+## 6b. Stolpersteine beim Durchführen: warum große Testreihen abbrechen (Erfahrungen vom 01.01.2027)
+
+**Vorflug, zwei Minuten vor jeder langen Reihe.** Er hätte an einem Tag schätzungsweise eine Stunde gespart:
+
+1. **Jeden neuen Befehl einmal auf einer leeren Karte ausführen,** bevor die große Welt lädt oder ein halbstündiger Bau läuft. Dreimal an einem Tag gab es einen Python-Befehl der Engine nicht, oder er lieferte einen falschen Wert (`blueprint_get_size_x` meldete 32 statt 8192 Bildpunkte, solange die Textur noch nicht geladen war).
+2. **Ausgangslage herstellen, nicht voraussetzen:** Figur, Fahrzeug, Uhrzeit, Wetter, Blick. Eine Reihe hielt an, weil die Figur noch auf dem Fahrrad saß.
+3. **Rücklesen prüfen, bevor man sich darauf verlässt.** Manche Werte kann man nur setzen, nicht lesen; dann zählt die Antwort des Setzens. Sonst wartet das Programm endlos auf einen Zustand, der längst da ist.
+4. **Zahlen mit Spielraum vergleichen.** Die Konsole rundet auf sechs Stellen; ein Vergleich auf Gleichheit ließ alle Schichten aus.
+5. **Ein Zustand zur Probe, mit Foto.** Ist etwas schwarz, leer oder unverändert, hier anhalten, nicht nach 30 Messungen.
+6. **Rückfallwege mitprüfen.** Scheitert ein Teil, muss der Ersatzweg allein lauffähig sein; ein nie geprüfter Ersatzweg ließ den ganzen Bau platzen.
+
+**Ablauf so bauen, dass nichts verloren geht:**
+
+- Jeder Schritt ist einzeln wiederholbar (Schrittnummer als Angabe) und schreibt sein Ergebnis sofort. Nach einem Halt geht es dort weiter, nicht von vorn.
+- Kurze Blöcke von fünf bis zehn Minuten statt einer Stunde am Stück. Das Wichtigste zuerst: große Posten, stärkster Zustand, dann Wiederholungen.
+- Jeder Halt nennt Ursache und letzten guten Schritt. Ein Zustand, der nicht erreicht wird, gilt nach 20 Sekunden als ausgelassen, nicht erst nach Minuten.
+- Ungültige Zahlen werden sofort als ungültig markiert und kommen nie in die Datenbank oder in eine Meldung.
+- Nur ein Großverbraucher zugleich: Editor mit großer Karte (bis 80 GB, beim Bau bis 130 GB) und Testspiel (rund 60 GB) nie gemeinsam.
+- Laufende Skripte nie ändern; eine korrigierte Kopie anlegen und den nächsten Block darauf zeigen lassen.
+- Alle Regler vorher lesen und am Ende zurückstellen, auch nach Abbruch. Bleibt das Spiel nach einem Abbruch offen, neu starten statt weiterzumessen.
+
+**Richtig rechnen:** die Zeit der Grafikkarte nehmen, nicht die Bildzeit (auf leerer Welt greift die Bildbegrenzung, Nebenlast verfälscht den Prozessor). Unterschiede in Millisekunden rechnen und erst am Ende in fps umrechnen.
 
 ## 7. Für neue Spiele von Anfang an
 
