@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 853 Abschnitte in 39 Dateien, zusammen rund 361 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 853 Abschnitte in 39 Dateien, zusammen rund 369 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -27,7 +27,7 @@ Stand 01.01.2027. 853 Abschnitte in 39 Dateien, zusammen rund 361 Tausend Token.
 | Kennung | Inhalt | Abschnitte | Tausend Token | Datei |
 |---|---|---|---|---|
 | fab-megascans-und-freie-inhalte | Fab, Megascans, Megaplants und freie Inhalte: Kosten, Lizenz, Assetliste Nordwald und See | 12 | 5 | best-practices/gaming/fab-megascans-und-freie-inhalte.md |
-| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 2 | best-practices/gaming/fps-datenbank.md |
+| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 10 | best-practices/gaming/fps-datenbank.md |
 | fps-tests-leitfaden | fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern | 9 | 2 | best-practices/gaming/fps-tests-leitfaden.md |
 | gebaeude-westschweden-blender-unreal | Gebäude: Häuser in Westschweden bauen (Blender, Unreal) | 6 | 3 | best-practices/gaming/gebaeude-westschweden-blender-unreal.md |
 | bauen-regelwerk | Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9) | 21 | 11 | best-practices/gaming/naturwelt-bauen-regelwerk.md |
