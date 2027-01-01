@@ -17,7 +17,7 @@
 - **Gras in Wellen:** Wellenlänge = Zugtempo / Eigenfrequenz, bei 0,5 m Gras und 6 m/s etwa 2 m.
 - **DynamicWind:** `Trunk.StiffnessCompensation 0` (sonst biegt der Stamm nur ein Zehntel), `Trunk.MaxSettlingTime 16`, Rauschtextur immer setzen, Amplitude nie 0, Wind bei jedem Spielstart neu setzen.
 - **Eine Windquelle für alles:** Bäume, Gras, Wasser, Wolken, Regen und Ton lesen dasselbe Tempo und dieselbe Richtung. Zurückgelegten Weg aufsummieren, nie `Zeit × Tempo` rechnen.
-- **Ferne und Kosten:** `animation_min_screen_size` 0,03 bis 0,04, ferne Bäume mit Schattenverhalten `Rigid`, Gras mit WPO-Abschaltweite 25 bis 50 m. Ziel für den ganzen Wind höchstens 4 ms.
+- **Ferne und Kosten:** `animation_min_screen_size` 0,03 bis 0,04, ferne Bäume samt Schatten über `animation_min_screen_size` ruhen lassen (`Rigid` wirkt bei Skelettbäumen in 5.9 NICHT), Gras mit WPO-Abschaltweite 25 bis 50 m. Ziel für den ganzen Wind höchstens 4 ms.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-see-wasser-und-wellen.md` (Wellen nach Wind), `naturwelt-wetter-licht-himmel.md` (Wolkenzug, Regenwinkel), `unreal-boden-streu-und-wald.md` (Massenbäume).
 
@@ -343,7 +343,7 @@ Jenseits der Grenze springt der Baum in die Ruhepose. Im Sturm ist das sichtbar,
 **Raytracing (belegt):** Instanzierte Skelettnetze nutzen feste Raytracing-Geometrie (`ES\Engine\Private\InstancedSkinnedMeshSceneProxy.cpp:70`, `…\Rendering\NaniteResources.cpp:2908-2990`). Spiegelungen und Lumen sehen also die Ruhepose. Das kostet nichts extra und fällt im welligen Wasser kaum auf. Sichtbarkeit im Raytracing **nicht** abschalten, sonst fehlen die Bäume in Spiegelungen.
 
 **Schatten (belegt):** Verformbare Netze mit Verhalten „Auto“ machen den virtuellen Schattenspeicher jeden Bildschritt ungültig (`ES\Renderer\Private\VirtualShadowMaps\VirtualShadowMapCacheManager.cpp:1290-1295`, `ES\Engine\Private\PrimitiveSceneProxy.cpp:388`).
-Abgeleitet: Fernwald auf `Rigid` (Schatten stehen still), Bäume im Spielbereich auf `Auto`. Nicht global über `r.Shadow.Virtual.Cache.DeformableMeshesInvalidate 0`, sonst friert auch der Schatten der Figur ein. Bei sehr großen Waldzellen stehen dann auch nahe Schatten still.
+**BERICHTIGT (gelesen in 5.9.0, 01.01.2027):** Bei Skelettbäumen (Nanite, Megaplants) stellen `Rigid` und `Static` den Schatten NICHT still, sie gelten nur für Stoff-Verschiebung (`PrimitiveSceneProxy.cpp:828`, `VirtualShadowMapPageCacheCommon.ush:19`). Ein einziges Bit je Baum entscheidet zugleich über Bewegung im Bild und Neuzeichnen des Schattens (`NaniteClusterCulling.usf:671`, `NaniteVertexDeformation.ush:108`), gesetzt nur aus `AnimationMinScreenSize`. „Schatten still, Baum bewegt sich“ geht deshalb nur mit einem unsichtbaren Schattenzwilling je Baum oder einer Engine-Änderung; einfacher Weg: ab einer wählbaren Entfernung ruhen Baum und Schatten zusammen. Bäume im Spielbereich auf `Auto`. Nicht global über `r.Shadow.Virtual.Cache.DeformableMeshesInvalidate 0`, sonst friert auch der Schatten der Figur ein. Bei sehr großen Waldzellen stehen dann auch nahe Schatten still.
 
 **Kosten (abgeleitet, nicht gemessen):** Die Simulation ist klein (etwa 30 Netze · 8 Posen · Knochenzahl). Teuer sind das verformte Nanite-Zeichnen, die Schatten und das Material-WPO der Kleinpflanzen.
 

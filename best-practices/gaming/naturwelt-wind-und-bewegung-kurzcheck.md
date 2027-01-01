@@ -8,7 +8,7 @@
 - **Gras in Wellen:** Wellenlänge = Zugtempo / Eigenfrequenz, bei 0,5 m Gras und 6 m/s etwa 2 m.
 - **DynamicWind:** `Trunk.StiffnessCompensation 0` (sonst biegt der Stamm nur ein Zehntel), `Trunk.MaxSettlingTime 16`, Rauschtextur immer setzen, Amplitude nie 0, Wind bei jedem Spielstart neu setzen.
 - **Eine Windquelle für alles:** Bäume, Gras, Wasser, Wolken, Regen und Ton lesen dasselbe Tempo und dieselbe Richtung. Zurückgelegten Weg aufsummieren, nie `Zeit × Tempo` rechnen.
-- **Ferne und Kosten:** `animation_min_screen_size` 0,03 bis 0,04, ferne Bäume mit Schattenverhalten `Rigid`, Gras mit WPO-Abschaltweite 25 bis 50 m. Ziel für den ganzen Wind höchstens 4 ms.
+- **Ferne und Kosten:** `animation_min_screen_size` 0,03 bis 0,04, ferne Bäume samt Schatten über `animation_min_screen_size` ruhen lassen (`Rigid` wirkt bei Skelettbäumen in 5.9 NICHT), Gras mit WPO-Abschaltweite 25 bis 50 m. Ziel für den ganzen Wind höchstens 4 ms.
 
 Gegenstück Bugs: `bugs/gaming/unreal-engine.md`. Verwandt: `naturwelt-see-wasser-und-wellen.md` (Wellen nach Wind), `naturwelt-wetter-licht-himmel.md` (Wolkenzug, Regenwinkel), `unreal-boden-streu-und-wald.md` (Massenbäume).
 Volltext: `naturwelt-wind-und-bewegung.md`
