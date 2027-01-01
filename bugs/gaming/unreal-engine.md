@@ -1071,3 +1071,10 @@ Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** 
 **Feste Reihenfolge:** 1. Bodenstoff bauen. 2. Geländeteile ändern (Kachelspeicher, Löcher, Höhen). 3. Karte ganz laden und warten, bis die Maskenbilder voll geladen sind (Nr. 63). 4. Graskarten neu rechnen, bis 130 GB Arbeitsspeicher (Nr. 129). 5. Karte speichern. 6. Im Spiel ein Foto mit einem älteren Bild desselben Ortes vergleichen: Gras, Bäume, Steine, Wasser.
 **Absicherung:** Ein Programm vergleicht vor jedem Test die Änderungszeit des Bodenstoffs mit der letzten Graskarten-Rechnung und hält an, wenn der Boden neuer ist.
 **Merke:** Diese Lehre stand in Teilen schon hier (Nr. 63, 129 und die Tabelle zum Geländeeinbau) und wurde trotzdem übersehen. Wissen wirkt nur, wenn es vor dem Schritt von selbst erscheint oder ein Programm es prüft.
+
+## 152. Befehle und Regler, die es gar nicht gibt oder die im laufenden Spiel nichts tun (gemessen, 5.9.0, 01.01.2027)
+**Symptom:** Ein halbstündiger Bau bricht mit „has no attribute“ ab, oder ein Messlauf zeigt keinen Unterschied, weil der Regler nie umgestellt wurde. **Ursachen:**
+- **Python:** `unreal.get_transient_package` und `unreal.AssetCompilingManager` gibt es nicht. Flüchtige Objekte: `unreal.new_object(Klasse, name=…)` ohne `outer`. Auf fertige Texturen wartet man über `blueprint_get_memory_size`. `Texture2DArray` kennt `blueprint_get_size_x` nicht; bei einfachen Texturen meldet es 32, solange das Bild nicht geladen ist. Richtig: `blueprint_get_built_texture_size`.
+- **Konsole:** Von rund 12.500 Reglern im Quelltext sind 803 schreibgeschützt (`ECVF_ReadOnly`) und wirken nur über die Startdatei, zum Beispiel `r.Nanite.Foliage`.
+- **Bauteilwerte:** `CustomPrimitiveData` lässt sich aus Python setzen, aber nicht zurücklesen.
+**Lösung:** Einmal je Engine-Fassung zwei Listen erzeugen und jedes Skript vor dem Start dagegen prüfen: alle Namen aus `dir(unreal)` samt Methoden aller Klassen (Editor, Sekunden) und alle Konsolenregler mit ihren Merkern aus dem Quelltext (sechs Sekunden). Der erste Lauf fand sofort einen Befehl, der seit Tagen still ins Leere ging, weil ein `except: pass` ihn verschluckte.
