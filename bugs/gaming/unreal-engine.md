@@ -1005,3 +1005,21 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 130. Klobiger Kasten am Auto: Innenverkleidung stößt durch die Außenhaut (Messung, 01.01.2027)
 **Symptom:** Der hintere Türgriff wirkte wie ein Klotz. **Ursache:** nicht der Griff, sondern die Brüstungsplatte der Innenverkleidung, die bis 82,8 mm durch das Blech ragte. **Abhilfe:** je Innenteil den größten Überstand gegen die Außenhaut messen (Strahl nach außen), alles über 0 mm darunter nehmen. **Merke:** Bei klobigen Stellen zuerst messen, welches Teil dort wirklich liegt. Ebenso bei Tafeln und Schildern: erst nachsehen, ob sie nicht längst durch eine bessere Fassung ersetzt sind und nur ein Rest übrig ist.
+
+## 131. Gras fehlt am Straßenrand, obwohl die Graskarten stimmen: ein eigener Ladefilter löscht es (am Code und an den Kartendaten belegt, 01.01.2027)
+**Symptom:** An Bergstraßen stand auf den ersten Metern kein Halm. Neu gerechnete Graskarten, Ausschlusskästen und der Grasstoff waren unschuldig. **Ursache:** C++ setzte beim Laden der Kachel alle Grasgewichte im Umkreis von 3,2 m um befestigte Flächen auf 0 (14 von 38 Kacheln). **Suche, die half:** die gespeicherten Gewichte direkt aus der Kartendatei lesen und mit dem vergleichen, was im Spiel ankommt; im Spielprotokoll stand die Zahl der gelöschten Gewichte. **Merke:** Gewicht vorhanden heißt nicht sichtbar. Danach blieb der Rand trotzdem fast kahl, weil die Halme dort auf 3 bis 7 cm gekürzt waren und das grüne Bodenfoto breiter liegt als die Halme: nach jeder Behebung wieder Bilder ansehen.
+
+## 132. Zwei Prüfer sagen „Weg ist zugewachsen“, im Spiel ist er sauber (Code-Review gegen Bild, 01.01.2027)
+**Symptom:** Aus dem Stoffcode gefolgert, dass ab 22 m Gras auf jedem Schotterweg steht, als schwerster Fund eingestuft. Sieben Trails und sechs Wege im Spiel: kein Halm. **Merke:** Befunde über das Aussehen erst nach einem Bild als Fehler behandeln oder melden; ein Prüfblock mit sechs Orten kostet vier Minuten.
+
+## 133. Steine „schweben“ laut Liste, liegen aber auf Fels (Messung im Editor, 01.01.2027)
+**Symptom:** 1.389 Ufersteine hatten rechnerisch Luft unter sich. **Ursache:** Die Rechnung kannte nur die Landschaft, nicht die Felsnetze darauf. **Abhilfe:** vor dem Absenken je Stein fünf Strahlen unter dem Fuß (`SystemLibrary.line_trace_single`, komplexe Kollision, einmal ohne den eigenen Akteur, einmal knapp unter der Unterkante mit allem). Ergebnis: nur 421 schwebten wirklich, 949 blieben liegen. Liegt Fels darunter, nur bis knapp in den Fels senken, nie bis zum Gelände.
+
+## 134. Editor-Python bricht ab: „imports must be at the top level of the script“ (5.9.0, 01.01.2027)
+**Symptom:** `ValueError: line 63: imports must be at the top level of the script`, oft erst in einem Zweig, den der Trockenlauf ohne Unreal nicht erreicht. **Abhilfe:** alle `import` an den Anfang; Module aus dem Arbeitsordner mit `importlib.import_module('name')` holen. **Prüfung ohne Unreal:** nach eingerückten `import`-Zeilen suchen. **Verwandt:** Ketten, die in der letzten Ausgabezeile nach „Exception“ suchen, halten am harmlosen Kartentext `WorldPartition: Failed to find property 'enable_streaming'` an; diesen Text vor der Prüfung entfernen.
+
+## 135. Regler ohne Wirkung, weil das falsche Nachbearbeitungsvolumen geändert wird (am Quelltext belegt, Bildpaar, 01.01.2027)
+**Symptom:** Der eigene Regler für Waldschatten änderte das Bild nicht (71,1 gegen 71,0 von 255). **Ursache:** Die Suche nahm das letzte ungebundene `APostProcessVolume` der Welt; ein zweites, später erzeugtes Volumen hatte das der Karte verdrängt. **Abhilfe:** das Volumen an dem Wert erkennen, den nur es trägt (`bOverride_…`), und einmal festhalten. Danach 71 auf 87 im Kiefernwald, freie Flächen unverändert. **Merke:** Jeden Regler einmal mit 0 und Höchstwert fotografieren.
+
+## 136. Nasser Fels wird bei Regen heller statt dunkler (Bildpaar, 01.01.2027)
+**Ursache:** geringe Rauheit auf großer Fläche spiegelt den hellen Himmel, obwohl die Farbe dunkler gerechnet wird. **Abhilfe:** nasser, poröser Stein bekommt Rauheit 0,42 bis 0,66, nur stehendes Wasser wird glatt; Moos und Waldboden verlieren den Glanz ganz. fps unverändert.
