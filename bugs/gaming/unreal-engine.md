@@ -1078,3 +1078,15 @@ Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** 
 - **Konsole:** Von rund 12.500 Reglern im Quelltext sind 803 schreibgeschützt (`ECVF_ReadOnly`) und wirken nur über die Startdatei, zum Beispiel `r.Nanite.Foliage`.
 - **Bauteilwerte:** `CustomPrimitiveData` lässt sich aus Python setzen, aber nicht zurücklesen.
 **Lösung:** Einmal je Engine-Fassung zwei Listen erzeugen und jedes Skript vor dem Start dagegen prüfen: alle Namen aus `dir(unreal)` samt Methoden aller Klassen (Editor, Sekunden) und alle Konsolenregler mit ihren Merkern aus dem Quelltext (sechs Sekunden). Der erste Lauf fand sofort einen Befehl, der still ins Leere ging, weil ein `except: pass` ihn verschluckte.
+
+## 153. Rechner stürzt beim Beenden des Testspiels ab: Bild weg, dann reagiert nichts mehr (erlebt, 5.9.0, Treiber 621.47, RTX 5090, 01.01.2027)
+
+**Symptom:** Das Testspiel wird ordentlich beendet („quit“, Protokoll bis „Log file closed“ vollständig). In derselben Sekunde wird der Bildschirm schwarz, gut eine Minute später reagiert der ganze Rechner nicht mehr, auch die Fernwartung nicht.
+
+**Gemessen:** Systemprotokoll nvlddmkm 14 und 153 „UCodeReset TDR“ um 18:27:41, 153 „Resetting TDR“ um 18:28:58, nach dem Neustart Bluescreen 0x133 (DPC_WATCHDOG_VIOLATION). Arbeitsspeicher 84 GB frei, Grafikkarte zuletzt 56 Grad und 244 Watt, keine WHEA-Hardwarefehler. Also weder Speichermangel noch Überhitzung.
+
+**Ursache: OFFEN.** Belegt ist nur, dass der Grafiktreiber beim Freigeben der Karte hängen blieb. Unbewiesene Kandidaten: Treiberfehler; zu knappe Spannung (Undervolting) beim Sprung von Volllast auf Leerlauf.
+
+**So prüft man es:** zuerst Systemprotokoll (nvlddmkm, Kernel-Power 41, WER 1001) und die eigene Messreihe zu Speicher und Temperatur, erst dann über Arbeitsspeicher reden. Tritt es erneut auf: Uhrzeit mit dem Ende des Testspiels vergleichen und je Versuch nur EINE Sache ändern (Treiber oder Spannung).
+
+**Nach hartem Ausschalten:** alle kurz vorher geschriebenen Dateien auf Nullbytes prüfen (hier 351 Dateien, keine beschädigt), dann Helfer und Dienste fortsetzen.
