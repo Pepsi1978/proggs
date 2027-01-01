@@ -35,5 +35,8 @@ Stand 01.01.2027. Maßgeblich für Aufbau, Start und Erweiterung. Was hier nicht
 - Die Wächterpflege schlägt auch Neues vor, wenn Bedarf belegt ist, vor allem für wiederkehrende Handgriffe der Leitung: höchstens ein Vorschlag je Tag, mit Bedarf, Kosten, Nutzen und Rückweg in Zahlen. Die Leitung prüft jeden Vorschlag, bevor gebaut wird.
 - Löschen, Abschalten und Zusammenlegen nie von selbst: nur als Vorschlag an den Auftraggeber, der als offene Frage im Morgenbericht steht, bis er antwortet.
 
+## Rollen der Wächterpflege
+Programm ohne KI zählt und testet · günstiges Modell fasst Auffälliges zusammen · starkes Modell entscheidet und entwirft, höchstens täglich und nur bei Auffälligem · ein anderes starkes Modell prüft den Entwurf · günstiges Modell baut genau das geprüfte Paket ein · Leitung gibt frei. Ein günstiges Modell entwirft nie allein Umbauten an der Überwachung: Ein Versuch hätte echte Warnungen verschluckt.
+
 ## Erweitern
 Jeder neue Helfer, jedes Modell, jeder Wächter und jedes Werkzeug gilt erst als fertig, wenn: (a) er in der Übersicht steht, (b) Start und Selbsttest geregelt sind, (c) eine Zeile in diesem Handbuch seine Aufgabe und Regel nennt, (d) die projektneutrale Fassung hier im Ordner liegt, (e) die Lehre dazu eingetragen ist. Der Lehrenwächter vergleicht täglich die laufenden Teile mit diesem Handbuch und meldet, was fehlt.
