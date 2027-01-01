@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 14:57 Uhr · 137 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 16:07 Uhr · 164 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -74,17 +74,24 @@
 | 127 | Boden | Rasenkarte einmal, Inselrelief nur auf der Insel, Kronenkarte einmal (tempo14; Trockentest Texturgriffe 48,1 → 44,2, Befehle −2,7 %, 104.000 Punkte bildgleich) | offen |  | gleich | einmal | Mehrfach gelesene Karten einmal abrufen und ortsfeste Reliefkarten außerhalb ihres Gebiets überspringen |
 | 131 | Gemischt | Größere Gruppen beim Verteilen der Zeichenarbeit (32×32 statt 8×8; sol_tempo15) | offen |  | gleich | einmal | Größere Arbeitsgruppen können den Verteilaufwand auf der Grafikkarte leicht senken |
 | 137 | Wasser | Bugwelle im Hintergrund in kleine Karte (256²) zeichnen statt Formel je Bildpunkt (Trockentest: 12.091 → 7.840 Befehle) | offen |  | gleich | einmal | Spuren einmal in eine kleine Karte zeichnen statt je Bildpunkt rechnen |
+| 159 | Pflanzen | Böenwind: Wind nur bis 6 m, wandernde Böenflecken, stillstehende Büschel überspringen die ganze Windrechnung samt Böenfeld und Windschattenkarte | offen |  | kaum | einmal | Nicht jede Pflanze bewegt sich dauernd. Ein billiger Wert je Pflanze (Entfernung, wandernder Fleck) entscheidet zuerst, ob die teure Bewegung überhaupt gerechnet wird; der bewegte Anteil wächst stetig mit dem Wind. Spart nur den Windteil (hier 42 % der Befehle je Auswertung), nicht das, was je Pflanze fest ist. |
+| 160 | Pflanzen | Feste Graslage: alles, was je Pflanze fest ist (Höhe über dem Boden, Größe, verborgen), beim Setzen in die Lage der Pflanze schreiben; im Stoff bleibt nur der Wind; Verschiebung jenseits 6 bis 10 m ganz aus | offen |  | gleich | einmal | Der Übersetzer fasst gleiche Rechnung je Pflanze nicht zusammen: drei Ecken und zwei Bilder kosten genau das Sechsfache. Was je Pflanze fest ist, gehört darum in die Daten der Pflanze, nicht in den Stoff. Erst dann darf eine Entfernungsgrenze die Verschiebung abschalten, ohne dass etwas schwebt. |
+| 162 | Boden, Texturen | Normale und AO/Rauheit von zehn Bodenfotos in vier Bildstapel legen (je Auflösung einer): 55 Texturen im Bodenstoff werden 39 | offen |  | gleich | einmal | Ein Shader hat nur eine begrenzte Zahl von Texturplätzen. Gleich große, gleich komprimierte Bilder lassen sich als Stapel unter EINEM Platz führen; der Griff kostet dasselbe, der Videospeicher bleibt gleich, das Bild bitgleich. Das schafft Platz für einen Zwischenspeicher oder Sammelkarten, ohne ein Bild zu streichen. |
+| 163 | Boden, Zwischenspeicher | Fertige Bodenoberfläche ab einer einstellbaren Entfernung aus einem Kachelspeicher lesen (Laufzeit-Textur), näher die volle Rechnung; zur Laufzeit umschaltbar | offen |  | kaum | einmal | Ein vielschichtiger Boden wird je Bildpunkt in jedem Bild neu gemischt, obwohl er sich nicht ändert. Rechnet man ihn einmal in Kacheln und liest danach nur noch das Ergebnis, fallen je Bildpunkt fast alle Befehle und Datenkarten-Griffe weg. Veränderliches (Nässe, Spuren) bleibt außerhalb des Speichers. Der Nahbereich entscheidet: In Augenhöhe liegen rund vier Fünftel der Bodenpunkte näher als 15 m. |
 
 ## 4. Obergrenzen: so viel kostet ein ganzer Bereich
 Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man bekommt.
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
 |---:|---|---|---:|---|---|---|---|
+| 161 | Boden, Messung | Sockel des Bodens messen: alle 21 Schichten des Bodenstoffs zur Laufzeit abgeschaltet, leere Welt ohne Schatten und ohne indirektes Licht | **+68,4** | 56,7 → 125,1 | nur Messung | mehrfach | Bevor man einen teuren Oberflächen-Shader umbaut, misst man, was die Fläche auch dann kostet, wenn sie fast nichts rechnet: Rastern, Feinteilung, direkte Beleuchtung. Nur der Abstand zwischen vollem Shader und diesem Sockel ist durch Vereinfachen oder Vorrechnen zu holen. |
 | 81 | Licht | Lagerfeuer in der Nacht ganz ausgeschaltet (Insellager, Obergrenze, 4,2 ms) | **+16,8** | 55,0 → 71,8 | nur Messung | einmal | Lokale Lichter mit Schatten vervielfachen den Aufwand in dunklen Szenen |
+| 138 | Boden | Bodenschicht „Nackter Boden (fester Sockel)“ auf leerer Welt: 3,76 ms | **+15,3** |  | nur Messung | mehrfach | Jeder Bodenstoff hat einen festen Sockel; ihn getrennt messen, bevor man Schichten streicht |
 | 13 | Pflanzen | Alles Programmierbare aus: Wind, Blattmasken, Bodenverschiebung (Wald) | **+14,3** | 37,7 → 52,0 | nur Messung | mehrfach | Verformung und Löcher in Stoffen halten die Grafikkarte auf dem langsamen Weg |
 | 45 | Spiegel | Alle drei Rückspiegel ganz ausgeschaltet (Obergrenze in Innenansicht, je 3 Durchgänge: 37,8/37,7/36,8 gegen 50,2/49,8/49,4) | **+12,4** | 37,4 → 49,8 | nur Messung | mehrfach | Zweite Kameraansichten verursachen hohe Grundlast und bestimmen die Bildrate stark mit |
 | 48 | Spiegel | Drei Cockpit-Spiegel in Fahrt ganz angehalten (Obergrenze) | **+11,0** | 30,0 → 41,0 | nur Messung | einmal | Zweite Kameraansichten kosten auch in Bewegung einen großen Anteil der Bildzeit |
 | 85 | Pflanzen | Alles Programmierbare im Stoff aus: Wind, Blattmasken, Bodenverschiebung (Straße) | **+11,0** | 38,0 → 49,0 | nur Messung | einmal | Verformung und Löcher in Stoffen halten die Grafikkarte auf dem langsamen Weg |
 | 87 | Pflanzen | Alles Programmierbare im Stoff aus: Wind, Blattmasken, Bodenverschiebung (Weg am See) | **+10,8** | 43,0 → 53,8 | nur Messung | einmal | Verformung und Löcher in Stoffen halten die Grafikkarte auf dem langsamen Weg |
+| 139 | Boden | Bodenschicht „Grundboden: die Bodenfotos“ auf leerer Welt: 2,83 ms | **+10,8** |  | nur Messung | mehrfach | Große Bodenfotos sind je Griff am teuersten: wenige Lagen mischen oder das fertige Bild vorrechnen |
 | 86 | Pflanzen | Alles Programmierbare im Stoff aus: Wind, Blattmasken, Bodenverschiebung (Wald, Nachtrag 01.01.2027) | **+9,5** | 39,0 → 48,5 | nur Messung | einmal | Verformung und Löcher in Stoffen halten die Grafikkarte auf dem langsamen Weg |
 | 88 | Pflanzen | Pflanzenverformung und Blattmasken kombiniert aus (Wald) | **+9,0** | 37,7 → 46,7 | nur Messung | einmal | Erst das Entfernen aller programmierbaren Anteile zugleich schaltet auf den schnellen Zeichenweg um |
 | 124 | Boden | Blick senkrecht nach unten, nur Boden ohne Gras und Streu: Straße 2 (11,58 ms) gegen Straße (7,85 ms; Wald 47,1 / Wiese 47,4 fps) | **+8,0** | 43,1 → 51,1 | nur Messung | einmal | Verschiedene Bodenarten brauchen stark unterschiedliche Rechenzeit je Bildpunkt |
@@ -92,12 +99,15 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 30 | Gras | Bewegung des Grases aus (Wind und Anpassen an den Boden), Halme bleiben sichtbar | **+6,8** |  | nur Messung | mehrfach | Bewegung naher Pflanzen ist teurer als die Pflanzen selbst; Bewegung je Pflanze statt je Bildpunkt rechnen |
 | 80 | Licht | Lagerfeuer am Tag ganz ausgeschaltet (Insellager, Obergrenze, 3,1 ms) | **+6,8** | 43,5 → 50,3 | nur Messung | einmal | Lokale Lichter mit Schatten verursachen auch bei Tageslicht erhebliche Kosten, obwohl sie kaum sichtbar sind |
 | 89 | Pflanzen | Ganze Verformung der Pflanzen aus: Bodengräser, Rasen und Streu zusammen (Wald, Nachtrag 01.01.2027) | **+6,5** |  | nur Messung | einmal | Was sich nie ändert, einmal beim Setzen rechnen statt in jedem Bild |
+| 153 | Pflanzen | Verschiebung des Bodengrases ganz aus (Obergrenze, Halme bleiben sichtbar) | **+6,5** | 35,6 → 42,1 | nur Messung | mehrfach | Was je Eckpunkt im Stoff verschoben wird, rechnet eine Dreiecks-Engine beim Färben je Bildpunkt für drei Ecken und zwei Bilder, also sechsmal, und zusätzlich beim Formen. Abschalten zeigt die Obergrenze dessen, was ein billigerer Weg holen kann. |
 | 120 | Gras | Landschaftsgras ganz ausgeblendet: Straße 2 (T685; Altstoff 39,2 → 44,0) | **+6,0** | 38,5 → 44,5 | nur Messung | einmal | Gras ist teuer: Dichte und Sichtweite zuerst prüfen |
 | 49 | Spiegel | Alle Rückspiegel ausgeschaltet (frühere Obergrenzen-Messung vor Kamera-1-Auswertung) | **+5,8** |  | nur Messung | einmal | Zweite Kameraansichten verursachen hohe Grundlast |
 | 115 | Gras | Grasverschiebung ganz aus, Halme bleiben (T13, Wald; −3,80 ms, vorher 36,2, zurück 36,4) | **+5,8** | 36,3 → 42,1 | nur Messung | einmal | Bewegung naher Pflanzen kostet mehr als vermutet und sollte je Pflanze statt je Bildpunkt gerechnet werden |
 | 32 | Gras | Gras ganz ausgeblendet | **+5,4** |  | nur Messung | mehrfach | Ruhendes Gras ist billiger als der Boden, den es verdeckt |
 | 119 | Gras | Landschaftsgras ganz ausgeblendet: Straße (T685; Altstoff 41,4 → 46,9) | **+5,4** | 41,3 → 46,7 | nur Messung | einmal | Gras ist teuer: Dichte und Sichtweite zuerst prüfen |
+| 141 | Boden | Bodenschicht „Bodenverschiebung (echte Höhe)“ auf leerer Welt: 1,48 ms | **+5,2** |  | nur Messung | mehrfach | Höhe einmal vorrechnen statt je Eckpunkt aus Formeln |
 | 12 | Licht | Lagerfeuer: zwei wandernde Schattenlichter kosten 5 fps; Lichter festhalten | **+5,0** | 40,0 → 45,0 | nur Messung | einmal | Bewegte Lichter mit Schatten vermeiden, jede Bewegung wirft gespeicherte Schatten weg |
+| 140 | Boden | Bodenschicht „Wege, Asphalt, Wegrand“ auf leerer Welt: 1,35 ms | **+4,7** |  | nur Messung | mehrfach | Wegkarten nur dort lesen, wo ein Weg liegt; das Nachsehen kostet auch mitten im Wald |
 | 118 | Gras | Landschaftsgras ganz ausgeblendet: Wald (T685; Altstoff 37,5 → 41,2) | **+4,6** | 36,6 → 41,2 | nur Messung | einmal | Gras ist teuer: Dichte und Sichtweite zuerst prüfen |
 | 14 | Pflanzen | Ganze Verformung der Pflanzen aus (Wind und Bodenanschmiegen) | **+4,5** | 37,7 → 42,2 | nur Messung | mehrfach | Was sich nie ändert, einmal beim Setzen rechnen, nicht in jedem Bild |
 | 17 | Gras | Landschaftsgras ganz aus (drei Orte) | **+4,2** |  | nur Messung | mehrfach | Gras ist teuer: Dichte und Sichtweite zuerst prüfen |
@@ -109,22 +119,38 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 33 | Licht | Sonne samt Schatten aus | **+3,2** |  | nur Messung | mehrfach | Direktes Licht und sein Schatten zusammen betrachten |
 | 35 | Boden | Feines Bodenrelief aus | **+2,6** |  | nur Messung | mehrfach | Echtes Bodenrelief nur nah, fern nur als Bild |
 | 36 | Bäume | Alle Bäume ausgeblendet | **+2,6** |  | nur Messung | mehrfach | Bäume aus echter Geometrie mit feinen Stufen sind billiger als vermutet; ausdünnen lohnt kaum |
+| 154 | Pflanzen | Grasverschiebung nur näher als 6 m (harte Grenze der Engine je Pflanze) | **+2,6** |  | sichtbar | einmal | Die Kosten der Verschiebung sitzen beim Färben fast ganz im Nahfeld (große Pflanzen im Bild), beim Formen verteilt bis in die Ferne. Eine Entfernungsgrenze holt darum vor allem das Formen. Ohne fest gesetzte Lage schweben oder versinken die Pflanzen jenseits der Grenze. |
 | 117 | Gras | Landschaftsgras ganz ausgeblendet (T14, Wald; Formen −1,89 ms, Stoffe +0,69 ms, Grafikzeit −1,56 ms; hoher Grunddrift) | **+2,4** | 38,9 → 41,3 | nur Messung | einmal | Ohne Gras wird mehr dahinterliegender Boden sichtbar und wieder gefärbt |
+| 142 | Boden | Bodenschicht „Säume zwischen den Bewuchsarten“ auf leerer Welt: 0,70 ms | **+2,4** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
 | 34 | Schatten | Nur die Sonnenschatten aus | **+2,3** |  | nur Messung | mehrfach | Schatten nur dort werfen, wo man sie sieht |
 | 94 | Pflanzen | Gras und gestreute Pflanzen zusammen ausgeblendet (Formen −1,90 ms, Stoffe +0,86 ms, Grafikzeit −1,41 ms; hoher Grunddrift) | **+2,2** | 38,9 → 41,1 | nur Messung | einmal | Einzelpreise überlappen stark, weil darunterliegender Boden sichtbar wird |
 | 121 | Gras | Landschaftsgras ganz ausgeblendet: Wiese (T685; Altstoff 42,5 → 44,7) | **+2,2** | 42,8 → 45,0 | nur Messung | einmal | Gras ist teuer: Dichte und Sichtweite zuerst prüfen |
 | 22 | Bäume | Alle Bäume ausgeblendet (Waldweg) | **+2,1** | 39,4 → 41,5 | nur Messung | einmal | Bäume aus echter Geometrie mit feinen Stufen sind billiger als vermutet; ausdünnen lohnt kaum |
+| 143 | Boden | Bodenschicht „Buckel und Stufen (Relief)“ auf leerer Welt: 0,59 ms | **+2,0** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
 | 15 | Boden | Bodenverschiebung ganz aus | **+1,9** | 37,7 → 39,6 | nur Messung | mehrfach | Echtes Bodenrelief nur nah, fern nur als Bild |
+| 155 | Pflanzen | Grasverschiebung nur näher als 10 m | **+1,7** |  | sichtbar | einmal | wie bei 6 m; zwischen 6 und 10 m liegen noch 0,64 ms |
 | 19 | Himmel | Wolken aus (drei Orte) | **+1,6** |  | nur Messung | mehrfach | Wolken mit weniger Bildpunkten oder seltener rechnen |
+| 144 | Boden | Bodenschicht „Ausgefranste Übergänge“ auf leerer Welt: 0,50 ms | **+1,6** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 156 | Pflanzen | Grasverschiebung nur näher als 15 m | **+1,4** |  | sichtbar | einmal | wie bei 6 m |
 | 16 | Pflanzen | Alle Blattmasken aus | **+1,3** | 37,7 → 39,0 | nur Messung | mehrfach | Laub als echte Form statt als Bild mit Löchern |
+| 145 | Boden | Bodenschicht „Fels“ auf leerer Welt: 0,41 ms | **+1,3** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 146 | Boden | Bodenschicht „Nadelstreu“ auf leerer Welt: 0,40 ms | **+1,3** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
 | 37 | Himmel | Himmel und Atmosphäre aus | **+1,2** |  | nur Messung | mehrfach | Himmel seltener oder kleiner rechnen |
 | 91 | Pflanzen | Verformung nur des Rasens aus (Wald) | **+1,2** |  | nur Messung | einmal | Höhen- und Windrechnung je Punkt in nahen Grasflächen gezielt zerlegen |
 | 20 | Nebel | Nebel im Raum und Höhennebel aus (je einzeln) | **+1,1** |  | nur Messung | mehrfach | Nebel ist weich, ein grobes Raster genügt |
 | 38 | Nebel | Höhennebel aus | **+1,1** |  | nur Messung | mehrfach | Nebel ist weich, ein grobes Raster genügt |
 | 92 | Pflanzen | Verformung nur der übrigen Streu aus (Wald) | **+1,1** |  | nur Messung | einmal | Jede Pflanzengruppe einzeln auf den Anteil an der Verformungslast prüfen |
+| 147 | Boden | Bodenschicht „Felskanten, Torf, Moor“ auf leerer Welt: 0,29 ms | **+1,0** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 157 | Pflanzen | Grasverschiebung nur näher als 22 m | **+1,0** |  | sichtbar | einmal | wie bei 6 m |
 | 39 | Himmel | Wolken aus | **+0,9** |  | nur Messung | mehrfach | Wolken mit weniger Bildpunkten oder seltener rechnen |
 | 97 | Pflanzen | Obergrenze: alle Bäume auf festem Zeichenweg (zwei Messungen: +1,1 und +0,6 fps, −0,75 ms Grafikzeit) | **+0,9** |  | nur Messung | mehrfach | Ohne Schnittmasken und Verformung sparen große Baumgruppen nur begrenzt Zeit |
+| 148 | Boden | Bodenschicht „Moosfarbe“ auf leerer Welt: 0,28 ms | **+0,9** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 149 | Boden | Bodenschicht „Zeichnung am Stammfuß“ auf leerer Welt: 0,28 ms | **+0,9** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 150 | Boden | Bodenschicht „Erde um die Stämme“ auf leerer Welt: 0,27 ms | **+0,9** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 158 | Pflanzen | Grasverschiebung nur näher als 40 m | **+0,8** |  | sichtbar | einmal | Selbst jenseits von 40 m kostet eine verschobene Pflanze beim Formen noch messbar: Der langsame Rasterweg gilt für jede Pflanze mit Verschiebung, egal wie klein sie im Bild ist. |
 | 21 | Spiegelung | Spiegelungen aus (drei Orte) | **+0,7** |  | nur Messung | mehrfach | Spiegelung nur auf Wasser und Glas in voller Güte |
+| 151 | Boden | Bodenschicht „Spuren, Pfade, Startinsel, Lager“ auf leerer Welt: 0,23 ms | **+0,7** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 152 | Boden | Bodenschicht „Nässe, Wasserfilm, Gräben, Muster“ auf leerer Welt: 0,03 ms | **+0,1** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
 | 40 | Pflanzen | Sträucher, Steine, Streu, Häuser, Fahrzeuge und Tiere ausgeblendet (je einzeln) | **+0,0** |  | nur Messung | mehrfach | Viele kleine feste Dinge kosten in einer modernen Pipeline fast nichts |
 | 133 | Effekte | Tiefen- und Bewegungsunschärfe, Kontaktschatten, Durchscheinen und Partikel einzeln ausgeschaltet (drei Orte, rund 0 fps) | **+0,0** |  | nur Messung | mehrfach | Kleine Nachbearbeitungs- und Partikeleffekte sind in dichten Naturwelten selten der Flaschenhals |
 | 93 | Pflanzen | Gestreute Pflanzen ganz ausgeblendet (Stoffe +1,40 ms, Formen +0,94 ms, Grafikzeit +2,11 ms; hoher Grunddrift) | **−2,9** | 38,9 → 36,0 | nur Messung | einmal | Verdeckt eine Schicht teureren Boden, kann ihr Weglassen das Bild sogar verlangsamen |
@@ -156,6 +182,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 130 | Gemischt | Vier weitere Schalter einzeln (Maske, Winzling, Laubspiegel, WolkenSpiegel) im Stand am Berg (rund 0 ms) | **+0,0** |  | gleich | einmal | Kleinschalter ohne spürbare Auswirkung früh aussortieren |
 | 132 | Himmel | Zahl der Wolkenproben von 4 auf 3 gesenkt (unter ±0,3 fps) | **+0,0** |  | gleich | einmal | Wenigere Abtastschritte bei schon sparsam eingestellten Wolken lohnen kaum |
 | 135 | Spiellogik | Tiermenge auf 0,7 statt 1,0 gesenkt (unter ±0,3 fps) | **+0,0** |  | gleich | einmal | Spielfiguren zu reduzieren hilft nicht, solange die Grafikkarte die Bildzeit begrenzt |
+| 164 | Boden, Überlagerung | Grenze auf die drei oder vier stärksten Bodenfotos je Stelle (geprüft, nicht gebaut) | **+0,0** |  | nur Messung | einmal | Wenn viele Schichten sich an einer Stelle überlagern, liegt es nahe, nur die stärksten zu rechnen. Zählt man vorher je Bildpunkt, zeigt sich, ob das lohnt: Hier sind im Mittel nur 2,6 Fotos aktiv; teuer ist das Nachsehen in 12 bis 13 Datenkarten, nicht die Zahl der Fotos. |
 | 75 | Schatten | Sonne anhalten, damit zwischengespeicherte Schatten halten (Fahrt 60 km/h, je 3: 33,2/32,8/33,2 gegen 34,9/30,8/33,2) | **−0,1** | 33,1 → 33,0 | gleich | mehrfach | Das Festhalten einer einzelnen Störquelle reicht nicht, solange Wind oder Bewegung den Speicher weiter leeren |
 | 76 | Schatten | Windbewegung im Sonnenschatten abschalten — Fehlkonfiguration als vermeintlicher Abstand (Schalter 0 gegen 100/2000/5000, Stand: 40,6/40,6 gegen 40,4/40,8 · 40,7/40,9 · 40,9/39,2) | **−0,1** | 40,6 → 40,5 | gleich | mehrfach | Vor einer Messreihe die Bedeutung jedes Schalters im Quelltext und seine Wirkung am Zielposten prüfen |
 | 96 | Pflanzen | Maskenweite 30 m für Bäume an vier Orten (2 Läufe: −0,51 und −0,05 fps; 0/4 Orte bestätigt, extreme Unruhe 9,5–13,0 fps danach) | **−0,3** |  | gleich | mehrfach | Einzelumstellungen im laufenden Betrieb können starke Nachwirkungen erzeugen und unbestätigte Werte liefern |
@@ -169,6 +196,12 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 78 | Schatten | Schatten-Verformungsschalter je Spiegelaufnahme umstellen (löst vollständigen Neuaufbau der ganzen Welt aus; 0,3 bis 1 fps) | **−44,5** | 45,0 → 0,5 | nur Messung | einmal | Globale Schalter mit teurem Neuaufbau nie pro Bild oder pro Zweitansicht umschalten |
 
 ## 6. Messumgebungen
+- **Unreal 5.9 Nanite:** Wald, 4K DLAA, RTX 5090
+- **Unreal Engine 5.9:** Wald, 4K DLAA, RTX 5090, leere Welt (nur Gelände), Messung der Leitung boden699 treppe_r1
+- **Unreal Engine 5.9:** ohne Spiel: 2.300 Weltpunkte am echten Shader-Zwischencode gezählt (Wald, Wiese, zwei Straßen, Westkarte zufällig)
+- **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor, 840 Weltpunkte x 12 Ausgabewerte bitgleich, jede Lage mit eigener Prüffarbe; Wirkung im Spiel offen
+- **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor; im Spiel ungeprüft
+- **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps
 - **Unreal Engine 5.9.0:** offene Waldwelt, 144-Hz-Bildschirm, 4K, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 1920 × 1080, mit Fernansicht, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung (fps_vor_sol / fps_sol)
