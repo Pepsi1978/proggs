@@ -27,7 +27,7 @@ Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 383 Tausend Token.
 | Kennung | Inhalt | Abschnitte | Tausend Token | Datei |
 |---|---|---|---|---|
 | fab-megascans-und-freie-inhalte | Fab, Megascans, Megaplants und freie Inhalte: Kosten, Lizenz, Assetliste Nordwald und See | 12 | 5 | best-practices/gaming/fab-megascans-und-freie-inhalte.md |
-| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 13 | best-practices/gaming/fps-datenbank.md |
+| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 14 | best-practices/gaming/fps-datenbank.md |
 | fps-tests-leitfaden | fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern | 10 | 4 | best-practices/gaming/fps-tests-leitfaden.md |
 | gebaeude-westschweden-blender-unreal | Gebäude: Häuser in Westschweden bauen (Blender, Unreal) | 6 | 3 | best-practices/gaming/gebaeude-westschweden-blender-unreal.md |
 | bauen-regelwerk | Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9) | 22 | 11 | best-practices/gaming/naturwelt-bauen-regelwerk.md |
