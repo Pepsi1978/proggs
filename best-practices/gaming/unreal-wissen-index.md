@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 384 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 880 Abschnitte in 41 Dateien, zusammen rund 385 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -13,14 +13,14 @@ Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 384 Tausend Token.
 | **Bildruhe: Flackern, Krisseln, Schlieren** | Bild flackert, rauscht, zieht nach oder ist unscharf | 19, 23, 38, 37, 53, 54, 56, 57, 70, 72, 86, 88, 127 | bildqualitaet, flackern-und-flimmern |
 | **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110, 125, 126, 137, 138, 144, 145, 146, 147, 149, 150, 151, 152 | fab-megascans-und-freie-inhalte, fps-datenbank, fps-tests-leitfaden, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
 | **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123, 125, 129, 131, 148, 151 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, fernsicht-und-kameraeffekte, leistung-wald-100fps |
-| **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141, 146, 150, 151, 153 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, leistung-wald-100fps, regelbare-welt |
+| **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141, 146, 150, 151, 153 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, bodenplatten-kachelspeicher, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63, 123, 138 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94, 136 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
 | **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120, 123, 130, 132, 142 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, boden-und-gras-guenstig, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
 | **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89, 101, 109, 115, 130 | wind-und-bewegung |
 | **Gebäude und Ortschaften** | Häuser, Straßen, Innenräume | 104 | gebaeude-westschweden-blender-unreal |
 | **Klang** | Naturklänge, Motor, Schritte, Stimmen | 36, 124, 131, 139 | geraeusche, klangsynthese, spuren-lose-dinge-stossklang |
-| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121, 125, 129, 133, 134, 139, 140, 142, 151 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
+| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121, 125, 129, 133, 134, 139, 140, 142, 151 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, bodenplatten-kachelspeicher, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
 | **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46, 102, 103, 127, 128, 132, 142 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
 
 ## Dateien
@@ -51,6 +51,7 @@ Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 384 Tausend Token.
 | bildqualitaet | Bildqualität: ruhig, weich und scharf zugleich (Unreal Engine 5.9.0, 4K, RTX 5090) | 25 | 8 | best-practices/gaming/unreal-bildqualitaet.md |
 | boden-streu-und-wald | Unreal: 3D-Boden mit Nanite-Verschiebung, Bodenstreu und Massenwald | 25 | 14 | best-practices/gaming/unreal-boden-streu-und-wald.md |
 | boden-und-gras-guenstig | Boden und Gras mit wenig Rechenzeit darstellen: Verfahren mit Messzahlen | 9 | 5 | best-practices/gaming/unreal-boden-und-gras-guenstig.md |
+| bodenplatten-kachelspeicher | Bodenplatten: fertig gemischter Boden aus dem Kachelspeicher (Runtime Virtual Texture) in Unrea | 6 | 1 | best-practices/gaming/unreal-bodenplatten-kachelspeicher.md |
 | drohne-und-spielaufnahme | Unreal: Kameradrohne im Spiel und Videoaufnahme aus dem laufenden Spiel (Stand 27.12.2026 11:39 | 5 | 1 | best-practices/gaming/unreal-drohne-und-spielaufnahme.md |
 | engine | Unreal Engine 5.9: Best Practices | 14 | 6 | best-practices/gaming/unreal-engine.md |
 | fahrzeug-rallye-realismus | Autos, Rallye-Gefühl und Schotterstraßen auf Spitzenniveau (Unreal Engine 5.9) | 33 | 10 | best-practices/gaming/unreal-fahrzeug-rallye-realismus.md |
