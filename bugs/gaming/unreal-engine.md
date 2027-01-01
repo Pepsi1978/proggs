@@ -1023,3 +1023,18 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 136. Nasser Fels wird bei Regen heller statt dunkler (Bildpaar, 01.01.2027)
 **Ursache:** geringe Rauheit auf großer Fläche spiegelt den hellen Himmel, obwohl die Farbe dunkler gerechnet wird. **Abhilfe:** nasser, poröser Stein bekommt Rauheit 0,42 bis 0,66, nur stehendes Wasser wird glatt; Moos und Waldboden verlieren den Glanz ganz. fps unverändert.
+
+## 137. Bildrate im echten Spiel ein Drittel niedriger als im Testlauf (Verdacht, noch nicht bestätigt, 5.9.0, 01.01.2027)
+**Symptom:** am selben Ort 39 bis 46 echte fps im Testlauf, 18 bis 28 beim Spielen. **Verdacht am Quelltext:** Der Startparameter `-fullscreen` erzwingt exklusives Vollbild und überstimmt die Einstellung „Ohne Fensterrand“; eine frühere Einzelmessung zeigte 47,5 statt 36,0 fps ohne Fensterrand. **Prüfen:** beide Arten am selben Ort vergleichen, dann `-ForceDPCVars=r.FullScreenMode=1`. **Merke:** Testlauf und echtes Spiel müssen mit denselben Startparametern laufen, sonst vergleicht man zwei verschiedene Programme.
+
+## 138. Bugwelle im Wasserstoff kaum sichtbar, aber teuer (gemessen, 01.01.2027)
+**Symptom:** Spur aus einer Formel je Bildpunkt kostete 2,7 fps bei 1 m/s und 8,5 fps bei 2 m/s und war kaum zu sehen. **Ursache:** Kurze Wellen gehen im Bildpunktfilter verloren, der Rest verschwindet unter den Kräuseln der Wasserfläche. **Abhilfe (vorbereitet, im Spiel noch offen):** Spur im Hintergrund in eine kleine Karte (256²) zeichnen und im Stoff einmal lesen; die Befehle des Wellenknotens sanken von 12.091 auf 7.840. **Merke:** Erst Sichtbarkeit und Kosten messen, bis dahin bleibt der Schalter auf 0.
+
+## 139. Asphalt sieht aus wie Sandbeton, obwohl echte Asphalt-Scans geladen sind (am Bild, 01.01.2027)
+**Ursache:** Alle neun Lagen des Texturstapels stammten aus einem Kiesweg-Scan, der Ersatz vom Anfang war nie ausgetauscht worden. **Abhilfe:** Herkunft jeder Lage im Packprotokoll festhalten und prüfen; Wiederholung messen (Autokorrelation: sichtbar ab etwa 0,25, ruhig unter 0,13) und entkacheln; Weißspitzen begrenzen. **Merke:** Wirkt Grau zu warm, zuerst die Lichtfarbe mit einer neutralen Graukarte messen: Hier kamen 39 Stufen Rot über Blau vom Mittagslicht, nicht vom Belag.
+
+## 140. Rundstrecke: zuerst im vorhandenen Wegenetz suchen, dann bauen (01.01.2027)
+Eine geplante Panoramarunde hätte 7,8 km neue Bergstraße, Brücken und Geländeumbau gebraucht. Die Suche im Wegenetz fand eine geschlossene Runde von 34 km ohne einen Meter Neubau; nötig waren nur Navigation, Wegweiser und Haltepunkte. **Merke:** Vor jedem Straßenbau das Netz als Graph auf geschlossene Runden mit Blickpunkten prüfen.
+
+## 141. Echte Markennamen in Texturen vor dem Verkauf (01.01.2027)
+Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** Ersatztexturen als eigenes Einbaupaket nur für die Verkaufsfassung, die private Fassung bleibt unverändert; die Liste der betroffenen Texturen gehört in die Freigabeprüfung. **Merke:** Jede Textur mit Schrift beim Einbau mit Herkunft und Recht vermerken, das nachträgliche Absuchen der ganzen Karte kostet mehr.
