@@ -28,5 +28,11 @@ Stand 01.01.2027. Maßgeblich für Aufbau, Start und Erweiterung. Was hier nicht
 ## Ablauf bei Änderungen am System
 1. Vorschlag mit Paket, Probe und Ansatz (günstiges Modell). 2. Einstufung einfach oder schwierig; schwierig sind Starten und Beenden von Programmen, Kontingent- und Kostenregeln, Löschen, Sicherung, mehrere Dateien, unsicherer Ansatz. 3. Schwieriges prüft ein leistungsfähigerer Agent: bestätigt, geändert verlangt oder abgelehnt. Er baut nicht selbst ein. 4. Die Leitung lässt genau das geprüfte Paket einbauen (Prüfsumme). 5. Selbsttest sofort, Vergleich nach 24 Stunden, sonst Rückweg.
 
+## Wirtschaftlichkeit, Neues und Löschen
+- Jeder Wächter hat Kosten: eigene Rechenzeit, Token seines Modells und die Token, die seine Meldungen bei der Leitung verbrauchen. Alle zusammen höchstens 5 % der Wochenkontingente.
+- Reihenfolge: Programm ohne KI, dann kostenlose Modelle, dann das günstigste bezahlte Modell. Eine KI im Dauerlauf nur mit belegtem Nutzen.
+- Die Wächterpflege schlägt auch Neues vor, wenn Bedarf belegt ist, vor allem für wiederkehrende Handgriffe der Leitung: höchstens ein Vorschlag je Tag, mit Bedarf, Kosten, Nutzen und Rückweg in Zahlen. Die Leitung prüft jeden Vorschlag, bevor gebaut wird.
+- Löschen, Abschalten und Zusammenlegen nie von selbst: nur als Vorschlag an den Auftraggeber, der als offene Frage im Morgenbericht steht, bis er antwortet.
+
 ## Erweitern
 Jeder neue Helfer, jedes Modell, jeder Wächter und jedes Werkzeug gilt erst als fertig, wenn: (a) er in der Übersicht steht, (b) Start und Selbsttest geregelt sind, (c) eine Zeile in diesem Handbuch seine Aufgabe und Regel nennt, (d) die projektneutrale Fassung hier im Ordner liegt, (e) die Lehre dazu eingetragen ist. Der Lehrenwächter vergleicht täglich die laufenden Teile mit diesem Handbuch und meldet, was fehlt.
