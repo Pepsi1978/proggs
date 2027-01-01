@@ -2984,5 +2984,22 @@
   "stand": "einstellung",
   "beleg": "runde_boden.log kd730s",
   "nr": 177
+ },
+ {
+  "bereich": "Bäume",
+  "massnahme": "Bäume samt Schatten jenseits von 60 oder 90 m stillstellen (Menüzeile „Bäume bewegen sich bis“): Straße 51,8 gegen 52,4 und 53,5, Seeufer 53,8 gegen 54,2 und 54,0 fps",
+  "prinzip": "Erst nachzählen, was sich überhaupt noch bewegt: Jenseits von 60 m waren es nur 3.167 von 1,64 Mio. Bäumen, die übrigen ruhten längst über die Bildgröße",
+  "vorher": 51.8,
+  "nachher": 52.4,
+  "gewinn": 0.0,
+  "bild": "gleich",
+  "stand": "ohne wirkung",
+  "sicher": "mehrfach",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, Bodenplatten ab 2 m",
+  "datum": "01.01.2027",
+  "beleg": "runde_echt.log film_echt",
+  "nr": 178
  }
 ]

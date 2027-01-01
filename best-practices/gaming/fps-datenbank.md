@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 21:24 Uhr · 177 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 22:09 Uhr · 178 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -196,6 +196,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 171 | Schatten | Acht Feinregler der virtuellen Schatten (Projektion nebenher, Projektion 75 Prozent, ohne Verschiebung, ohne Grobseiten, 8 Strahlen, Empfängermaske, HZB vorab, gröbere Schattenform) | **+0,0** | 34,5 → 34,5 | gleich | mehrfach | Ist die Schattenzeit an die Zahl der schattenwerfenden Bäume gebunden, bringen Schärfe- und Strahlenregler nichts; Projektion nebenher war sogar 0,4 ms langsamer |
 | 172 | Licht | Laub ohne Spiegelstrahlen, Strahlenwelt 150 statt 300 m, Rückmeldung der Strahlen, Spiegelung nebenher | **+0,0** | 34,6 → 34,7 | gleich | mehrfach | Im dichten Wald sind Spiegelungen ein kleiner Posten; erst Posten messen, dann Regler suchen |
 | 175 | Schatten | Waldweg: ferne Baumgruppen werfen ab 500, 250, 120 oder 60 m keinen Schatten (nur ganze Zellen von rund 2 km abschaltbar, deshalb untere Grenze) | **+0,0** | 34,6 → 34,5 | nur Messung | einmal | Schattenweite je Bauteil greift nicht, wenn Bäume in riesigen Zellen zusammengefasst sind; erst nachzählen, wie viele Bauteile die Grenze wirklich trifft |
+| 178 | Bäume | Bäume samt Schatten jenseits von 60 oder 90 m stillstellen (Menüzeile „Bäume bewegen sich bis“): Straße 51,8 gegen 52,4 und 53,5, Seeufer 53,8 gegen 54,2 und 54,0 fps | **+0,0** | 51,8 → 52,4 | gleich | mehrfach | Erst nachzählen, was sich überhaupt noch bewegt: Jenseits von 60 m waren es nur 3.167 von 1,64 Mio. Bäumen, die übrigen ruhten längst über die Bildgröße |
 | 75 | Schatten | Sonne anhalten, damit zwischengespeicherte Schatten halten (Fahrt 60 km/h, je 3: 33,2/32,8/33,2 gegen 34,9/30,8/33,2) | **−0,1** | 33,1 → 33,0 | gleich | mehrfach | Das Festhalten einer einzelnen Störquelle reicht nicht, solange Wind oder Bewegung den Speicher weiter leeren |
 | 76 | Schatten | Windbewegung im Sonnenschatten abschalten — Fehlkonfiguration als vermeintlicher Abstand (Schalter 0 gegen 100/2000/5000, Stand: 40,6/40,6 gegen 40,4/40,8 · 40,7/40,9 · 40,9/39,2) | **−0,1** | 40,6 → 40,5 | gleich | mehrfach | Vor einer Messreihe die Bedeutung jedes Schalters im Quelltext und seine Wirkung am Zielposten prüfen |
 | 96 | Pflanzen | Maskenweite 30 m für Bäume an vier Orten (2 Läufe: −0,51 und −0,05 fps; 0/4 Orte bestätigt, extreme Unruhe 9,5–13,0 fps danach) | **−0,3** |  | gleich | mehrfach | Einzelumstellungen im laufenden Betrieb können starke Nachwirkungen erzeugen und unbestätigte Werte liefern |
@@ -217,6 +218,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9.0:** leere Welt, nur Gelände, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps
 - **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
+- **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, Bodenplatten ab 2 m
 - **Unreal Engine 5.9.0:** offene Waldwelt, 144-Hz-Bildschirm, 4K, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 1920 × 1080, mit Fernansicht, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung
