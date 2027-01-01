@@ -41,6 +41,8 @@
 
 ## 3. Zahlen richtig deuten
 
+- **Immer die Zeit der Grafikkarte nehmen, nicht die Bildzeit** (bestätigt 01.01.2027): Eine leere Testwelt hängt an der Bildbegrenzung des Bildschirms, und Nebenlast auf dem Prozessor verlängert einzelne Bilder. Nur mit der Grafikkartenzeit stimmen zwei Läufe überein (0,02 ms) und teilen die Stufen den Gesamtpreis richtig auf. fps daraus: 1000 / (Grafikkartenzeit + fester Abstand, hier 0,37 ms).
+- **Nachsehen kostet oft mehr als Zeichnen** (gezählt 01.01.2027): In einem Boden mit 21 Schichten waren je Bildpunkt nur 2,6 Fotos aktiv, aber 12 bis 13 Datenkarten wurden gelesen (71 bis 79 % der Zugriffe). Die Zahl sichtbarer Schichten zu begrenzen, sparte höchstens 2,8 %; das Nachsehen vorzurechnen, ist der Hebel.
 - **Einzelpreise addieren sich nicht.** Ohne Bäume sieht man mehr Boden, und der kostet wieder. Darum je Ebene vier Zahlen nebeneinander: allein, früh aufgebaut, spät aufgebaut, ausgeblendet. Was sich wirklich sparen lässt, sagt das Ausblenden aus der vollen Welt.
 - **„Ganz aus“ ist die Obergrenze,** nie das Ziel. Sie sagt nur, wo sich Nachdenken lohnt.
 - **Kleine Posten liegen lassen,** solange ein großer offen ist. Beispiel Wald [M, zwei Durchgänge, 4K, Grundwert 35,6 fps]: ohne Bodenstoff +6,9; Bewegung des Grases aus +6,8; ohne Sonne +3,2; Bodenrelief aus +2,6; ohne Bäume +2,6; Himmel, Nebel, Wolken je rund +1; Sträucher, Steine, Häuser, Fahrzeuge und Tiere ohne messbaren Unterschied.
