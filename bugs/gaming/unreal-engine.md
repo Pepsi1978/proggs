@@ -1038,3 +1038,6 @@ Eine geplante Panoramarunde hätte 7,8 km neue Bergstraße, Brücken und Geländ
 
 ## 141. Echte Markennamen in Texturen vor dem Verkauf (01.01.2027)
 Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** Ersatztexturen als eigenes Einbaupaket nur für die Verkaufsfassung, die private Fassung bleibt unverändert; die Liste der betroffenen Texturen gehört in die Freigabeprüfung. **Merke:** Jede Textur mit Schrift beim Einbau mit Herkunft und Recht vermerken, das nachträgliche Absuchen der ganzen Karte kostet mehr.
+
+## 142. Eingleisige Bahn nach Fahrplan: erst der ganze Tag als Rechnung, dann der Einbau (01.01.2027)
+**Falle:** Ein neues Gleisstück sieht im Plan richtig aus, aber Züge treffen sich erst nach Stunden an einer Weiche oder eine Schranke öffnet zu früh. **Abhilfe:** vor dem Einbau einen ganzen Spieltag ohne Spiel durchrechnen, auch mit anderer Tageslänge: keine zwei Züge im selben Block, Block erst frei, wenn das Zugende ihn verlassen hat, jede Schranke schließt rechtzeitig. Hier: drei Tageslängen, 0 Doppelbelegungen, 74 Schließungen und 74 Öffnungen; zwei Zusatzfahrten mussten 90 Sekunden früher starten. **Merke:** Hinweise eines zweiten Modells am Code widerlegen lassen, von sieben waren zwei falsch. Ein Einbauskript muss die echten Projektpfade abweisen, solange es nur in der Kopie laufen soll.
