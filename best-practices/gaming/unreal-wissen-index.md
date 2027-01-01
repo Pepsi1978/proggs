@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 383 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 384 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -220,6 +220,6 @@ Stand 01.01.2027. 874 Abschnitte in 40 Dateien, zusammen rund 383 Tausend Token.
 - 148 · Gras: Windgrenze der Engine schneidet auch die Lage ab, nicht nur den Wind (Quelltext, 5.9.0, 01.01.2027) (Z. 1060–1062)
 - 149 · Ein Rücksprung im Custom-Knoten hält den teuren Farbteil in der Rasterung (gemessen, 5.9.0, 01.01.2027) (Z. 1063–1065)
 - 150 · Runtime Virtual Texture bleibt leer, Boden in der Ferne schwarz (gemessen und Quelltext, 5.9.0, 01.01.202 (Z. 1066–1068)
-- 151 · Gras und Kleinpflanzen fehlen nach Bodenbau oder Speichern der Karte: Graskarten leer oder mit falschen H (Z. 1069–1088)
-- 152 · Befehle und Regler, die es gar nicht gibt oder die im laufenden Spiel nichts tun (gemessen, 5.9.0, 01.01. (Z. 1089–1095)
-- 153 · Rechner stürzt beim Beenden des Testspiels ab: Bild weg, dann reagiert nichts mehr (erlebt, 5.9.0, Treibe (Z. 1096–1109)
+- 151 · Gras und Kleinpflanzen fehlen nach Bodenbau oder Speichern der Karte: Graskarten leer oder mit falschen H (Z. 1069–1090)
+- 152 · Befehle und Regler, die es gar nicht gibt oder die im laufenden Spiel nichts tun (gemessen, 5.9.0, 01.01. (Z. 1091–1097)
+- 153 · Rechner stürzt beim Beenden des Testspiels ab: Bild weg, dann reagiert nichts mehr (erlebt, 5.9.0, Treibe (Z. 1098–1111)
