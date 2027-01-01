@@ -12,6 +12,7 @@ Stand 01.01.2027. Maßgeblich für Aufbau, Start und Erweiterung. Was hier nicht
 | Modell-Leiter | günstigstes nachweislich gutes Modell zuerst | feste Zuweisungen des Auftraggebers stehen darüber |
 | Aufnahmeprüfung | jedes neue Modell löst Aufgaben in drei Schwierigkeiten | bis dahin „Probezeit“ |
 | Aufgabenpool | passende Arbeit für freie Modelle, jede zehnte Aufgabe eine Stufe schwerer | Ergebnisse nie ungeprüft übernehmen |
+| Aufgabenleiter | jedes Modell hat je Fähigkeit eine Stufe; Misserfolg heißt zu schwer, also eine Stufe leichter | gesperrt erst unter der leichtesten Stufe; Aufstieg nur an Aufgaben mit bekannter Lösung |
 | Prüfkette | Maschine, dann günstiger Widerleger, dann Leitung | Spielcode immer voll prüfen |
 | Platzregler | Zahl gleichzeitiger Anfragen je Modell und Anbieter | zählt brauchbare Antworten je Minute, Absage nimmt einen Platz weg |
 | Kontingentwächter | Punktlandung bei 100 % zur Zurücksetzung, vergibt Vorräte | nie über das Kontingent, nie ungefragt Kosten |
