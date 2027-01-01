@@ -19,3 +19,4 @@
 13. **Vorflug vor jeder langen Reihe:** jeden neuen Befehl auf leerer Karte ausführen, Ausgangslage herstellen, einen Zustand mit Foto proben, Rückfallwege prüfen. Blöcke kurz halten, jeder Schritt einzeln wiederholbar. Ausführlich: Abschnitt 6b.
 
 - **Gras vor jeder Messung beweisen:** zwei Fotos je Ort, mit und ohne `ShowFlag.InstancedGrass 0`, an mindestens drei Orten; unter 5 % Unterschied gilt keine Messung. Fehlt Gras: Schnelllösung in bugs/gaming/unreal-engine.md Nr. 151 (Werkzeuge/unreal-graskarten). Erlebt am 01.01.2027: rund zwei Stunden Messungen ohne Gras verworfen.
+- **Bewegtes nie mit Einzelfotos abnehmen:** Wind, wandernde Schatten, Flimmern, Nachladen und Übergänge zeigt nur ein Film oder eine dichte Bildfolge, vorher und nachher nebeneinander. In Unreal: Zeitlupe (set_global_time_dilation 0,08), dichte Aufnahmen, daraus ein Film in normalem Tempo. Fotos nur für Ruhendes (Schärfe, Farbe, fehlende Dinge).
