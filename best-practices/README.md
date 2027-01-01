@@ -122,6 +122,7 @@ best-practices/
 
 Sachwissen und Bausteine, jeweils mit Kurzcheck vorn und eigener `-kurzcheck.md`. Einstieg: [`unreal-engine.md`](gaming/unreal-engine.md).
 
+- **[Zielhardware der Spieler](gaming/zielhardware-spieler.md): vor jeder Verkaufsversion lesen.** Verbreitete Grafikkarten und Prozessoren (Intel, AMD, NVIDIA), mittlere Karte und mittlerer Prozessor, Optimierungsanker, Höchstwerte je Bild und neun Richtlinien.
 - **[fps-Tests, Leitfaden](gaming/fps-tests-leitfaden.md): vor jeder Leistungssuche lesen.** Testplan in sieben Stufen (Ausblenden, Aufbauen, Menge, Licht, Tageszeit, Wetter, Bewegung), richtige Deutung, Zwischenbilder, typische Messfehler; gilt für jedes Spiel.
 - **[fps-Datenbank](gaming/fps-datenbank.md): was wie viele Bilder brachte.** Jede ausprobierte Maßnahme in großen 3D-Welten mit echten fps vorher und nachher, Bildurteil und Prinzip für jede Engine, auch Fehlschläge.
 - **[Natur bauen, Regelwerk](gaming/naturwelt-bauen-regelwerk.md): zuerst lesen.** Reihenfolge, Abwechslung, Fels, Ufer, Häuser, Licht, typische Anfangsfehler und Prüfliste aus einem ganzen Projekt.
