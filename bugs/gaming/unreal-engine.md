@@ -940,8 +940,26 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 ## 108. Als behoben gemeldet, aber die Teile liegen elf Meter unter der Erde (selbst erlebt, 01.01.2027)
 **Symptom:** Der nachgezogene Haussockel ist im Spiel nicht zu sehen, die Lücke bleibt. **Ursache:** 82 Zusatzteile wurden ohne die Lage des Hauses gesetzt und landeten am Kartenursprung rund 11 m unter dem Gelände; die Erfolgsmeldung zählte nur die gesetzten Teile. **Abhilfe:** Nach jedem Setzen die Weltlage stichprobenartig gegen das Ziel prüfen (Abstand unter 1 m) und den Ort im Spiel ansehen. Besser die Form im Netz selbst ändern als Teile danebenzustellen.
 
-## 109. Importierte Bauteile stehen spiegelverkehrt (am Netz bewiesen, 01.01.2027; Einbau offen)
+## 109. Importierte Bauteile stehen spiegelverkehrt (am Netz bewiesen, 01.01.2027; eingebaut und im Spiel gesehen)
 **Symptom:** Leitplanken zeigen mit den Pfosten zur Fahrbahn, das fiel bei 1.360 Teilen niemandem auf. **Ursache:** Der FBX-Import spiegelt die y-Achse; bei fast symmetrischen Teilen sieht man es kaum. **Abhilfe:** Jeder Import bekommt ein Prüfteil mit eindeutiger Seite (Pfeil oder Schrift), und die Seite wird gegen die Fahrbahn gerechnet.
 
 ## 110. 57 GB Arbeitsspeicher, davon nur rund 20 GB Spiel (selbst gemessen, 5.9.0, 01.01.2027)
 **Symptom:** Das Spiel belegt direkt nach dem Laden 55 GB, beim Fahren kaum mehr. **Ursache (gemessen und vermutet):** memreport zählt rund 20 GB Spielinhalte (24.776 bewegte Baumbauteile 4,9 GB, Skelettnetze 3,2 GB, Kollision 1,2 GB, Landschaft 1,1 GB); der Rest gehört vermutlich zur ungekochten Entwicklerumgebung (Quelldaten der Netze, Shader, Editor). **Lehre:** Speicherziele für Käufer nie an der ungekochten Fassung messen, früh eine gepackte Fassung bauen.
+
+## 111. Neuer Wert im Quelltext bleibt wirkungslos, weil eine Wertedatei ihn überschreibt (bewiesen, 01.01.2027)
+**Symptom:** Die Höchstgeschwindigkeit steht in der Kopfdatei auf dem neuen Wert, im Spiel gilt der alte. **Ursache:** Beim Start liest das Spiel eine Textdatei mit denselben Namen und setzt die Vorgabe zurück auf den alten Stand; auch Menü- und Hinweistexte trugen die alte Zahl. **Abhilfe:** Vor jeder Wertänderung den NAMEN des Werts und die ZAHL in Quelltext, Wertedateien (samt Unterordnern), Tabellen und Texten suchen. Gilt erst als erledigt, wenn es im Spiel gemessen ist.
+
+## 112. Importskript setzt den Grundstoff zurück, die Verformung im Stoff fällt still aus (bewiesen, 01.01.2027)
+**Symptom:** Eine Angelrute, die sich im Stoff biegen soll, kippt plötzlich als starrer Stab; zwischen Bau und Fehler liegen Tage. **Ursache:** Das Importskript der Modelle hängt bei jedem Lauf alle Instanzen wieder an den allgemeinen Grundstoff; der Biegestoff liegt danach unbenutzt daneben. Eine zweite Rechnung (Schnur) nahm weiter die gebogene Form an und lag 17 cm daneben. **Abhilfe:** Sonderstoffe im Quelltext fest anbinden oder im Importskript ausnehmen; Verformung und alles, was ihr folgt, aus EINER Funktion rechnen; nach jedem Import prüfen, welche Instanzen ihren Grundstoff gewechselt haben.
+
+## 113. „Material references too many MaterialParameterCollections“ bricht eine Sammelübersetzung ab (5.9.0, 01.01.2027)
+**Symptom:** Beim Neuübersetzen aller Stoffe einer Materialfunktion scheitert einer, das Skript hält an. **Ursache:** Ein Stoff darf höchstens zwei Parametersammlungen lesen; betroffen war ein verwaister Fehlversuch, auf den nichts mehr verwies. **Abhilfe:** `get_materials_referencing_function` nennt auch Waisen: Verweise prüfen, Waisen überspringen, und nie speichern, bevor ALLE übersetzt sind (dann bleibt der alte Stand heil).
+
+## 114. „imports must be at the top level of the script“ (Python über den MCP-Weg, 5.9, 01.01.2027)
+**Symptom:** Ein Einbauskript wird abgelehnt, lokal lief es. **Ursache:** `import` in `try`, `if` oder einer Funktion ist dort verboten. **Abhilfe:** `importlib` oben einbinden und `importlib.import_module("unreal")` an der Stelle aufrufen. Vor dem Einreihen in eine lange Kette mit `ast` prüfen, ob jeder Import oben steht.
+
+## 115. Ein Schalter reicht nicht als Beleg, dass etwas „nichts kostet“ (01.01.2027, Gegenprobe offen)
+**Symptom:** `ShowFlag.InstancedStaticMeshes 0` und `ShowFlag.SkeletalMeshes 0` brachten im dichten Wald nur 0,4 bis 0,6 fps. **Verdacht:** Nicht jeder Schalter greift bei Nanite-Teilen und ihren Schatten. **Regel:** Zu jeder Obergrenze gehört ein Foto mit abgeschaltetem Teil; ohne Foto ist die Zahl nur ein Hinweis.
+
+## 116. Aufbau eines Sammeleinbaus: erzeugte Dateien nie von Hand ändern (eigener Fehler, 01.01.2027)
+**Symptom:** Eine Feinabstimmung in der vorbereiteten Datei war nach dem nächsten Trockenlauf weg. **Ursache:** Der Trockenlauf erzeugt die Dateien jedes Mal neu aus Original und Textersetzungen. **Abhilfe:** Immer die Ersetzungsvorschrift ändern, danach im Ergebnis nachsehen, ob die Änderung drinsteht.
