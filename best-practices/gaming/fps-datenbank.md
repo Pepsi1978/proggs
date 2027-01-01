@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 22:37 Uhr · 179 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 22:41 Uhr · 181 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -29,12 +29,14 @@
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
 |---:|---|---|---:|---|---|---|---|
 | 173 | Boden | Leere Welt, nur Gelände: fertig gemischter Boden aus dem Kachelspeicher ab 4 m (ab 15 m 64,3, ab 8 m 75,8 fps) · MEDIANWERTE mit zu kleinem Plattenvorrat, echter Durchschnitt rund 3 bis 4 fps niedriger | **+37,3** | 55,0 → 92,3 | gleich | einmal | Auf freiem Boden ist die Mischung der größte Posten: einmal je Kachel rechnen statt je Bildpunkt und Bild bringt dort fast zwei Drittel mehr Bilder |
+| 180 | Boden | Bergland, Gipfel mit weitem Blick: eigener Bodenspeicher, Platten ab 2 m, Vorrat 560 MB; schlechtestes 1 % von 23 auf 58 fps | **+36,3** | 27,5 → 63,8 | gleich | mehrfach | Wo freier Boden das Bild füllt und wenig Bäume stehen, ist der Boden fast die ganze Rechnung: dort bringen Platten mehr als das Doppelte |
 | 62 | Auflösung | Renderauflösung vermutlich 50 % statt 100 % (frühe Einzelmessung einer einzelnen Lage; genaue Stufe unsicher) | **+32,0** | 46,0 → 78,0 | sichtbar | einmal | Weniger Bildpunkte sparen bei füllratenbegrenzten Szenen stark, kosten aber sichtbare Schärfe |
 | 105 | Gras | Alte Grasstoffe nach dem Einbruch durch T659 zurückgetauscht (Wald) | **+23,2** | 14,5 → 37,7 | sichtbar | einmal | Bei unerklärtem Einbruch nach einem Bodenumbau zuerst den geteilten Grasstoff isoliert zurücktauschen |
 | 68 | Schatten | Sonnenschatten unter dem Horizont (−2°) aus und Mondschatten bei Scheinwerferfahrt ganz aus (nachts, Cockpit) | **+20,0** | 20,0 → 40,0 | kaum | einmal | Unsichtbare oder von stärkeren Lampen überdeckte Schattenquellen abschalten |
 | 42 | Auflösung | DLSS „Leistung“ statt voller Auflösung | **+19,4** |  | kaum | einmal | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
 | 61 | Auflösung | DLSS „Leistung“ statt voller Auflösung (DLAA; 37 → 55 fps) | **+18,0** | 37,0 → 55,0 | kaum | einmal | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
 | 41 | Auflösung | DLSS „Qualität“ statt voller Auflösung | **+13,3** |  | kaum | einmal | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
+| 181 | Boden | Straßenrand mit Gras: Platten ab 2 m, Vorrat 560 MB; schlechtestes 1 % von 28 auf 36 fps | **+13,2** | 35,8 → 49,0 | gleich | mehrfach | Mit ausreichendem Vorrat kommt der Gewinn im Durchschnitt voll an |
 | 58 | Auflösung | DLSS „Qualität“ statt voller Auflösung (Strecke vom 29.12.2026) | **+13,0** | 26,0 → 39,0 | kaum | einmal | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
 | 6 | Auflösung | DLSS „Qualität“ statt voller Auflösung (DLAA) | **+12,0** | 37,0 → 49,0 | kaum | mehrfach | Kleiner rechnen, mit Bildgedächtnis hochrechnen |
 | 63 | Ausgabe | Vollbild ohne Rahmen statt exklusivem Vollbild (löste 144-Hz-Taktbindung bei 36,0 fps) | **+11,5** | 36,0 → 47,5 | gleich | einmal | Eine erzwungene Taktbindung bei der Bildausgabe kann echte Bilder je Sekunde ohne Rechenlast deckeln |
@@ -221,6 +223,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, Bodenplatten ab 2 m
 - **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, Durchschnitt
+- **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
 - **Unreal Engine 5.9.0:** offene Waldwelt, 144-Hz-Bildschirm, 4K, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 1920 × 1080, mit Fernansicht, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung
@@ -259,3 +262,4 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9.0:** offene Waldwelt, rund 1,7 Mio. Bäume, Nachmittag 15:30 Uhr, heiter, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 35,6 fps; abwechselnd gemessen (T699)
 - **Unreal Engine 5.9.0:** offene Waldwelt, rund 1,7 Mio. Bäume, laufende Tageszeit, 4K mit DLAA, RTX 5090, ungepackte Fassung
 - **Unreal Engine 5.9.0:** offene Waldwelt, überteuerte Grasfassung T659, 4K mit DLAA, RTX 5090, ungepackte Fassung
+- **Unreal Engine 5.9.0:** offenes Bergland, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt

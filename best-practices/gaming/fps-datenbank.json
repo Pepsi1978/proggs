@@ -3018,5 +3018,39 @@
   "datum": "01.01.2027",
   "beleg": "runde_platten.log pv9w, pv4w",
   "nr": 179
+ },
+ {
+  "bereich": "Boden",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "datum": "01.01.2027",
+  "bild": "gleich",
+  "stand": "einstellung",
+  "massnahme": "Bergland, Gipfel mit weitem Blick: eigener Bodenspeicher, Platten ab 2 m, Vorrat 560 MB; schlechtestes 1 % von 23 auf 58 fps",
+  "prinzip": "Wo freier Boden das Bild füllt und wenig Bäume stehen, ist der Boden fast die ganze Rechnung: dort bringen Platten mehr als das Doppelte",
+  "vorher": 27.5,
+  "nachher": 63.8,
+  "gewinn": 36.3,
+  "sicher": "mehrfach",
+  "umgebung": "offenes Bergland, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt",
+  "beleg": "runde_platten.log bg_gipfel",
+  "nr": 180
+ },
+ {
+  "bereich": "Boden",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "datum": "01.01.2027",
+  "bild": "gleich",
+  "stand": "einstellung",
+  "massnahme": "Straßenrand mit Gras: Platten ab 2 m, Vorrat 560 MB; schlechtestes 1 % von 28 auf 36 fps",
+  "prinzip": "Mit ausreichendem Vorrat kommt der Gewinn im Durchschnitt voll an",
+  "vorher": 35.8,
+  "nachher": 49.0,
+  "gewinn": 13.2,
+  "sicher": "mehrfach",
+  "umgebung": "offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt",
+  "beleg": "runde_platten.log pv9s",
+  "nr": 181
  }
 ]

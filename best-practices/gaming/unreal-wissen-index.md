@@ -27,7 +27,7 @@ Stand 01.01.2027. 880 Abschnitte in 41 Dateien, zusammen rund 386 Tausend Token.
 | Kennung | Inhalt | Abschnitte | Tausend Token | Datei |
 |---|---|---|---|---|
 | fab-megascans-und-freie-inhalte | Fab, Megascans, Megaplants und freie Inhalte: Kosten, Lizenz, Assetliste Nordwald und See | 12 | 5 | best-practices/gaming/fab-megascans-und-freie-inhalte.md |
-| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 14 | best-practices/gaming/fps-datenbank.md |
+| fps-datenbank | fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt | 7 | 15 | best-practices/gaming/fps-datenbank.md |
 | fps-tests-leitfaden | fps-Tests: Leitfaden zum Finden und Beheben von Leistungsfressern | 10 | 4 | best-practices/gaming/fps-tests-leitfaden.md |
 | gebaeude-westschweden-blender-unreal | Gebäude: Häuser in Westschweden bauen (Blender, Unreal) | 6 | 3 | best-practices/gaming/gebaeude-westschweden-blender-unreal.md |
 | bauen-regelwerk | Natur bauen: Regelwerk aus einem ganzen Projekt (Unreal Engine 5.9) | 22 | 11 | best-practices/gaming/naturwelt-bauen-regelwerk.md |
@@ -51,7 +51,7 @@ Stand 01.01.2027. 880 Abschnitte in 41 Dateien, zusammen rund 386 Tausend Token.
 | bildqualitaet | Bildqualität: ruhig, weich und scharf zugleich (Unreal Engine 5.9.0, 4K, RTX 5090) | 25 | 8 | best-practices/gaming/unreal-bildqualitaet.md |
 | boden-streu-und-wald | Unreal: 3D-Boden mit Nanite-Verschiebung, Bodenstreu und Massenwald | 25 | 14 | best-practices/gaming/unreal-boden-streu-und-wald.md |
 | boden-und-gras-guenstig | Boden und Gras mit wenig Rechenzeit darstellen: Verfahren mit Messzahlen | 9 | 5 | best-practices/gaming/unreal-boden-und-gras-guenstig.md |
-| bodenplatten-kachelspeicher | Bodenplatten: fertig gemischter Boden aus dem Kachelspeicher (Runtime Virtual Texture) in Unrea | 6 | 1 | best-practices/gaming/unreal-bodenplatten-kachelspeicher.md |
+| bodenplatten-kachelspeicher | Bodenplatten: fertig gemischter Boden aus dem Kachelspeicher (Runtime Virtual Texture) in Unrea | 6 | 2 | best-practices/gaming/unreal-bodenplatten-kachelspeicher.md |
 | drohne-und-spielaufnahme | Unreal: Kameradrohne im Spiel und Videoaufnahme aus dem laufenden Spiel (Stand 27.12.2026 11:39 | 5 | 1 | best-practices/gaming/unreal-drohne-und-spielaufnahme.md |
 | engine | Unreal Engine 5.9: Best Practices | 14 | 6 | best-practices/gaming/unreal-engine.md |
 | fahrzeug-rallye-realismus | Autos, Rallye-Gefühl und Schotterstraßen auf Spitzenniveau (Unreal Engine 5.9) | 33 | 10 | best-practices/gaming/unreal-fahrzeug-rallye-realismus.md |
