@@ -1,5 +1,5 @@
 # Wissensindex: 3D-Spiele in Unreal (von selbst erzeugt, nicht von Hand ändern)
-Stand 01.01.2027. 870 Abschnitte in 40 Dateien, zusammen rund 380 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
+Stand 01.01.2027. 871 Abschnitte in 40 Dateien, zusammen rund 381 Tausend Token. **Die Sammlung nie ganz einlesen; hier genügen die ersten 30 Zeilen.**
 
 ## So findest du etwas
  1. Unten das Thema ansehen: Gibt es etwas zu deiner Aufgabe?
@@ -12,15 +12,15 @@ Stand 01.01.2027. 870 Abschnitte in 40 Dateien, zusammen rund 380 Tausend Token.
 | **Licht, Schatten, Schwarzes** | Etwas ist zu dunkel, zu hell, schwarz oder wirft falsche Schatten | 14, 16, 26, 29, 31, 33, 42, 44, 49, 71, 72, 76, 77, 78, 80, 82, 84, 87, 90, 103, 124, 135, 150 | wetter-licht-himmel, wolken |
 | **Bildruhe: Flackern, Krisseln, Schlieren** | Bild flackert, rauscht, zieht nach oder ist unscharf | 19, 23, 38, 37, 53, 54, 56, 57, 70, 72, 86, 88, 127 | bildqualitaet, flackern-und-flimmern |
 | **Bildrate und Ruckler** | Mehr fps, Ruckler finden, richtig messen | 2, 18, 23, 30, 43, 49, 52, 55, 62, 70, 71, 73, 75, 81, 86, 87, 89, 93, 100, 101, 105, 106, 110, 125, 126, 137, 138, 144, 145, 146, 147, 149, 150 | fab-megascans-und-freie-inhalte, fps-datenbank, fps-tests-leitfaden, agentenmanagement-und-leistung, fernsteuerung-mcp-python-sprache, leistung-wald-100fps, weltbau-leistung-und-stabilitaet |
-| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123, 125, 129, 131, 148 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, fernsicht-und-kameraeffekte, leistung-wald-100fps |
-| **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141, 146, 150 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, leistung-wald-100fps, regelbare-welt |
+| **Pflanzen, Wald, Gras** | Natur setzen, beleuchten, bewegen | 6, 11, 12, 15, 24, 27, 34, 41, 51, 55, 63, 66, 76, 77, 79, 86, 90, 100, 115, 117, 123, 125, 129, 131, 148, 151 | fab-megascans-und-freie-inhalte, geraeusche, mountainbike-naturtrails, pilze-suedskandinavien, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, fernsicht-und-kameraeffekte, leistung-wald-100fps |
+| **Boden, Fels, Landschaft** | Gelände, Wege, Bodenstoffe, Texturschärfe | 6, 12, 13, 17, 24, 26, 33, 34, 38, 42, 48, 55, 63, 65, 66, 68, 83, 85, 87, 88, 100, 105, 114, 118, 125, 127, 129, 132, 133, 136, 140, 141, 146, 150, 151 | mountainbike-naturtrails, waldboden-und-vegetation-schweden, wind-und-bewegung, boden-streu-und-wald, boden-und-gras-guenstig, leistung-wald-100fps, regelbare-welt |
 | **Wasser und Ufer** | Seen, Bäche, Spiegelung, Unterwasser | 8, 9, 23, 63, 123, 138 | fab-megascans-und-freie-inhalte, geraeusche, schaum-und-gischt, see-wasser-und-wellen, seegrund, unterwasser-schwimmen-boot-fische, waldboden-und-vegetation-schweden |
 | **Himmel, Wolken, Wetter, Jahreszeit** | Wolken, Wetter, Tageszeiten | 9, 19, 33, 13, 43, 51, 82, 83, 85, 94, 136 | geraeusche, wetter-licht-himmel, wettersystem, regelbare-welt, wolken |
 | **Autos, Fahrrad, Boote, Physik** | Fahrzeuge, Fahrgefühl, Zusammenstöße, Spiegel | 12, 13, 19, 21, 22, 28, 36, 39, 41, 68, 76, 78, 79, 81, 83, 86, 91, 98, 99, 103, 106, 109, 120, 123, 130, 132, 142 | see-wasser-und-wellen, unterwasser-schwimmen-boot-fische, bildqualitaet, boden-und-gras-guenstig, fahrzeug-rallye-realismus, fahrzeug-rallye-und-staub |
 | **Menschen, Tiere, Animation** | Figuren, Haare, Kleidung, Tiere | 9, 40, 43, 44, 73, 84, 89, 101, 109, 115, 130 | wind-und-bewegung |
 | **Gebäude und Ortschaften** | Häuser, Straßen, Innenräume | 104 | gebaeude-westschweden-blender-unreal |
 | **Klang** | Naturklänge, Motor, Schritte, Stimmen | 36, 124, 131, 139 | geraeusche, klangsynthese, spuren-lose-dinge-stossklang |
-| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121, 125, 129, 133, 134, 139, 140, 142 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
+| **Einlesen, Bauen, Editor, Abstürze** | Import, Skripte, Abstürze, Laden, Speicher | 2, 7, 8, 9, 10, 13, 14, 16, 17, 18, 24, 25, 26, 30, 31, 32, 33, 34, 37, 44, 48, 50, 53, 54, 58, 63, 65, 73, 74, 78, 102, 109, 110, 112, 114, 116, 117, 118, 121, 125, 129, 133, 134, 139, 140, 142, 151 | gebaeude-westschweden-blender-unreal, bauen-regelwerk, mountainbike-naturtrails, 3d-welt-lernmomente, fernsteuerung-mcp-python-sprache, weltbau-leistung-und-stabilitaet |
 | **Vorgehen, Prüfen, KI-Helfer** | Reihenfolge, Abnahme, Realismus, Arbeit mit Helfern | 6, 31, 34, 45, 46, 102, 103, 127, 128, 132, 142 | bauen-regelwerk, realismus-suedskandinavien, agentenmanagement-und-leistung, fahrzeug-rallye-realismus, regelbare-welt, wolken |
 
 ## Dateien
@@ -65,7 +65,7 @@ Stand 01.01.2027. 870 Abschnitte in 40 Dateien, zusammen rund 380 Tausend Token.
 | strassen-und-schotter | Straßen und Schotter in Renn- und Freilandspielen (Unreal Engine 5.9) | 9 | 3 | best-practices/gaming/unreal-strassen-und-schotter.md |
 | weltbau-leistung-und-stabilitaet | Unreal: Weltbau-Ablauf, Leistung, Rechnernutzung und Absturzschutz | 30 | 17 | best-practices/gaming/unreal-weltbau-leistung-und-stabilitaet.md |
 | wolken | Volumenwolken in Unreal Engine 5.9: realistisch für jedes Wetter | 55 | 14 | best-practices/gaming/unreal-wolken.md |
-| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 152 | 65 | bugs/gaming/unreal-engine.md |
+| engine | Unreal Engine 5.8/5.9: Bugs und Fallen | 153 | 65 | bugs/gaming/unreal-engine.md |
 
 ## Bekannte Fehler und ihre Lösung (bugs/gaming/unreal-engine.md)
 - 1 · Version und Installation (Z. 7–15)
@@ -220,3 +220,4 @@ Stand 01.01.2027. 870 Abschnitte in 40 Dateien, zusammen rund 380 Tausend Token.
 - 148 · Gras: Windgrenze der Engine schneidet auch die Lage ab, nicht nur den Wind (Quelltext, 5.9.0, 01.01.2027) (Z. 1060–1062)
 - 149 · Ein Rücksprung im Custom-Knoten hält den teuren Farbteil in der Rasterung (gemessen, 5.9.0, 01.01.2027) (Z. 1063–1065)
 - 150 · Runtime Virtual Texture bleibt leer, Boden in der Ferne schwarz (gemessen und Quelltext, 5.9.0, 01.01.202 (Z. 1066–1068)
+- 151 · Nach jedem Bodenbau sind die Graskarten ungültig: Gras und Kleinpflanzen fehlen still (erlebt, 5.9.0, 01. (Z. 1069–1074)

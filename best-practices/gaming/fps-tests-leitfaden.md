@@ -91,6 +91,8 @@
 6. **Nach dem Start des Editors auf die Dateiliste warten** (Asset Registry, `wait_for_completion`), bevor ein Skript Dateien sucht: Direkt nach dem Start fehlte sonst ein Foto, das es längst gibt.
 7. **Rückfallwege mitprüfen.** Scheitert ein Teil, muss der Ersatzweg allein lauffähig sein; ein nie geprüfter Ersatzweg ließ den ganzen Bau platzen.
 
+8. **Ist die Welt vollständig?** Erstes Foto mit einem älteren Bild desselben Ortes vergleichen. Nach einem Bodenbau fehlten Gras und Kleinpflanzen still; eine Stunde Messungen war dafür ungültig (Graskarten neu rechnen, Nr. 151 in `bugs/gaming/unreal-engine.md`).
+
 **Ablauf so bauen, dass nichts verloren geht:**
 
 - Jeder Schritt ist einzeln wiederholbar (Schrittnummer als Angabe) und schreibt sein Ergebnis sofort. Nach einem Halt geht es dort weiter, nicht von vorn.

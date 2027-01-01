@@ -46,6 +46,7 @@ Gegenstück Bugs: `bugs/gaming/unreal-engine.md`.
 - Unter flachen Dingen (Teller, Zeltboden, Boote, Terrassen) Wölbung ausschalten und Pflanzen aussparen. [E: Lager]
 - Kleinteile **nie** in Hausmodelle einbauen (Regentonne, Holzstapel, Bank): Am Hang schweben sie. Einzeln setzen und auf den Boden stellen. [E: Fehler gesehen]
 - Abschlussprüfung für jede Welt: Abstand Unterkante zu Boden, Boden innerhalb des Rauminhalts, Pflanzen im Umriss. [V]
+- **Nach jedem Bodenbau die Graskarten neu rechnen und die Karte speichern,** sonst fehlen Gras und Kleinpflanzen still (Ablauf: `bugs/gaming/unreal-engine.md` Nr. 151). [gemessen]
 - Graskarten haben rund 2 m Raster. Schmale Streifen (Mahd, Pfade) je Halm im Material über den Abstand lösen. [Rechnung]
 
 ## 4. Fels
