@@ -60,6 +60,7 @@
 3. Jede Lösung mit Rückweg einbauen, einzeln, nie mehrere zugleich messen.
 4. Aussehen am Bild in voller Größe vergleichen, an mindestens sechs Orten. Die Bildqualität bleibt gleich oder kommt auf dasselbe Niveau zurück.
 5. Nachmessen wie vorher. Kein belegter Gewinn: zurückbauen, Ergebnis trotzdem aufschreiben.
+6. **Jedes Ergebnis in die [fps-Datenbank](fps-datenbank.md) eintragen,** auch +1 fps und auch Fehlschläge, mit dem Prinzip in Worten, die für jede Engine gelten (`Werkzeuge/fps-datenbank/fps_db.py neu …`). In einer neuen Engine zuerst dort nachsehen und die großen Gewinne mit gleichem Bild nachprüfen.
 
 ## 6. Typische Fehler
 
