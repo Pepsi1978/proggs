@@ -1087,7 +1087,7 @@ Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** 
 
 **Ursache: OFFEN.** Belegt ist nur, dass der Grafiktreiber beim Freigeben der Karte hängen blieb. Unbewiesene Kandidaten: Treiberfehler; zu knappe Spannung (Undervolting) beim Sprung von Volllast auf Leerlauf.
 
-**Nachtrag 19:00 Uhr, weiterer Kandidat:** Die Karte war mit PCIe x8 statt x16 angebunden (nvidia-smi und Windows, im Leerlauf UND unter Last; am 31.12. erst x4, nach dem Umbau x16). Eine wechselnde Breite spricht für einen unsicheren Kontakt und gehört vor Treiber und Spannung geprüft. Ein Zusammenhang mit dem Absturz ist NICHT bewiesen (keine WHEA-Meldung). Befehl: `nvidia-smi --query-gpu=pcie.link.width.current,pcie.link.gen.current --format=csv`; die Generation fällt im Leerlauf auf 1, das ist normal.
+**Nachtrag 18:50 Uhr, weiterer Kandidat:** Die Karte war mit PCIe x8 statt x16 angebunden (nvidia-smi und Windows, im Leerlauf UND unter Last; am 31.12. erst x4, nach dem Umbau x16). Eine wechselnde Breite spricht für einen unsicheren Kontakt und gehört vor Treiber und Spannung geprüft. Ein Zusammenhang mit dem Absturz ist NICHT bewiesen (keine WHEA-Meldung). Befehl: `nvidia-smi --query-gpu=pcie.link.width.current,pcie.link.gen.current --format=csv`; die Generation fällt im Leerlauf auf 1, das ist normal.
 
 **So prüft man es:** zuerst Systemprotokoll (nvlddmkm, Kernel-Power 41, WER 1001) und die eigene Messreihe zu Speicher und Temperatur, erst dann über Arbeitsspeicher reden. Tritt es erneut auf: Uhrzeit mit dem Ende des Testspiels vergleichen und je Versuch nur EINE Sache ändern (Treiber oder Spannung).
 
