@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 19:55 Uhr · 167 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 20:26 Uhr · 172 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -22,6 +22,7 @@
 | 7 | Schatten | Sonnenschatten-Auflösung für Nahes um eine halbe Stufe gröber | **+1,6** |  | gleich | mehrfach | Schattenkarten nur so fein wie nötig |
 | 8 | Schatten | Weicher Sonnenschatten nach dem neuen Verfahren der Engine (5.9) | **+1,4** |  | gleich | einmal | Neue Schattenverfahren der Engine nach jedem Versionswechsel vergleichen |
 | 9 | Boden | Feinheit der Bodendreiecke 3 statt 2 Bildpunkte | **+1,4** |  | kaum | einmal | Dreiecke nicht feiner als mehrere Bildpunkte |
+| 170 | Gras | Böenwind aus wandernder Böenkarte statt altem Grasbewegungs-Code, bei 2, 5 und 9 m/s (zwölf Vergleiche, zwölfmal schneller, im Mittel 0,8 ms; Bewegung im Film noch nicht abgenommen) | **+0,8** | 33,7 → 34,5 | gleich | mehrfach | Eine gemeinsame Böenkarte abtasten statt je Halm mehrere Rauschfunktionen zu rechnen |
 | 98 | Pflanzen | Große Pflanzen- und Steinbauteile (1–4 km) in kleine Zellen rund um den Spieler aufgeteilt (Bildspeicher 10,5 → 3–5 GB, Videospeicher 22,9 → 19,3 GB, Bildrate gleich) | **+0,0** |  | gleich | einmal | Riesige Sammelgruppen halten alle Texturen in voller Schärfe fest; kleine Zellen sparen stark Grafikspeicher |
 
 ## 2. Gemessen und als Einstellung wählbar
@@ -39,6 +40,7 @@
 | 67 | Schatten | Sonnenschatten unter dem Horizont (−2°) aus und Mondschatten eine Stufe gröber (nachts, Cockpit; Sonne 10 ms + Mond 13–15 ms) | **+11,0** | 20,0 → 31,0 | gleich | einmal | Unsichtbare Schattenquellen unter dem Horizont ganz abschalten und schwaches Nachtlicht gröber beschatten |
 | 71 | Schatten | Lokale Schattenkarten zwei Stufen gröber (Auflösungs-Versatz 2 statt 0/1) bei Lagerfeuer und Scheinwerfern zusammen | **+8,0** | 27,0 → 35,0 | gleich | einmal | Bei mehreren gleichzeitigen Schattenlichtern summiert sich die Ersparnis gröberer Schattenkarten stark |
 | 64 | Ausgabe | Latenz-Steuerung im exklusiven Vollbild ausschalten (36,0 → 43,0 bis 46,0 fps) | **+7,0** | 36,0 → 43,0 | gleich | einmal | Ein Eingriff in den Ausgabemodus kann bei Taktbindung Wartezeiten erzeugen statt sie zu senken |
+| 169 | Boden | Fertig gemischten Boden aus dem Kachelspeicher ab 4 m, im Stand und beim Umsehen | **+5,1** | 34,5 → 39,5 | gleich | mehrfach | Je näher die Grenze, desto mehr Bodenpunkte fallen weg; Nahaufnahme prüfen, Kachelauflösung begrenzt die Schärfe vor den Füßen |
 | 46 | Spiegel | Rückspiegel auf halben Takt gesenkt (Takt 0,5 statt 1,0; 3 Durchgänge: 43,4/42,0/39,1; schlechteste 5 % unverändert bei 33 fps) | **+4,1** | 37,4 → 41,5 | sichtbar | mehrfach | Selteneres Neuzeichnen zweiter Ansichten spart sofort Rechenzeit, wirkt aber ruckeliger |
 | 59 | Auflösung | Sonnenschatten eine halbe Stufe gröber zusätzlich zu DLSS „Qualität“ (gesamt 26 → 42 fps) | **+3,0** | 39,0 → 42,0 | kaum | einmal | Kombination aus kleinerer Rechenauflösung und gröberen Schattenkarten |
 | 60 | Auflösung | DLSS „Ausgewogen“ statt DLSS „Qualität“ (gegen volle Auflösung 37 → 52 fps; 1,3 ms Unterschied) | **+3,0** | 49,0 → 52,0 | kaum | einmal | Unterhalb einer gewissen Rechenauflösung bremsen Geometrie und feste Grundlast statt Bildpunkte |
@@ -46,6 +48,7 @@
 | 70 | Schatten | Lokale Schattenkarten zwei Stufen gröber (Auflösungs-Versatz 2 statt 0/1) bei Nacht am Steuer | **+2,6** | 41,0 → 43,6 | gleich | einmal | Schattenkarten von Fahrzeugscheinwerfern nicht feiner rechnen als sichtbar |
 | 72 | Schatten | Neues Weichschatten-Verfahren mit erweitertem Halbschatten (Radius 64, Faktor 600, 32 Proben) statt bisherigem Verfahren | **+2,5** |  | gleich | einmal | Gleich weiche Schatten durch abgestimmte Filtergrenzen günstiger berechnen |
 | 128 | Gemischt | Vier Kartenschalter kombiniert: Wolken (−0,31 ms), Strahlen 8×4 (−0,24 ms), Bodenfein (−0,24 ms) u. a. (Bergfahrt 2.200–4.200 m, 50 km/h) | **+1,9** | 52,3 → 54,2 | kaum | einmal | Mehrere kleine Kartenersparnisse addieren sich erst bei grafikkartenbegrenzter Fahrt zu spürbaren Bildern |
+| 168 | Boden | Fertig gemischten Boden aus dem Kachelspeicher (Runtime Virtual Texture) ab 8 m statt in jedem Bild neu, im Stand und beim Umsehen | **+1,9** | 34,5 → 36,4 | gleich | mehrfach | Teure Bodenmischung einmal je Kachel rechnen und wiederverwenden; unter dichtem Bewuchs bringt es weniger als auf freiem Boden |
 | 114 | Gras | Gras-Verformungsweite 40 m auf altem Gras (Wiese, ein Paar) | **+1,7** | 39,8 → 41,5 | gleich | einmal | Kürzere Reichweiten der Grasbewegung erhöhen den Gewinn, riskieren aber Gras auf nahen Wegen in der Ferne |
 | 113 | Gras | Gras-Verformungsweite 60 m auf altem Gras (Wiese, ein Paar) | **+1,4** | 39,5 → 40,9 | gleich | einmal | Bewegung und Bodenanpassung ferner Grashalme sparen |
 | 10 | Licht | Indirektes Licht eine Stufe gröber | **+1,2** |  | kaum | einmal | Streulicht in gröberem Raster, Glättung verdeckt es |
@@ -186,6 +189,8 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 132 | Himmel | Zahl der Wolkenproben von 4 auf 3 gesenkt (unter ±0,3 fps) | **+0,0** |  | gleich | einmal | Wenigere Abtastschritte bei schon sparsam eingestellten Wolken lohnen kaum |
 | 135 | Spiellogik | Tiermenge auf 0,7 statt 1,0 gesenkt (unter ±0,3 fps) | **+0,0** |  | gleich | einmal | Spielfiguren zu reduzieren hilft nicht, solange die Grafikkarte die Bildzeit begrenzt |
 | 164 | Boden, Überlagerung | Grenze auf die drei oder vier stärksten Bodenfotos je Stelle (geprüft, nicht gebaut) | **+0,0** |  | nur Messung | einmal | Wenn viele Schichten sich an einer Stelle überlagern, liegt es nahe, nur die stärksten zu rechnen. Zählt man vorher je Bildpunkt, zeigt sich, ob das lohnt: Hier sind im Mittel nur 2,6 Fotos aktiv; teuer ist das Nachsehen in 12 bis 13 Datenkarten, nicht die Zahl der Fotos. |
+| 171 | Schatten | Acht Feinregler der virtuellen Schatten (Projektion nebenher, Projektion 75 Prozent, ohne Verschiebung, ohne Grobseiten, 8 Strahlen, Empfängermaske, HZB vorab, gröbere Schattenform) | **+0,0** | 34,5 → 34,5 | gleich | mehrfach | Ist die Schattenzeit an die Zahl der schattenwerfenden Bäume gebunden, bringen Schärfe- und Strahlenregler nichts; Projektion nebenher war sogar 0,4 ms langsamer |
+| 172 | Licht | Laub ohne Spiegelstrahlen, Strahlenwelt 150 statt 300 m, Rückmeldung der Strahlen, Spiegelung nebenher | **+0,0** | 34,6 → 34,7 | gleich | mehrfach | Im dichten Wald sind Spiegelungen ein kleiner Posten; erst Posten messen, dann Regler suchen |
 | 75 | Schatten | Sonne anhalten, damit zwischengespeicherte Schatten halten (Fahrt 60 km/h, je 3: 33,2/32,8/33,2 gegen 34,9/30,8/33,2) | **−0,1** | 33,1 → 33,0 | gleich | mehrfach | Das Festhalten einer einzelnen Störquelle reicht nicht, solange Wind oder Bewegung den Speicher weiter leeren |
 | 76 | Schatten | Windbewegung im Sonnenschatten abschalten — Fehlkonfiguration als vermeintlicher Abstand (Schalter 0 gegen 100/2000/5000, Stand: 40,6/40,6 gegen 40,4/40,8 · 40,7/40,9 · 40,9/39,2) | **−0,1** | 40,6 → 40,5 | gleich | mehrfach | Vor einer Messreihe die Bedeutung jedes Schalters im Quelltext und seine Wirkung am Zielposten prüfen |
 | 96 | Pflanzen | Maskenweite 30 m für Bäume an vier Orten (2 Läufe: −0,51 und −0,05 fps; 0/4 Orte bestätigt, extreme Unruhe 9,5–13,0 fps danach) | **−0,3** |  | gleich | mehrfach | Einzelumstellungen im laufenden Betrieb können starke Nachwirkungen erzeugen und unbestätigte Werte liefern |
@@ -205,6 +210,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor, 840 Weltpunkte x 12 Ausgabewerte bitgleich, jede Lage mit eigener Prüffarbe; Wirkung im Spiel offen
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor; im Spiel ungeprüft
 - **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps
+- **Unreal Engine 5.9.0:** offene Waldwelt mit vollem Gras, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** offene Waldwelt, 144-Hz-Bildschirm, 4K, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 1920 × 1080, mit Fernansicht, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung
