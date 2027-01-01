@@ -63,3 +63,10 @@ Fehlende unabhängige Messwerte sind kein Ausschluss, sondern Anlass für eine k
 - `codepruefung` **bestätigt**: 28 Python-Werkzeuge in 9 Minuten, 13 Funde, davon 11 nach unabhängiger Gegenprüfung echt und von Astra und Neon übersehen. Andere, bekannte Fehler fand Kimi dafür nicht: immer **zusätzlicher** Prüfer, nie der einzige.
 - `datenrechnung` **bestätigt**, auch ohne eigene Programme: Kimi liefert ein Skript, die Leitung liest und startet es. Lief beim ersten Mal und fand echte Planfehler. Schweregrade nachprüfen (sechs „kritische“ Punkte waren nur umgekehrte Zählrichtungen).
 - `bildkritik` **durchgefallen** (zweite Probe, Triebwerk einer Dampflok): drei richtige Bauteile mit 90 bis 95 Prozent Sicherheit als schwere Fehler gemeldet. Gesperrt lassen.
+
+## Nothelfer für besonders schwierige Fehler (Franks Regel vom 02.01.2027, dauerhaft, alle 3D-Projekte)
+- Erst wenn ein Fehler nach **drei** ernsthaften Lösungsversuchen noch offen ist, darf zusätzlich **ein** Helfer mit Claude Fable 5.2 (high) oder GPT-6.3 Astra (xhigh) darauf angesetzt werden.
+- Je Modell höchstens **drei Aufgaben in 24 Stunden**, jedes Mal eine andere Aufgabe.
+- Wahl: zuerst Fable. Ist bei Claude nur noch wenig Kontingent übrig und bei ChatGPT mehr, dann Astra.
+- Vor dem Start eintragen, das Programm lehnt Verstöße ab: `python -X utf8 Werkzeug/fable_nothelfer.py neu fable|astra "<Aufgabe>" "<Versuch 1>" "<Versuch 2>" "<Versuch 3>"`, nach der Abnahme `ergebnis`. Die Zahl steht jeden Morgen im Bericht.
+- Für normale Arbeit bleiben beide zu teuer.
