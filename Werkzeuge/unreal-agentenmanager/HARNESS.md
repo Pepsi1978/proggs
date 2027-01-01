@@ -1,0 +1,32 @@
+# Harness für große 3D-Projekte: Handbuch
+Stand 01.01.2027. Maßgeblich für Aufbau, Start und Erweiterung. Was hier nicht steht, gehört noch nicht zum Harness. Start in einem neuen Projekt über den Skill `unreal-3d-welt`.
+
+## Fünf Ziele, Rangfolge bei Konflikten
+1. Optik · 2. echte fps · 3. Kosten je brauchbarem Ergebnis · 4. richtiges Modell · 5. Tempo. Kein Ziel darf ein höheres verschlechtern.
+
+## Bestandteile
+| Teil | Aufgabe | Regel |
+|---|---|---|
+| Leitung | plant, prüft, entscheidet, lässt einbauen | stärkstes Alltagsmodell, hohe Denkstufe, immer genau eine |
+| Modellregister | kennt je Modell Aufgabenart, Schwierigkeit, Trefferquote, Kosten, Auftragsform | vor jedem Auftrag `waehle`, nach jeder Abnahme `urteil` |
+| Modell-Leiter | günstigstes nachweislich gutes Modell zuerst | feste Zuweisungen des Auftraggebers stehen darüber |
+| Aufnahmeprüfung | jedes neue Modell löst Aufgaben in drei Schwierigkeiten | bis dahin „Probezeit“ |
+| Aufgabenpool | passende Arbeit für freie Modelle, jede zehnte Aufgabe eine Stufe schwerer | Ergebnisse nie ungeprüft übernehmen |
+| Prüfkette | Maschine, dann günstiger Widerleger, dann Leitung | Spielcode immer voll prüfen |
+| Platzregler | Zahl gleichzeitiger Anfragen je Modell und Anbieter | zählt brauchbare Antworten je Minute, Absage nimmt einen Platz weg |
+| Kontingentwächter | Punktlandung bei 100 % zur Zurücksetzung, vergibt Vorräte | nie über das Kontingent, nie ungefragt Kosten |
+| Helferwächter | hängende, stumme, verwaiste Helfer | absichtliches Warten ist kein Fehler |
+| Rechner-, Kontext-, Sicherungswächter | Speicher, Platten, Gedächtnis der Leitung, Notizen | melden nur, was eine Handlung braucht |
+| Lehrenwächter | jede Lehre und jede Erweiterung des Harness steht im projektübergreifenden Wissen | siehe „Erweitern“ |
+| Wächterpflege | prüft täglich alle Wächter und Werkzeuge, bereitet Verbesserungen vor | siehe „Ablauf bei Änderungen“ |
+| Übersicht | zeigt jeden Agenten, jedes Modell mit echtem Anbieter, Wächter, Kontingente | Angaben aus den laufenden Programmen ablesen, keine zweite Liste von Hand |
+| Wissensspeicher | Lehren, fps-Datenbank, Zielhardware, Modellwissen | wandert in jedes neue Projekt mit, Projektdaten nicht |
+
+## Start
+1. Startprüfung (startet fehlende Wächter selbst) · 2. Kontingent-, Helfer-, Rechner-, Kontextwächter · 3. Warteschlangen für kostenlose Modelle und Partner · 4. Aufgabenpool · 5. Übersicht · 6. Mithören für Meldungen des Auftraggebers · 7. Regelprüfung alle 20 Minuten, Code-Review alle drei Stunden, Wächterpflege täglich nach der Vollsicherung.
+
+## Ablauf bei Änderungen am System
+1. Vorschlag mit Paket, Probe und Ansatz (günstiges Modell). 2. Einstufung einfach oder schwierig; schwierig sind Starten und Beenden von Programmen, Kontingent- und Kostenregeln, Löschen, Sicherung, mehrere Dateien, unsicherer Ansatz. 3. Schwieriges prüft ein leistungsfähigerer Agent: bestätigt, geändert verlangt oder abgelehnt. Er baut nicht selbst ein. 4. Die Leitung lässt genau das geprüfte Paket einbauen (Prüfsumme). 5. Selbsttest sofort, Vergleich nach 24 Stunden, sonst Rückweg.
+
+## Erweitern
+Jeder neue Helfer, jedes Modell, jeder Wächter und jedes Werkzeug gilt erst als fertig, wenn: (a) er in der Übersicht steht, (b) Start und Selbsttest geregelt sind, (c) eine Zeile in diesem Handbuch seine Aufgabe und Regel nennt, (d) die projektneutrale Fassung hier im Ordner liegt, (e) die Lehre dazu eingetragen ist. Der Lehrenwächter vergleicht täglich die laufenden Teile mit diesem Handbuch und meldet, was fehlt.
