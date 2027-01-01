@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 01.01.2027, 16:07 Uhr · 164 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 01.01.2027, 16:42 Uhr · 167 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -78,6 +78,7 @@
 | 160 | Pflanzen | Feste Graslage: alles, was je Pflanze fest ist (Höhe über dem Boden, Größe, verborgen), beim Setzen in die Lage der Pflanze schreiben; im Stoff bleibt nur der Wind; Verschiebung jenseits 6 bis 10 m ganz aus | offen |  | gleich | einmal | Der Übersetzer fasst gleiche Rechnung je Pflanze nicht zusammen: drei Ecken und zwei Bilder kosten genau das Sechsfache. Was je Pflanze fest ist, gehört darum in die Daten der Pflanze, nicht in den Stoff. Erst dann darf eine Entfernungsgrenze die Verschiebung abschalten, ohne dass etwas schwebt. |
 | 162 | Boden, Texturen | Normale und AO/Rauheit von zehn Bodenfotos in vier Bildstapel legen (je Auflösung einer): 55 Texturen im Bodenstoff werden 39 | offen |  | gleich | einmal | Ein Shader hat nur eine begrenzte Zahl von Texturplätzen. Gleich große, gleich komprimierte Bilder lassen sich als Stapel unter EINEM Platz führen; der Griff kostet dasselbe, der Videospeicher bleibt gleich, das Bild bitgleich. Das schafft Platz für einen Zwischenspeicher oder Sammelkarten, ohne ein Bild zu streichen. |
 | 163 | Boden, Zwischenspeicher | Fertige Bodenoberfläche ab einer einstellbaren Entfernung aus einem Kachelspeicher lesen (Laufzeit-Textur), näher die volle Rechnung; zur Laufzeit umschaltbar | offen |  | kaum | einmal | Ein vielschichtiger Boden wird je Bildpunkt in jedem Bild neu gemischt, obwohl er sich nicht ändert. Rechnet man ihn einmal in Kacheln und liest danach nur noch das Ergebnis, fallen je Bildpunkt fast alle Befehle und Datenkarten-Griffe weg. Veränderliches (Nässe, Spuren) bleibt außerhalb des Speichers. Der Nahbereich entscheidet: In Augenhöhe liegen rund vier Fünftel der Bodenpunkte näher als 15 m. |
+| 167 | Boden | Vorzeitige Rücksprünge aus dem Farbknoten nur im Farbdurchgang erlauben (Rasterung 32.705 auf 3.995 Befehle) | offen |  | gleich | einmal | Ein früher Rücksprung in einem gemeinsamen Knoten kann verhindern, dass der Übersetzer unbenutzte Teile in anderen Durchgängen entfernt: jeden Durchgang einzeln zählen, nicht nur die Farbe |
 
 ## 4. Obergrenzen: so viel kostet ein ganzer Bereich
 Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man bekommt.
@@ -122,6 +123,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 154 | Pflanzen | Grasverschiebung nur näher als 6 m (harte Grenze der Engine je Pflanze) | **+2,6** |  | sichtbar | einmal | Die Kosten der Verschiebung sitzen beim Färben fast ganz im Nahfeld (große Pflanzen im Bild), beim Formen verteilt bis in die Ferne. Eine Entfernungsgrenze holt darum vor allem das Formen. Ohne fest gesetzte Lage schweben oder versinken die Pflanzen jenseits der Grenze. |
 | 117 | Gras | Landschaftsgras ganz ausgeblendet (T14, Wald; Formen −1,89 ms, Stoffe +0,69 ms, Grafikzeit −1,56 ms; hoher Grunddrift) | **+2,4** | 38,9 → 41,3 | nur Messung | einmal | Ohne Gras wird mehr dahinterliegender Boden sichtbar und wieder gefärbt |
 | 142 | Boden | Bodenschicht „Säume zwischen den Bewuchsarten“ auf leerer Welt: 0,70 ms | **+2,4** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 166 | Menge | Nur die Hälfte aller Gegenstände sichtbar | **+2,4** | 31,5 → 33,9 | nur Messung | mehrfach | Die Zahl der Gegenstände ist bei Nanite selten der Hauptpreis: erst Oberflächen und Bewegung prüfen, dann ausdünnen |
 | 34 | Schatten | Nur die Sonnenschatten aus | **+2,3** |  | nur Messung | mehrfach | Schatten nur dort werfen, wo man sie sieht |
 | 94 | Pflanzen | Gras und gestreute Pflanzen zusammen ausgeblendet (Formen −1,90 ms, Stoffe +0,86 ms, Grafikzeit −1,41 ms; hoher Grunddrift) | **+2,2** | 38,9 → 41,1 | nur Messung | einmal | Einzelpreise überlappen stark, weil darunterliegender Boden sichtbar wird |
 | 121 | Gras | Landschaftsgras ganz ausgeblendet: Wiese (T685; Altstoff 42,5 → 44,7) | **+2,2** | 42,8 → 45,0 | nur Messung | einmal | Gras ist teuer: Dichte und Sichtweite zuerst prüfen |
@@ -131,6 +133,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 155 | Pflanzen | Grasverschiebung nur näher als 10 m | **+1,7** |  | sichtbar | einmal | wie bei 6 m; zwischen 6 und 10 m liegen noch 0,64 ms |
 | 19 | Himmel | Wolken aus (drei Orte) | **+1,6** |  | nur Messung | mehrfach | Wolken mit weniger Bildpunkten oder seltener rechnen |
 | 144 | Boden | Bodenschicht „Ausgefranste Übergänge“ auf leerer Welt: 0,50 ms | **+1,6** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
+| 165 | Licht und Schatten | Nur 75 % statt 100 % der Gegenstände sichtbar: Schattenkosten fallen von 1,9 auf 0,7 ms | **+1,5** | 31,5 → 33,0 | nur Messung | mehrfach | Schattenkosten wachsen nicht gleichmäßig mit der Menge: das letzte Viertel der Gegenstände kostet am meisten. Schattenwurf gezielt dort abschalten, wo man ihn nicht sieht |
 | 156 | Pflanzen | Grasverschiebung nur näher als 15 m | **+1,4** |  | sichtbar | einmal | wie bei 6 m |
 | 16 | Pflanzen | Alle Blattmasken aus | **+1,3** | 37,7 → 39,0 | nur Messung | mehrfach | Laub als echte Form statt als Bild mit Löchern |
 | 145 | Boden | Bodenschicht „Fels“ auf leerer Welt: 0,41 ms | **+1,3** |  | nur Messung | mehrfach | Bodenschichten einzeln messen, Mittel aus zwei Reihenfolgen; die Zeit der Grafikkarte nehmen |
@@ -204,7 +207,9 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps
 - **Unreal Engine 5.9.0:** offene Waldwelt, 144-Hz-Bildschirm, 4K, RTX 5090, ungepackte Fassung (30.12.2026)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 1920 × 1080, mit Fernansicht, RTX 5090, ungepackte Fassung (30.12.2026)
+- **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung (fps_vor_sol / fps_sol)
+- **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung, 15:30 Uhr
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung, starke Grunddrift 27,29 → 23,02 ms (T14)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K mit DLAA, RTX 5090, ungepackte Fassung, vier feste Orte (T13)
 - **Unreal Engine 5.9.0:** offene Waldwelt, 4K ohne Zwischenbilder, Fahrt, RTX 5090, ungepackte Fassung (29.12.2026)
