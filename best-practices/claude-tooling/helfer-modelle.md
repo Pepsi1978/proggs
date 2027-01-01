@@ -123,3 +123,16 @@ Stand: 31.12.2026, 00:29 Uhr. [M] selbst gemessen mit bekannter Lösung · [E] E
 - **Erlebt:** Ein günstiges Modell entwarf den Umbau eines Helferwächters gegen Fehlalarme. Ein stärkeres Modell prüfte gegen und lehnte ab: Der Umbau hätte echte Ausfälle verschluckt. Eine kleine Fassung, die nur die drei gefundenen Ursachen behebt, bestand danach 23 von 23 Proben.
 - **Regel:** Ein Programm ohne KI zählt, ein günstiges Modell fasst zusammen, ein starkes entwirft und entscheidet, ein zweites prüft gegen, ein günstiges baut das geprüfte Paket ein. Proben müssen auch echte Ausfälle enthalten, nicht nur die Fehlalarme.
 - **Wert der Helfer messen:** echte Token der Partner mal Preis des eigenen Modells, Prüfaufwand abziehen, ersetzte und zusätzliche Arbeit trennen. Ein Richtwert je Auftrag führt in die Irre: Eigene Aufträge kosteten im Median 9 Dollar Listenpreis, geschätzt war etwa 1 Dollar.
+
+## Nachtrag 01.01.2027, 21:18 Uhr: Internet-Recherche, fünf Modelle mit demselben Auftrag verglichen [M]
+Auftrag: Voraussetzungen von Intels Zwischenbild-Technik auf eigenen und fremden Grafikkarten, mit Widersprüchen, Unreal-Plugin, Lizenz und Messwerten. Alle mit eingebauter Websuche und höchster üblicher Stufe (GPT und Haiku xhigh, Kimi high).
+
+| Modell | Dauer | Kernfragen richtig | Auffällig |
+|---|---|---|---|
+| GPT-6.1 Terra | 134 s | alle | schnellste, knapp und sauber, Fassungen mit Datum; wichtigste Aussage nachgeprüft |
+| Kimi K3.2 Flash | rund 4 min | alle | **gründlichste:** Messwerte zur Zielkarte, offener Fehlerbericht zum Flackern, Menüverhalten bei Technikwechsel |
+| GPT-6 Luna | 398 s | alle | viele Praxisfehler mit Abhilfe, ältere Hardware sauber abgegrenzt |
+| Claude Sonnet 5.6 | 448 s | alle | gut, aber ohne Vorsprung vor den günstigeren |
+| Claude Haiku 5.5 | 313 s | teilweise | fand Plugin- und SDK-Fassung und die passende Engine-Version nicht, sagte das aber ehrlich |
+
+**Regel daraus:** Recherchen je nach freiem Kontingent an Terra, Luna oder Kimi geben (neutrale Themen zuerst an GLM 5.3, kostenlos); Sonnet nur, wenn diese nicht reichen; Haiku nur für leichte Nachfragen. Kernaussagen immer an der Herstellerseite nachprüfen. Start für GPT: `codex exec -m <modell> --effort xhigh -s read-only --web-search live` in einem leeren Ordner mit neutralem Auftrag. **Grenze:** ein Auftrag, ein Thema; weitere Recherchen mitzählen.
