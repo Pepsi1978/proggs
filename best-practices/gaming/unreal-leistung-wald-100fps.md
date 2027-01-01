@@ -51,3 +51,16 @@ Epic: Virtual Shadow Maps, Nanite Foliage, Lumen Performance Guide, Distance Fie
 - **Lösung:** 4 Aufnahmen je Sekunde mit Farbe, Tiefe und 12 % Rand; ein Stoff rechnet in jedem Bild die zwei jüngsten Aufnahmen auf Wagen- und Kopfbewegung um. Teile des eigenen Wagens fahren mit (sonst verschmieren sie), die zwei nächsten fremden Fahrzeuge werden mit ihrer eigenen Fahrt weitergeführt, Lücken zum Fluchtpunkt hin gefüllt. Höchstens eine Aufnahme je Bild, ein freies Bild dazwischen.
 - **Ergebnis:** Stand 36,4 auf 45,2, Fahrt mit 60 km/h 28,5 auf 32,7 echte fps, Bilder bei Tag, Dämmerung, Nacht mit Gegenlicht und in Fahrt gleich gut, das Glas etwas dunkler. Die schlechtesten 5 % steigen nur wenig, die Bildzeiten werden ungleicher.
 - **Übertragbar:** jede zweite Kameraansicht im Spiel (Überwachungsbild, Drohne, Zielfernrohr, Kartenbild).
+
+## Obergrenzen einzeln messen, dann kombiniert (Wald, 5.9.0, RTX 5090, 4K DLAA, 01.01.2027)
+| Weggelassen | echte fps |
+|---|---|
+| nichts | 37,7 |
+| alle Pflanzenmasken | 39,0 |
+| Bodenverschiebung (Nanite) | 39,6 |
+| ganze Verschiebung der Pflanzen (Wind und Bodenanschmiegen) | 42,2 |
+| Verschiebung und Masken | 46,7 |
+| alles Programmierbare (r.Nanite.ProgrammableRaster 0) | 52,0 |
+- Einzeln bringen die Hebel wenig, zusammen viel: Schon EIN programmierbarer Anteil hält den Stoff auf dem langsamen Rasterweg.
+- „Wind aus“ (WorldPositionOffsetDisableDistance 1) schaltet ALLES in der Verschiebung ab, auch Bodenanschmiegen und Mahd. Der reine Wind ist nach Befehlen höchstens die Hälfte (geschätzt).
+- Nanite rechnet die Verschiebung beim Färben je Bildpunkt sechsmal (drei Ecken, laufendes und voriges Bild). Was sich nie ändert, etwa die Anpassung an den Boden, gehört in die Lage der Instanz, nicht in den Stoff.

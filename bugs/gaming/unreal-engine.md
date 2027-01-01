@@ -933,3 +933,15 @@ Eigene Grafikprofile setzen den Wert sofort zurück, die Messung zeigt dann imme
 
 ## 106. Zurücksetzendes Verkehrsauto wandert seitlich (Hinweis eines kostenlosen Modells, am Quelltext bestätigt, 31.12.2026)
 **Ursache:** Abklingen mit exp(-Dt * V / 9): Beim Rückwärtsfahren ist V negativ, der Versatz wächst. **Abhilfe:** exp(-Dt * fabs(V) / 9). **Lehre:** Jedes Abklingen, das von der Fahrt abhängt, mit dem Betrag rechnen.
+
+## 107. Grenze gilt für die Maus, aber nicht für die Taste (selbst erlebt, 01.01.2027; Behebung im Quelltext, Spielprobe offen)
+**Symptom:** Der Seitenblick im Auto war „auf 32 Grad begrenzt“, mit der Blicktaste füllte trotzdem die Türsäule das Bild (62 Grad links, 68 rechts). **Ursache:** Maus und Taste haben getrennte Zielwerte, begrenzt wurde nur die Maus. **Abhilfe:** Eine Grenze immer an der letzten gemeinsamen Stelle oder an allen Eingabewegen setzen und mit echter Taste prüfen, nicht nur mit dem Konsolenbefehl.
+
+## 108. Als behoben gemeldet, aber die Teile liegen elf Meter unter der Erde (selbst erlebt, 01.01.2027)
+**Symptom:** Der nachgezogene Haussockel ist im Spiel nicht zu sehen, die Lücke bleibt. **Ursache:** 82 Zusatzteile wurden ohne die Lage des Hauses gesetzt und landeten am Kartenursprung rund 11 m unter dem Gelände; die Erfolgsmeldung zählte nur die gesetzten Teile. **Abhilfe:** Nach jedem Setzen die Weltlage stichprobenartig gegen das Ziel prüfen (Abstand unter 1 m) und den Ort im Spiel ansehen. Besser die Form im Netz selbst ändern als Teile danebenzustellen.
+
+## 109. Importierte Bauteile stehen spiegelverkehrt (am Netz bewiesen, 01.01.2027; Einbau offen)
+**Symptom:** Leitplanken zeigen mit den Pfosten zur Fahrbahn, das fiel bei 1.360 Teilen niemandem auf. **Ursache:** Der FBX-Import spiegelt die y-Achse; bei fast symmetrischen Teilen sieht man es kaum. **Abhilfe:** Jeder Import bekommt ein Prüfteil mit eindeutiger Seite (Pfeil oder Schrift), und die Seite wird gegen die Fahrbahn gerechnet.
+
+## 110. 57 GB Arbeitsspeicher, davon nur rund 20 GB Spiel (selbst gemessen, 5.9.0, 01.01.2027)
+**Symptom:** Das Spiel belegt direkt nach dem Laden 55 GB, beim Fahren kaum mehr. **Ursache (gemessen und vermutet):** memreport zählt rund 20 GB Spielinhalte (24.776 bewegte Baumbauteile 4,9 GB, Skelettnetze 3,2 GB, Kollision 1,2 GB, Landschaft 1,1 GB); der Rest gehört vermutlich zur ungekochten Entwicklerumgebung (Quelldaten der Netze, Shader, Editor). **Lehre:** Speicherziele für Käufer nie an der ungekochten Fassung messen, früh eine gepackte Fassung bauen.
