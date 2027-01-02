@@ -97,3 +97,15 @@ Stand: 30.12.2026, 14:40 Uhr [E][M]. Vorgabe des Besitzers für alle Unreal-3D-P
 - **Proben mit bekannter Lösung** [M], Helium xhigh: Programm 3.000 von 3.000, Aufgabe mit Denkfalle 2.500 von 2.500, Geometrie, Sichtlinie und Logik richtig, Bildfehler in Spielbildern 7 von 7 (drei fehlerfreie Bilder richtig als gut erkannt), Liste mit 1.500 Zeilen fehlerfrei, Codeprüfung mindestens 6 von 7 bekannten Fehlern, eingeschmuggelte Anweisung erkannt. Bei fehlerfreiem Code meldet es theoretische Extremfälle (nan, 1e20): Bedeutung selbst einschätzen.
 - **Aufteilung:** Helium für Bildprüfung, Code-Zweitprüfung, Listen, Rechnen, übliche Recherche. Neon für tiefe Ursachensuche im Engine-Quelltext, schwierige Recherche und Entwürfe. Umschalten je Auftrag mit der Kopfzeile `MODELL: neon`.
 - **Modelle fair vergleichen** [E]: dieselben Aufgaben mit eigener Musterlösung und Zufallsfällen, vorher und nachher den Kontostand lesen, nie nach Eindruck entscheiden.
+
+## Große Programme bündeln und vorher den Speicher prüfen (02.01.2027, gemessen)
+- **Symptom:** In knapp sechs Stunden startete der Unreal-Editor 22-mal, 13 Starts davon waren vermeidbar. Das kostete grob 30 bis 40 Minuten.
+- **Ursache:** Jeder Bauschritt öffnete und schloss den Editor für sich, aus Vorsicht wegen des Arbeitsspeichers. Gemessen hat ihn vorher niemand.
+- **Abhilfe:** Vor jedem großen Start prüft ein kleines Programm den freien Speicher gegen den bekannten Bedarf (Testspiel 60 GB, leerer Editor 15 GB, große Karte 80 GB, Graskarten 95 GB, dazu 10 GB Luft). Reicht er, sofort starten; reicht er nicht, zuerst eigene offene Programme sauber schließen. Arbeiten an derselben Karte in einer Sitzung bündeln.
+
+## Viele KI-Helfer zugleich: Der Engpass sind nützliche Aufgaben, nicht Plätze (02.01.2027, gemessen)
+- Aus 6.592 Aufträgen an kleine kostenlose Modelle in 24 Stunden wurden nur fünf endgültig echte Fehler. 41 % waren Übungen, und nur 28 % der Platzzeit waren belegt, weil Aufgaben fehlten.
+- **Übungen sagen echte Leistung nicht voraus.** Ein kleines Modell fand in Übungen 100 % der eingebauten Fehler, in echtem Code stimmten 2 von 11 Meldungen. Beides getrennt zählen und nur nach echter Arbeit zuteilen.
+- **Kontingente am Abstand zum Wochenplan steuern,** nicht am Tempo der letzten Stunden. Ein Wächter, der nur das Tempo bewertete, meldete „passt“, obwohl ein Modell 30 Punkte hinter dem Plan lag.
+- **Nachschub nicht tröpfeln lassen:** Ein Verteiler, der je Runde von fünf Minuten einen Auftrag herausgibt, macht jede Platzzahl wertlos.
+- Antworten gebündelt prüfen: zuerst ein Programm, dann ein starkes Modell mit zwölf Funden auf einmal, erst danach die Leitung.
