@@ -60,3 +60,10 @@ Ein fotorealistischer Boden mischt viele Lagen (Erde, Moos, Kies, Asphalt, Spure
 - **Falle Voraufruf:** `VirtualTextureMaterial.usf` ruft `CalcPixelMaterialInputs` auf, BEVOR die Weltposition gesetzt ist. Wer sich diesen Aufruf merkt, füllt jede Platte mit dem Boden vom Ort 0/0/0: überall glatt grau. Den ersten Aufruf mit Position 0 überspringen und nicht merken. Ein Vergleich „gleicher Ort“ statt eines Merkzeichens verhindert das Zusammenfassen durch den Übersetzer (390.000 Befehle).
 - **Falle Kopien des Stoffs:** Was eine Kopie hinter dem Merken noch einfärbt, fehlt den Platten, oder es wirkt im Übergang doppelt.
 - **Falle Eingangsname:** Der Eingang für die Stufenverschiebung heißt je nach Betriebsart „Mip Bias“ oder „Mip Level“, nicht `MipValue`; die Verbindung schlägt sonst still fehl.
+
+## Steilhang mit Platten glatt und zu hell (02.01.2027, Unreal 5.9, gemessen; Ursache gelesen und gerechnet)
+- **Symptom:** Auf einem 51-Grad-Grashang verschwindet mit Bodenplatten das Relief, der Hang wird rund doppelt so hell und der Hausschatten hart. Flacher Boden sieht gleich aus. In sechs Bildern reproduzierbar.
+- **Ursache:** Der Stoff arbeitet mit Normalen in Flächenrichtung (Tangentenraum). Der Ausgang `RuntimeVirtualTextureOutput.Normal` erwartet aber die **Weltnormale**. Ungedreht gespeichert steht jede Fläche für das Licht waagerecht. Auf flachem Boden fällt das nicht auf.
+- **Fix:** zwischen Normale und Plattenausgang einen `Transform` von Tangent nach World setzen, beim Lesen zurück; dazu eine Hangsperre (39 bis 45 Grad) wie beim großen Bodenstoff.
+- **Lohnt es sich überhaupt?** Vorher messen, was bremst. In unserer Kleinstadt mit leichtem Bodenstoff (9.554 statt 92.025 Shaderbefehle) bremst der Zeichenfaden: Platten bringen dort 0 fps und sind deshalb ausgeschaltet.
+- **Prüfregel:** Platten nie nur auf flachem Boden abnehmen. Immer ein Steilhang bei tiefer Sonne, mit und ohne Platten, gleiche Uhrzeit.
