@@ -7,4 +7,6 @@ import harness_start as h; h.time.sleep = lambda s: None
 h.verbinde(1, 'sitz-a'); h.verbinde(2, 'sitz-b'); assert h.melde_start('fremd') is None
 s, t, r = h.melde_start('sitz-a'); print(s); assert 'Harness 1 wurde gestartet: 2 von 3' in s and 'Mithören' in t and not r['fehlen']
 s, t, r = h.melde_start('sitz-b'); print(s); assert s.startswith('⚠ Harness 2') and 'Verteiler' in s
-h.verbinde(2, 'sitz-a'); assert h.harness_von('sitz-a') == '2'; print('BESTANDEN')
+h.verbinde(2, 'sitz-a'); assert h.harness_von('sitz-a') == '2'; assert h.weiter(dict(session_id='sitz-a', source='startup')) is None and h.weiter(dict(session_id='fremd', source='resume')) is None
+w = h.weiter(dict(session_id='sitz-b', source='resume'), 5); assert 'Harness 2' in w or 'noch nicht' in w; h.melde_start('sitz-b'); w = h.weiter(dict(session_id='sitz-b', source='resume'), 5); print(w[:150]); assert 'Harness 2 läuft nur teilweise' in w and 'keine Nachricht des Nutzers' in w
+import subprocess; q = subprocess.run([sys.executable, '-X', 'utf8', h.HIER + 'harness_start.py', 'weiter'], input=json.dumps(dict(session_id='sitz-b', source='resume')), capture_output=True, text=True, encoding='utf-8', env=dict(os.environ)); assert q.returncode == 2 and 'Harness 2' in q.stderr; print('BESTANDEN')
