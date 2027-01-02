@@ -97,7 +97,7 @@ object BioAbruf {
                 nachgefragt++
                 delay(NACHFRAGE_ABSTAND_MS)
                 // syncLastDays liefert ein Result und wirft nicht; null heißt hier allein: Wartezeit vorbei.
-                withTimeoutOrNull(frist - System.currentTimeMillis()) { BioModul.whoop.syncLastDays(3) } ?: break
+                withTimeoutOrNull(frist - System.currentTimeMillis()) { BioModul.whoop.syncLastDays(3) } ?: run { BioModul.whoop.zeitlimitVerbuchen(); null } ?: break
             }
             if (nachgefragt > 0) BioModul.abgleich.requestSync("Whoop: Schlaf nachgefragt")
         }

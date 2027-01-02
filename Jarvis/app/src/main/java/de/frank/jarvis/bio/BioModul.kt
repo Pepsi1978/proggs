@@ -66,14 +66,14 @@ object BioModul {
             .cache(Cache(File(app.cacheDir, "bio_http_cache"), 10L * 1024 * 1024))
             .connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
             .callTimeout(90, TimeUnit.SECONDS)
-            // Eine nach Netz- oder VPN-Wechsel tote HTTP/2-Verbindung fällt so nach Sekunden auf, nicht erst am Zeitlimit.
-            .pingInterval(10, TimeUnit.SECONDS)
             .build()
     }
     /** Whoop antwortet sonst in unter einer Sekunde. Zwei Versuche ([NetzWiederholung]) passen so ins Zeitlimit der Quelle (75 s). */
     private val whoopNetz by lazy {
         netz.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(WHOOP_ABRUF_S, TimeUnit.SECONDS).build()
+            .callTimeout(WHOOP_ABRUF_S, TimeUnit.SECONDS)
+            // Eine nach Netz- oder VPN-Wechsel tote HTTP/2-Verbindung fällt so nach Sekunden auf, nicht erst am Zeitlimit.
+            .pingInterval(10, TimeUnit.SECONDS).build()
     }
     const val WHOOP_ABRUF_S = 25L
     private fun retrofit(basis: String, client: OkHttpClient = netz) = Retrofit.Builder().baseUrl(basis).client(client)

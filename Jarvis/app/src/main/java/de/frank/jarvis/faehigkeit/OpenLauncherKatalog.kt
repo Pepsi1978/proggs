@@ -145,7 +145,7 @@ object OpenLauncherKatalog {
         val e = Einstellungen.get(context.applicationContext)
         fun lies(pfad: String): String {
             try {
-                return GithubAbfrage.abfragen(HTTP, "/repos/${e.repoName}/contents/$pfad?ref=main", e.githubToken, GithubAbfrage.ROH,
+                return GithubAbfrage.abfragen(HTTP, "/repos/${e.repoName}/contents/$pfad?ref=main", e.githubToken, GithubAbfrage.ROH, takt = null, // Ansicht: lieber gleich der letzte Stand als warten
                     // Abgelehnter Schlüssel: das öffentliche Angebot ohne Schlüssel lesen, den Schlüsselfehler aber melden.
                     ohneSchluessel = { f -> de.frank.jarvis.observability.Logbuch.fehler("OpenLauncher-Angebot: GitHub-Schlüssel", f, "ohne Schlüssel gelesen: $pfad") })
             } catch (f: GithubAbfrage.GithubFehler) {

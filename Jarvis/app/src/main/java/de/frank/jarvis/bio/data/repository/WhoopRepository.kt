@@ -78,6 +78,14 @@ constructor(
         // Abruf nach der Anmeldung und "Alles neu laden" laufen alle hier durch — nie zwei gleichzeitig.
         syncMutex.withLock { syncIntern(days) }
 
+    /**
+     * Ein Zeitlimit des Aufrufers hat [syncLastDays] abgebrochen: Fehlversuch nachtragen, das konnte der Abruf selbst nicht mehr. Sonst
+     * gälte der Versuch als geglückt, und der Knopf bliebe zehn Minuten wirkungslos (26.12.2026). Fehlt das Netz, zählt er wie dort nicht.
+     */
+    suspend fun zeitlimitVerbuchen() {
+        if (de.frank.jarvis.observability.Netzlage.nutzbar()) runCatchingCancellable { settings.aendereWhoopAbrufStand { WhoopAbrufPlan.nachFehler(it) } }
+    }
+
     private suspend fun syncIntern(days: Int): Result<Int> {
         val versuchMs = System.currentTimeMillis()
         val vorher = settings.whoopAbrufStandFlow.first()

@@ -468,6 +468,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "frage_id" to text("Die frage_id der Rückfrage."),
                     "antworten" to textListe("Eine Antwort je Frage, in der Reihenfolge der Fragen: das label der gewählten Option, bei Mehrfachauswahl mehrere labels mit Komma, sonst Franks Worte."),
                     "text" to text("Optional: Franks Antwort als freier Text (bei freien Rückfragen ohne Optionen genügt das)."),
+                    "ersetzt_nachtrag" to text("Optional: Nummer eines vorgemerkten Nachtrags, der in Wahrheit genau diese Antwort war; er wird dann nicht mehr zugestellt."),
                     "freigeben" to schalter("true = statt einer Antwort: Frank beantwortet die Rückfrage selbst am Rechner oder in der Claude-App (wie der Knopf „In der Claude-App beantworten“)."),
                     pflicht = listOf("frage_id"),
                 ),
@@ -475,7 +476,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             ) { a ->
                 val liste = a.optJSONArray("antworten")
                 val antworten = (0 until (liste?.length() ?: 0)).map { liste!!.optString(it).trim() }
-                runCatching { Ergebnis(beantworte(a.optString("frage_id").trim(), antworten, a.optString("text").trim(), freigeben = a.optBoolean("freigeben", false))) }
+                val frageId = a.optString("frage_id").trim()
+                // Vor der Antwort zurückziehen: Mit ihr endet die Rückfrage, und der Wächter stellte ihn zu. Geht sie nicht raus, gilt er wieder.
+                val auftrag = Auftragsbuch.zuFrage(app, frageId)?.optString("id").orEmpty()
+                val ersetzt = a.optString("ersetzt_nachtrag").trim().uppercase().takeIf { it.isNotEmpty() && auftrag.isNotEmpty() }
+                    ?.let { Auftragsbuch.setzeNachtraege(app, auftrag, setOf(it), setOf(GEHALTEN), ZURUECKGEZOGEN) }.orEmpty().map { it.optString("id") }.toSet()
+                runCatching { Ergebnis(beantworte(frageId, antworten, a.optString("text").trim(), freigeben = a.optBoolean("freigeben", false)) +
+                    (if (ersetzt.isEmpty()) "" else " Nachtrag ${ersetzt.first()} ist zurückgezogen.")) }
+                    .onFailure { if (ersetzt.isNotEmpty()) { Auftragsbuch.setzeNachtraege(app, auftrag, ersetzt, setOf(ZURUECKGEZOGEN), GEHALTEN); gehaltenZustellen(auftrag) } }
                     .getOrElse { Ergebnis(it.message ?: "Die Antwort ging nicht raus.", fehler = true) }
             },
             Werkzeug(
@@ -2265,17 +2273,19 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             return Ergebnis("Angenommen: Nachtrag $nummer für Auftrag $id ($appName) liegt bereit. Die Cloud-Sitzung bekommt ihn mit ihrer nächsten Fortschrittsmeldung; " +
                 "zugestellt ist er erst, wenn programmierauftraege das zeigt. Meldet sie sich nicht mehr, kommt er nicht an; eine neue Sitzung startet Jarvis nicht von selbst.")
         }
-        // Frisch gelesen: Während der Aufbereitung kann eine Rückfrage dazugekommen oder erledigt sein.
-        Auftragsbuch.finde(app, id)?.takeIf { wartetAufAntwort(it) }?.let { jetzt ->
+        // Frisch gelesen: Während der Aufbereitung kann eine Rückfrage dazugekommen oder erledigt sein. Steht noch ein früherer
+        // Nachtrag an, reiht sich dieser dahinter ein, statt ihn zu überholen.
+        Auftragsbuch.finde(app, id)?.takeIf { wartetAufAntwort(it) || gehaltene(id).isNotEmpty() }?.let { jetzt ->
             Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("angenommen", "fehler"), GEHALTEN)
             anhaengeVerbraucht(nachtrag = true)
             Logbuch.system("Nachtrag wartet auf Rückfrage", "Auftrag $id, Nachtrag $nummer")
             statusZeile(jetzt, "⏳ Nachtrag $nummer wartet, bis die Rückfrage erledigt ist, und geht dann von selbst in die Sitzung.")
-            gehaltenZustellen(id, nummer)
-            val frage = jetzt.getJSONObject("offeneFrage")
+            gehaltenZustellen(id)
+            val frage = jetzt.optJSONObject("offeneFrage") ?: return Ergebnis("Angenommen und vorgemerkt, noch nicht zugestellt: Nachtrag $nummer für Auftrag $id ($appName). " +
+                "Die Rückfrage der Sitzung wird gerade am Rechner beantwortet oder ist eben erst erledigt; danach stellt Jarvis ihn von selbst zu. Nicht noch einmal senden.")
             return Ergebnis("Angenommen und vorgemerkt, noch nicht zugestellt: Nachtrag $nummer für Auftrag $id ($appName). Die Sitzung wartet gerade auf eine Antwort zu ihrer " +
                 "Rückfrage (frage_id ${frage.optString("frage_id")}): ${Auftragsbuch.frageText(frage)} Sobald sie beantwortet oder abgelaufen ist, stellt Jarvis den Nachtrag " +
-                "von selbst zu; nicht noch einmal senden. War der Text die Antwort auf diese Rückfrage, gib sie zusätzlich mit programmier_antwort weiter.")
+                "von selbst zu; nicht noch einmal senden. War der Text die Antwort auf diese Rückfrage, gib sie mit programmier_antwort weiter und nenne dort ersetzt_nachtrag=$nummer, sonst kommt sie doppelt an.")
         }
         val antwort = runCatching { anSitzung(id, nummer, text, anhaenge) }.getOrElse { fehler ->
             Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("angenommen"), "fehler")
@@ -2319,30 +2329,65 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     /** Wartet die Sitzung dieses Auftrags gerade auf eine Antwort zu ihrer Rückfrage ([NachtragsRegel.wartetAufAntwort])? */
     private fun wartetAufAntwort(eintrag: JSONObject): Boolean {
         val frage = eintrag.optJSONObject("offeneFrage")
+        // „pc“ heißt nur: Eine ruhende Sitzung wartet am Rechner auf die nächste Eingabe. Dort kommt ein Nachtrag richtig an.
+        val amPc = eintrag.optString("fragtAmPc").let { it.isNotEmpty() && it != "pc" }
         return NachtragsRegel.wartetAufAntwort(inDerCloud(eintrag.optString("ziel")), eintrag.optString("stand"), frage != null, frage?.optLong("bis") ?: 0L,
-            frage?.optLong("eingang") ?: 0L, System.currentTimeMillis())
+            frage?.optLong("eingang") ?: 0L, if (amPc) eintrag.optLong("dialogAmPcSeit") else 0L, System.currentTimeMillis())
     }
+    private fun wartetAufAntwort(id: String): Boolean = Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true
 
-    /** Gehaltene Nachträge, auf deren Rückfrage gerade [gehaltenZustellen] wartet. Nach einem Neustart leer: Dann stellt [nachtraegeAbgleichen] sie zu. */
-    private val gehaltene: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Die vorgemerkten Nachträge dieses Auftrags in der Reihenfolge, in der Frank sie gesagt hat. */
+    private fun gehaltene(id: String): List<Pair<JSONObject, JSONObject>> =
+        Auftragsbuch.offeneNachtraege(app).filter { (e, n) -> e.optString("id").equals(id, ignoreCase = true) && n.optString("stand") == GEHALTEN }
+
+    /** Aufträge, deren Rückfrage gerade [gehaltenZustellen] abwartet. */
+    private val halteWaechter: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
-     * Stellt den gehaltenen Nachtrag zu, sobald die Rückfrage erledigt ist, gleich auf welchem Weg (Jarvis, Rechner, Frist). Kurzer
-     * Nachlauf: Am Rechner wird die Antwort dann gerade erst in den Dialog getippt; folgt sofort die nächste Rückfrage, wartet er weiter.
+     * Stellt die vorgemerkten Nachträge von Auftrag [id] der Reihe nach zu, sobald seine Rückfrage erledigt ist, gleich auf welchem Weg
+     * (Jarvis, Rechner, Frist). Genau ein Wächter je Auftrag, sonst überholte ein späterer Nachtrag („doch lieber blau“) den früheren.
+     * Kurzer Nachlauf: Am Rechner wird die Antwort dann gerade erst in den Dialog getippt; folgt sofort die nächste Rückfrage, wartet er weiter.
      */
-    private fun gehaltenZustellen(id: String, nummer: String) {
-        if (!gehaltene.add(nummer)) return
+    private fun gehaltenZustellen(id: String) {
+        val schluessel = id.uppercase()
+        if (!halteWaechter.add(schluessel)) return
         baubereich.launch {
             try {
                 val beginn = System.currentTimeMillis()
-                while (Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true) {
-                    while (Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true)
-                        kotlinx.coroutines.delay(if (System.currentTimeMillis() - beginn < 10 * 60_000L) 3_000L else 30_000L)
+                do {
+                    while (wartetAufAntwort(id)) kotlinx.coroutines.delay(if (System.currentTimeMillis() - beginn < 10 * 60_000L) 3_000L else 30_000L)
                     kotlinx.coroutines.delay(GEHALTEN_NACHLAUF_MS)
+                    gehalteneSenden(id)
+                } while (wartetAufAntwort(id) || gehaltene(id).isNotEmpty())
+            } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler
+            } catch (fehler: Exception) { Logbuch.fehler("Vorgemerkten Nachtrag zustellen", fehler)
+            } finally { halteWaechter.remove(schluessel) }
+            // Genau zwischen der letzten Prüfung und der Freigabe vorgemerkt: neuer Wächter, sonst bliebe er liegen.
+            if (gehaltene(id).isNotEmpty()) { gehaltenZustellen(id); return@launch }
+            // Gescheiterte, die wegen der Rückfrage zurückstanden, gehen jetzt ebenfalls.
+            nachtraegeImHintergrund()
+            nachsendenPlanen()
+        }
+    }
+
+    private suspend fun gehalteneSenden(id: String) {
+        for ((eintrag, n) in gehaltene(id)) {
+            if (wartetAufAntwort(id)) return
+            val nummer = n.optString("id")
+            val senden = n.getJSONObject("senden")
+            nachtragGeprueft[nummer] = System.currentTimeMillis()
+            val antwort = try { anSitzung(id, nummer, senden.optString("text"), senden.optJSONArray("anhaenge") ?: JSONArray()) }
+                catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
+                    // Ab jetzt wie jeder gescheiterte, samt den folgenden: Der Abgleich schickt sie in derselben Reihenfolge nach.
+                    Auftragsbuch.setzeNachtraege(app, id, null, setOf(GEHALTEN), "fehler")
+                    Logbuch.system("Vorgemerkter Nachtrag nicht gesendet", "Auftrag $id, Nachtrag $nummer: ${fehler.message}")
+                    return
                 }
-            } finally { gehaltene.remove(nummer) }
-            try { nachtraegeAbgleichen() } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) { Logbuch.fehler("Gehaltenen Nachtrag zustellen", fehler) }
-            if (Auftragsbuch.offeneNachtraege(app).any { it.second.optString("stand") == "fehler" }) nachsendenPlanen()
+            if (antwort.optBoolean("zugestellt")) alsZugestellt(id, setOf(nummer), "")
+            else if (Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf(GEHALTEN), "angenommen").isNotEmpty()) {
+                Logbuch.system("Nachtrag nach Rückfrage gesendet", "Auftrag $id, Nachtrag $nummer")
+                statusZeile(eintrag, "📨 Die Rückfrage ist erledigt, Nachtrag $nummer ist jetzt an die Sitzung geschickt.")
+            }
         }
     }
 
@@ -2372,13 +2417,12 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 }
                 continue
             }
-            // Solange die Sitzung auf eine Antwort wartet, geht nichts hinein (siehe NachtragsRegel.wartetAufAntwort); danach stellt
-            // gehaltenZustellen zu, nach einem Neustart der App dieser Abgleich.
-            if (nummer in gehaltene || Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true) continue
-            val gehalten = n.optString("stand") == GEHALTEN
+            // Solange die Sitzung auf eine Antwort wartet, geht nichts hinein (siehe NachtragsRegel.wartetAufAntwort). Vorgemerkte stellt allein
+            // der Wächter zu; nach einem Neustart der App beginnt er hier neu. Auch Gescheiterte holt er nach der Rückfrage nach.
+            if (n.optString("stand") == GEHALTEN || wartetAufAntwort(id)) { gehaltenZustellen(id); continue }
             // Ein angenommener ist nur eine Stichprobe (frisch nicht gleich, dann höchstens alle zwei Minuten); ein gescheiterter
             // geht bei jeder Gelegenheit wieder, höchstens alle 15 Sekunden.
-            val fehlgeschlagen = gehalten || n.optString("stand") == "fehler"
+            val fehlgeschlagen = n.optString("stand") == "fehler"
             val pause = if (fehlgeschlagen) 15_000L else 120_000L
             if ((!fehlgeschlagen && alter < 60_000L) || jetzt - (nachtragGeprueft[nummer] ?: 0L) < pause) continue
             if (!fehlgeschlagen && (nachtragStichproben[nummer] ?: 0) >= 3) continue
@@ -2386,17 +2430,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             if (!fehlgeschlagen) nachtragStichproben.merge(nummer, 1, Int::plus)
             val senden = n.optJSONObject("senden") ?: continue
             val antwort = try { anSitzung(id, nummer, senden.optString("text"), senden.optJSONArray("anhaenge") ?: JSONArray()) }
-                catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
-                    // Ab jetzt wie jeder gescheiterte: Jarvis schickt ihn nach.
-                    if (gehalten) Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf(GEHALTEN), "fehler")
-                    continue
-                }
+                catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) { continue }
             when {
                 antwort.optBoolean("zugestellt") -> alsZugestellt(id, setOf(nummer), "")
-                gehalten -> if (Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf(GEHALTEN), "angenommen").isNotEmpty()) {
-                    Logbuch.system("Nachtrag nach Rückfrage gesendet", "Auftrag $id, Nachtrag $nummer")
-                    statusZeile(eintrag, "📨 Die Rückfrage ist erledigt, Nachtrag $nummer ist jetzt an die Sitzung geschickt.")
-                }
                 n.optString("stand") == "fehler" -> {
                     Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("fehler"), "angenommen")
                     Logbuch.system("Nachtrag nachgesendet", "Auftrag $id, Nachtrag $nummer")
@@ -2612,7 +2648,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
     /** Eine Rückfrage ist erledigt: Auftragsbuch und Leiste zusammen auf den neuen Stand bringen. Eine längst erledigte ändert nichts. */
     private fun frageBeenden(frageId: String, ausgang: String, grund: String) {
-        Auftragsbuch.frageErledigt(app, frageId, ausgang, grund)?.takeIf { Auftragsbuch.juengsterImGespraech(app, it) }?.let { aktivitaetMelden(it) }
+        val eintrag = Auftragsbuch.frageErledigt(app, frageId, ausgang, grund) ?: return
+        if (Auftragsbuch.juengsterImGespraech(app, eintrag)) aktivitaetMelden(eintrag)
+        val id = eintrag.optString("id")
+        if (gehaltene(id).isNotEmpty()) {
+            // Liegt das Handy im Tiefschlaf, hat nur diese Meldung es kurz geweckt: wach halten, bis der Nachtrag draußen ist.
+            runCatching {
+                app.getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "jarvis:nachtrag")
+                    .apply { setReferenceCounted(false) }.acquire(60_000L)
+            }
+            gehaltenZustellen(id)
+        }
     }
 
     /** Beim Start der App: die drehende Anzeige für Aufträge, die noch arbeiten, aus dem Auftragsbuch herstellen, danach mit dem Server abgleichen. */
@@ -3444,6 +3490,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val amRechner = e.optString("fragtAmPc") == frageId
                 if (!amRechner && e.optJSONObject("offeneFrage")?.optString("frage_id") != frageId) continue
                 val wartete = amRechner || e.optString("stand") == "frage"
+                // Dialog am Rechner: Bis er beantwortet ist, geht kein Nachtrag hinein. Eine freie Rückfrage hat keinen Dialog, dort passt er.
+                if (ausgang != RueckfrageStand.AM_PC || e.optJSONObject("offeneFrage")?.optBoolean("frei") == true) e.remove("dialogAmPcSeit")
+                else if (e.has("offeneFrage")) e.put("dialogAmPcSeit", System.currentTimeMillis())
                 e.remove("offeneFrage")
                 e.remove("fragtAmPc")
                 geaendert = e
@@ -3719,6 +3768,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                 "bearbeitet" -> "empfangen und bearbeitet"
                                 "fehler" -> "noch nicht beim Server, Jarvis schickt ihn nach"
                                 GEHALTEN -> "wartet auf die Antwort zur offenen Rückfrage, Jarvis stellt ihn danach von selbst zu"
+                                ZURUECKGEZOGEN -> "zurückgezogen, er war die Antwort auf die Rückfrage"
                                 "nicht_zustellbar" -> "nicht zustellbar" + n.optString("grund").takeIf { it.isNotEmpty() }?.let { ": $it" }.orEmpty()
                                 else -> n.optString("stand")
                             }
@@ -4039,6 +4089,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Stand eines Nachtrags, der auf das Ende einer Rückfrage wartet und noch nicht beim Server ist. */
         private const val GEHALTEN = "gehalten"
         private const val GEHALTEN_NACHLAUF_MS = 8_000L
+        /** Ein vorgemerkter Nachtrag, der in Wahrheit die Antwort auf die Rückfrage war: wird nicht zugestellt. */
+        private const val ZURUECKGEZOGEN = "zurueckgezogen"
         private val gespraechsAntworten = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<String>>()
         internal fun istNachricht(nachtragId: String) = nachtragId.startsWith(NACHRICHT)
         private const val FRAGE_KOPF = "FRAGE VON JARVIS"

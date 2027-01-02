@@ -23,7 +23,7 @@ object GithubAbfrage {
     class GithubFehler(val code: Int, text: String, val warteMs: Long? = null) : Exception(text)
 
     /** Einer für die ganze App: Das Kontingent gilt je Schlüssel, nicht je Aufrufer. */
-    private val TAKT = GithubTakt()
+    private val TAKT = GithubTakt(uhr = { android.os.SystemClock.elapsedRealtime() })
 
     const val ORT = "in den Einstellungen unter Konten und APIs → GitHub"
     const val UNGUELTIG = "Der GitHub-Schlüssel von Jarvis ist ungültig oder abgelaufen. Frank muss ihn $ORT erneuern."
@@ -36,13 +36,15 @@ object GithubAbfrage {
      * [ohneSchluessel] != null: Lehnt GitHub den Schlüssel ab (401) oder ist er nicht sendbar, wird einmal ohne Schlüssel gelesen
      * (öffentliches Repo). Gelingt das, bekommt [ohneSchluessel] den ursprünglichen Fehler; scheitert es, kommt der ursprüngliche Fehler.
      * Ist die Abfragegrenze erreicht, wartet der Aufruf bis zu gut einer Minute auf das nächste Kontingent ([GithubTakt]); [beiPause] erfährt es.
+     * [takt] = null: nie warten. Ohne Schlüssel gilt das immer: Dort zählt GitHub je IP-Adresse, nach einem Netzwechsel ist wieder Platz.
      */
     fun abfragen(
         client: OkHttpClient, pfad: String, tokenRoh: String, akzeptiere: String = JSON, basis: String = API,
-        ohneSchluessel: ((GithubFehler) -> Unit)? = null, takt: GithubTakt = TAKT, beiPause: (Long) -> Unit = {},
+        ohneSchluessel: ((GithubFehler) -> Unit)? = null, takt: GithubTakt? = TAKT, beiPause: (Long) -> Unit = {},
     ): String {
         val token = GithubSchluessel.bereinigt(tokenRoh)
         fun senden(t: String): String {
+            if (takt == null || t.isEmpty()) return senden(client, basis + pfad, t, akzeptiere) {}
             val topf = GithubTakt.topf(pfad, t)
             return takt.ausfuehren(topf, { GithubFehler(429, grenzText(t, it), it) }, beiPause) { senden(client, basis + pfad, t, akzeptiere) { takt.merke(topf, it) } }
         }

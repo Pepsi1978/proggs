@@ -29,7 +29,7 @@ class GithubAbfrageTest {
     @Before fun start() { server = MockWebServer().also { it.start() } }
     @After fun ende() { server.shutdown() }
 
-    private fun abfrage(token: String) = GithubAbfrage.abfragen(client, "/repos/a/b/contents", token, basis = basis)
+    private fun abfrage(token: String) = GithubAbfrage.abfragen(client, "/repos/a/b/contents", token, basis = basis, takt = takt)
 
     private fun z(code: Int) = Char(code).toString()
 
@@ -116,7 +116,7 @@ class GithubAbfrageTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("{\"message\":\"Bad credentials\"}"))
         server.enqueue(MockResponse().setBody("[1]"))
         var gemeldet: GithubAbfrage.GithubFehler? = null
-        assertEquals("[1]", GithubAbfrage.abfragen(client, "/repos/a/b/contents", klassisch, basis = basis, ohneSchluessel = { gemeldet = it }))
+        assertEquals("[1]", GithubAbfrage.abfragen(client, "/repos/a/b/contents", klassisch, basis = basis, takt = takt, ohneSchluessel = { gemeldet = it }))
         assertEquals(401, gemeldet!!.code)
         assertTrue(gemeldet!!.message!!.startsWith(GithubAbfrage.UNGUELTIG))
         assertEquals("Bearer $klassisch", server.takeRequest().getHeader("Authorization"))
@@ -127,7 +127,7 @@ class GithubAbfrageTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("{\"message\":\"Bad credentials\"}"))
         server.enqueue(MockResponse().setResponseCode(404).setBody("{\"message\":\"Not Found\"}"))
         var gemeldet = false
-        val f = fehler { GithubAbfrage.abfragen(client, "/repos/a/privat", klassisch, basis = basis, ohneSchluessel = { gemeldet = true }) }
+        val f = fehler { GithubAbfrage.abfragen(client, "/repos/a/privat", klassisch, basis = basis, takt = takt, ohneSchluessel = { gemeldet = true }) }
         assertEquals(401, f.code)
         assertFalse(gemeldet)
     }
@@ -135,14 +135,14 @@ class GithubAbfrageTest {
     @Test fun nichtSendbarerSchluesselLiestOhneSchluessel() {
         server.enqueue(MockResponse().setBody("{}"))
         var gemeldet: GithubAbfrage.GithubFehler? = null
-        assertEquals("{}", GithubAbfrage.abfragen(client, "/x", "ghp_" + z(0xE4) + "wert", basis = basis, ohneSchluessel = { gemeldet = it }))
+        assertEquals("{}", GithubAbfrage.abfragen(client, "/x", "ghp_" + z(0xE4) + "wert", basis = basis, takt = takt, ohneSchluessel = { gemeldet = it }))
         assertEquals(0, gemeldet!!.code)
         assertNull(server.takeRequest().getHeader("Authorization"))
     }
 
     @Test fun andereFehlerOhneZweitenVersuch() {
         server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
-        fehler { GithubAbfrage.abfragen(client, "/x", klassisch, basis = basis, ohneSchluessel = { fail("kein Zweitversuch") }) }
+        fehler { GithubAbfrage.abfragen(client, "/x", klassisch, basis = basis, takt = takt, ohneSchluessel = { fail("kein Zweitversuch") }) }
         assertEquals(1, server.requestCount)
     }
 
@@ -159,7 +159,7 @@ class GithubAbfrageTest {
 
     // ---- Abfragegrenze abwarten (02.01.2027, 10:24:14: elfte Code-Suche in einer Minute) ----
 
-    private var zeit = 1_000_000_000_000L
+    @Volatile private var zeit = 1_000_000_000_000L
     private val pausen = mutableListOf<Long>()
     private val takt = GithubTakt(uhr = { zeit }, warten = { zeit += it; pausen += it })
     private fun datum() = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(java.time.Instant.ofEpochMilli(zeit).atZone(java.time.ZoneOffset.UTC))
@@ -222,7 +222,39 @@ class GithubAbfrageTest {
     @Test fun wartetInsgesamtHoechstensGutEineMinute() {
         repeat(3) { server.enqueue(grenze(40)) }
         assertTrue(fehler { suche() }.message!!.startsWith("Die Abfragegrenze von GitHub ist erreicht"))
-        assertTrue(pausen.sum() <= 65_000L)
+        assertTrue(pausen.sum() <= 62_000L)
+    }
+
+    /** Ohne Schlüssel zählt GitHub je IP: Nach einem Netzwechsel ist wieder Platz, also immer fragen. */
+    @Test fun ohneSchluesselKeineEigeneSperre() {
+        server.enqueue(grenze(50 * 60))
+        assertTrue(fehler { abfrage("") }.message!!.contains("ohne Schlüssel 60 Abfragen"))
+        server.enqueue(MockResponse().setBody("[]"))
+        assertEquals("[]", abfrage(""))
+        assertTrue(pausen.isEmpty())
+    }
+
+    @Test fun ohneTaktWirdNieGewartet() {
+        server.enqueue(grenze(20))
+        assertEquals(403, fehler { GithubAbfrage.abfragen(client, "/x", klassisch, basis = basis, takt = null) }.code)
+        assertEquals(1, server.requestCount)
+    }
+
+    /** Das Plugin hat vier Plätze für repo_lesen: Drei Suchen dürfen warten, der vierte Platz bleibt für Dateien frei. */
+    @Test fun hoechstensDreiWartenGleichzeitig() {
+        val frei = java.util.concurrent.CountDownLatch(1)
+        val warten = java.util.concurrent.CountDownLatch(3)
+        val t = GithubTakt(uhr = { zeit }, warten = { warten.countDown(); frei.await(); zeit = 1_000_000_100_000L })
+        t.merke("s", 30_000L)
+        fun lauf() = t.ausfuehren("s", { GithubAbfrage.GithubFehler(429, "gesperrt", it) }, {}) { "ok" }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            val drei = List(3) { pool.submit<String> { lauf() } }
+            assertTrue(warten.await(5, TimeUnit.SECONDS))
+            assertEquals("gesperrt", fehler { lauf() }.message)
+            frei.countDown()
+            drei.forEach { assertEquals("ok", it.get(5, TimeUnit.SECONDS)) }
+        } finally { frei.countDown(); pool.shutdownNow() }
     }
 
     private fun fehler(block: () -> Unit): GithubAbfrage.GithubFehler =

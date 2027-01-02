@@ -156,7 +156,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
 
     /** Einzige Verbindung zu GitHub, und sie kann nur abfragen (GET): Jarvis schreibt nie ins Repo. */
     private fun ruf(pfad: String, roh: Boolean = false, akzeptiere: String? = null): String =
-        GithubAbfrage.abfragen(CLIENT, pfad, token, akzeptiere ?: if (roh) GithubAbfrage.ROH else GithubAbfrage.JSON,
+        GithubAbfrage.abfragen(if (pfad.startsWith("/search/")) SUCHE else CLIENT, pfad, token, akzeptiere ?: if (roh) GithubAbfrage.ROH else GithubAbfrage.JSON,
             // Die Code-Suche geht nur mit gültigem Schlüssel: dort kein Lesen ohne Schlüssel, der Fehler kommt direkt.
             ohneSchluessel = if (pfad.startsWith("/search/")) null else { f -> abgelehnt.set(f) },
             beiPause = { Logbuch.system("GitHub-Abfragegrenze", "wartet ${(it + 999) / 1000} s auf das nächste Kontingent") })
@@ -177,6 +177,8 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
         const val DATEIEN = 500
         val UNWICHTIG = listOf("/build/", "/.gradle/", "/.kotlin/", "/node_modules/", "/bin/", "/obj/")
         val CLIENT: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
+        /** Warten auf das Kontingent und Suche müssen zusammen in die 75 Sekunden passen, die der Relay einem Plugin-Aufruf gibt. */
+        val SUCHE: OkHttpClient = CLIENT.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
     }
 }
 

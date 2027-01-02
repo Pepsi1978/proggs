@@ -161,11 +161,7 @@ class ForegroundSyncManager(
         val trainingAktiv = aktiv(QUELLE_TRAINING)
         val ergebnisse = coroutineScope {
             val body = async { if (waageAktiv) quelle { runCatchingCancellable { zeppBodyRepository.syncToCache() } } else null }
-            val wh = async {
-                // Das Zeitlimit bricht den Abruf ab, ohne dass WhoopRepository den Fehlschlag verbuchen kann: hier nachholen. Sonst galt der
-                // Versuch als geglückt, Whoop stand danach ohne Störung da, und der Knopf blieb zehn Minuten wirkungslos (26.12.2026).
-                if (whoopAbfragen) quelle({ runCatchingCancellable { appSettings.aendereWhoopAbrufStand { WhoopAbrufPlan.nachFehler(it) } } }) { whoop.syncLastDays(365) } else null
-            }
+            val wh = async { if (whoopAbfragen) quelle({ whoop.zeitlimitVerbuchen() }) { whoop.syncLastDays(365) } else null }
             val ou = async { if (ouraVerbunden) quelle { oura.syncLastDays(365).map { it.values.sum() } } else null }
             val tr = async {
                 if (!trainingAktiv) null else quelle {
