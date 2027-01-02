@@ -109,6 +109,10 @@ public sealed class McpKlient
         return json.Obj("result") ?? new JSONObjekt();
     }
 
+    /// <summary>Nur für Anfragen ohne Wirkung: Bleibt die Antwort aus, geht dieselbe Anfrage innerhalb der Frist erneut hinaus (Nachfassen).</summary>
+    private Task<JSONObjekt> RpcLesend(string methode, JSONObjekt? parameter, double sekunden, CancellationToken ct, bool nurVomHandy = false)
+        => Nachfassen.Lauf((rest, t) => Rpc(methode, parameter, rest.TotalSeconds, t, nurVomHandy), TimeSpan.FromSeconds(sekunden), Nachfassen.Abstand, ct);
+
     /// <summary>Vorgaben und Version holen. Ohne [nurVomHandy] darf der letzte Stand des Relays kommen (Handy aus): nur, solange noch keiner da ist,
     /// denn er kann älter sein als der vorhandene; er zählt nicht als frisch.</summary>
     public async Task Verbinden(CancellationToken ct = default, bool nurVomHandy = false)
@@ -116,7 +120,7 @@ public sealed class McpKlient
         string ziel;
         int nummer;
         lock (schloss) { ziel = verbundeneAdresse; nummer = ++abrufNummer; }
-        var r = await Rpc("initialize", new JSONObjekt
+        var r = await RpcLesend("initialize", new JSONObjekt
         {
             ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JSONObjekt(),
             ["clientInfo"] = new JSONObjekt { ["name"] = "JarvisWindows", ["version"] = AppInfo.Version },
@@ -207,7 +211,7 @@ public sealed class McpKlient
             bool ersterAbruf;
             lock (schloss) ersterAbruf = anweisungen.Length == 0;
             if (ersterAbruf) await Verbinden(ct);
-            var r = await Rpc("tools/list", null, 30, ct);
+            var r = await RpcLesend("tools/list", null, 30, ct);
             var liste = new List<WerkzeugDefinition>();
             foreach (var t in r.Objekte("tools"))
             {
