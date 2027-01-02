@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 02.01.2027, 01:07 Uhr · 183 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 02.01.2027, 02:33 Uhr · 188 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -14,15 +14,19 @@
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
 |---:|---|---|---:|---|---|---|---|
 | 1 | Spiegel | Rückspiegel nur 12-mal je Sekunde aufnehmen und weich überblenden, unsichtbare Gläser gar nicht (Stand) | **+15,6** | 45,5 → 61,1 | kaum | mehrfach | Zweite Kameraansichten in festem, seltenerem Takt zeichnen |
+| 184 | Boden | Waldweg im Stand: Platten ab 2 m mit Scharfprüfung, dazu feste Graslage und größere Baumbündel; schlechtestes 1 % rund 45 fps | **+14,4** | 39,6 → 54,0 | gleich | einmal | Platte nur zeigen, wenn sie so fein ist wie angefordert, sonst voll rechnen; Ruhendes nur einmal rechnen |
+| 185 | Boden | Fahrt durch den Wald (rund 30 km/h): Platten ab 2 m mit Scharfprüfung; schlechtestes 1 % rund 38 fps | **+13,2** | 36,9 → 50,1 | gleich | einmal | Eine Platte je Bild füllen, jede nur einmal rechnen |
 | 43 | Spiegel | Rückspiegel mit 12 Aufnahmen je Sekunde weich überblendet, unsichtbare Gläser gar nicht (Bergfahrt; +6,59 ± 0,54 ms, Karte 25,8 → 19,6 ms) | **+11,3** | 35,9 → 47,2 | kaum | mehrfach | Zweite Kameraansichten in festem, seltenerem Takt zeichnen |
 | 2 | Spiegel | Rückspiegel nur 4-mal je Sekunde, dazwischen die letzte Aufnahme auf die Bewegung umrechnen (Stand) | **+8,8** | 36,4 → 45,2 | gleich | mehrfach | Zwischen zwei Aufnahmen das alte Bild verschieben statt neu zu zeichnen |
 | 5 | Boden | Dasselbe in Fahrt | **+5,6** | 27,6 → 33,2 | kaum | mehrfach | Echtes Bodenrelief nur nah, fern nur als Bild |
+| 186 | Boden | Umsehen im Wald: Platten ab 2 m mit Scharfprüfung, Boden nach 0,1 s scharf; Tiefstwerte durch das Messwerkzeug verfälscht, werden neu gemessen | **+4,7** | 40,0 → 44,7 | gleich | einmal | Fehlt die feine Platte, den Punkt voll rechnen statt grob zeigen: kostet rund 3 fps gegen „grob zeigen“, das Bild bleibt scharf |
 | 3 | Spiegel | Dasselbe in Fahrt mit 60 km/h | **+4,2** | 28,5 → 32,7 | gleich | mehrfach | Zwischen zwei Aufnahmen das alte Bild verschieben statt neu zu zeichnen |
 | 4 | Boden | Bodenverschiebung (feine Dreiecke) nur noch nah am Spieler (Stand) | **+4,0** | 35,0 → 39,0 | kaum | mehrfach | Echtes Bodenrelief nur nah, fern nur als Bild |
 | 7 | Schatten | Sonnenschatten-Auflösung für Nahes um eine halbe Stufe gröber | **+1,6** |  | gleich | mehrfach | Schattenkarten nur so fein wie nötig |
 | 8 | Schatten | Weicher Sonnenschatten nach dem neuen Verfahren der Engine (5.9) | **+1,4** |  | gleich | einmal | Neue Schattenverfahren der Engine nach jedem Versionswechsel vergleichen |
 | 9 | Boden | Feinheit der Bodendreiecke 3 statt 2 Bildpunkte | **+1,4** |  | kaum | einmal | Dreiecke nicht feiner als mehrere Bildpunkte |
 | 170 | Gras | Böenwind aus wandernder Böenkarte statt altem Grasbewegungs-Code, bei 2, 5 und 9 m/s (zwölf Vergleiche, zwölfmal schneller, im Mittel 0,8 ms; Bewegung im Film noch nicht abgenommen) | **+0,8** | 33,7 → 34,5 | gleich | mehrfach | Eine gemeinsame Böenkarte abtasten statt je Halm mehrere Rauschfunktionen zu rechnen |
+| 187 | Licht | Spiegelung, Baumwind, Strahlenszene und Tiefenpyramide auf der Nebenschiene der Grafikkarte rechnen (async compute) | **+0,6** | 53,5 → 54,1 | gleich | einmal | Arbeiten, die nicht aufeinander warten, gleichzeitig statt nacheinander |
 | 98 | Pflanzen | Große Pflanzen- und Steinbauteile (1–4 km) in kleine Zellen rund um den Spieler aufgeteilt (Bildspeicher 10,5 → 3–5 GB, Videospeicher 22,9 → 19,3 GB, Bildrate gleich) | **+0,0** |  | gleich | einmal | Riesige Sammelgruppen halten alle Texturen in voller Schärfe fest; kleine Zellen sparen stark Grafikspeicher |
 
 ## 2. Gemessen und als Einstellung wählbar
@@ -77,6 +81,7 @@
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
 |---:|---|---|---:|---|---|---|---|
 | 182 | Boden | Umsehen im Wald (Drehung auf der Stelle): Platten ab 2 m, jede Platte nur einmal gerechnet, 1 Platte je Bild; schlechtestes 1 % von 30 auf 37 fps, kein Bild über 33 ms. Nach schneller Drehung kurz unscharf, noch nicht ausgeliefert | offen | 34,9 → 41,3 | gleich | einmal | Beim Drehen müssen neue Platten gefüllt werden: der Durchschnitt steigt stark, einzelne Füll-Bilder bleiben lang |
+| 188 | Nebel | Nebelraster gröber (12 Punkte, 96 Schichten statt 8 und 128) | offen | 53,5 → 54,7 | noch nicht verglichen | einmal | Nebel ist weich, sein Raster darf gröber sein als das Bild |
 | 29 | Boden | Sammelkarte sagt, wo kein Weg, Stamm oder Wasser ist; Rechenzweige entfallen dort (erwartet rund 1 fps) | offen |  | gleich | einmal | Vorab wissen, wo nichts zu rechnen ist, und es überspringen |
 | 84 | Licht | Sparschalter für Lagerfeuer (Reichweite nach Tageshelle, Lichtquelle in Ruhe, Nebelschein am Tag aus, Rauchgrenze, Flimmerweite bis 45 m) | offen |  | gleich | einmal | Lokale Lichter an die Umgebungshelligkeit koppeln und unnötige Neuaufbauten sowie unsichtbaren Nebelschein sparen |
 | 100 | Pflanzen | Wiederkehrendes Wind-Böenfeld aus einer kleinen Textur (1020²) statt Formel je Ecke (nur im Trockentest: −31 % Befehle) | offen |  | gleich | einmal | Regelmäßig wiederkehrende Felder aus einer Textur lesen statt je Ecke neu auszurechnen |
@@ -220,6 +225,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9:** ohne Spiel: 2.300 Weltpunkte am echten Shader-Zwischencode gezählt (Wald, Wiese, zwei Straßen, Westkarte zufällig)
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor, 840 Weltpunkte x 12 Ausgabewerte bitgleich, jede Lage mit eigener Prüffarbe; Wirkung im Spiel offen
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor; im Spiel ungeprüft
+- **Unreal Engine 5.9.0:** 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
 - **Unreal Engine 5.9.0:** leere Geländewelt ohne Bewuchs, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
 - **Unreal Engine 5.9.0:** leere Welt, nur Gelände, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps
