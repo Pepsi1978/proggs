@@ -289,3 +289,10 @@ Weltbau und Leistung: `unreal-weltbau-leistung-und-stabilitaet.md` · Bildruhe: 
 
 ## Graskarten: Sicherung, Reihenfolge, Kontrolle (01.01.2027)
 Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der Karte, bauen, Bilder laden, Graskarten rechnen, speichern, `Werkzeuge/unreal-graskarten/grasnaht.py` (Soll 0 kaputt), Fotos mit und ohne Gras an drei Orten. Sieht ein Wald plötzlich dünner aus als geplant, zuerst die Graskarten prüfen, nicht die Bepflanzung ändern: Falsche Höhen vergraben Pflanzen, ohne dass etwas fehlt. Schnelllösung: bugs/gaming/unreal-engine.md Nr. 151.
+
+## Waldboden wirkt leer, obwohl überall etwas wächst (02.01.2027, Unreal 5.9, gezählt und am Foto geprüft)
+- **Symptom:** Am Wegrand ist es dicht, dahinter stehen einzelne Büsche auf leerem Moos. Gezählt: 68 % des Moosbodens im Kiefernwald ohne Pflanze.
+- **Ursache:** Nicht fehlende Karten, sondern viele kleine Abzüge hintereinander (Fleckenregel, Licht, Fels, Ausdünnen) und zu kurze Sichtweiten der kleinsten Triebe (rund 11 m).
+- **Was half:** ein eigener Zusatz mit eigener Saat in ZUSAMMENHÄNGENDEN Flecken von 2 bis 12 m (Preiselbeere, Blaubeere, Heide auf Kuppen), innen dicht, am Rand ausfransend, dazwischen Moosgassen; Ferne mit weniger, aber größeren Büscheln bis 35 oder 60 m. Gerechnet 68 auf 27 % (normal) und 18 % (ultra), alte Pflanzen bleiben bitgleich stehen.
+- **Zielwert vorgeben:** Der erste Anlauf war sauber, senkte den Anteil aber nur um einen Prozentpunkt. Erst der Auftrag mit Zahl („höchstens 40 % offen, mindestens 35 m weit“) brachte sichtbare Wirkung.
+- **Preis beachten:** Im Bild sechs Orte mit 4K-Foto vorher und nachher; Zahl der Bauteile kostet zusätzlich Zeit auf dem Rechenfaden, nicht nur auf der Grafikkarte.
