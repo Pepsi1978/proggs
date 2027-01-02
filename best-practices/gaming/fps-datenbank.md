@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 02.01.2027, 02:33 Uhr · 188 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 02.01.2027, 05:07 Uhr · 189 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -179,6 +179,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
 |---:|---|---|---:|---|---|---|---|
 | 106 | Gras | Vorab berechnete Fußwerte je Graspflanze (T653) auf der überteuerten T659-Grasfassung (im heutigen Stand ausgeschaltet) | **+12,0** | 14,3 → 26,3 | gleich | einmal | Feste Ausgangswerte je Instanz lohnen sich vor allem dann, wenn die Formel je Bildpunkt sonst sehr teuer ist |
+| 189 | Bäume | Ferne Bäume jenseits der Bewegungsgrenze ohne Skelettmarke führen (gleiches Netz): Gipfel plus 2,1 fps, Tal, Wald und Fahrt ohne Gewinn, kurze Einbrüche eher stärker | **+2,1** | 58,7 → 60,8 | gleich | einmal | Entlastet nur den Rechenfaden; bringt nichts, solange die Grafikkarte bremst |
 | 54 | Bäume | Baumbündel zur Entlastung des Zeichenfadens, Stand (Grafikkarte bremst) | **+1,6** | 60,7 → 62,3 | gleich | einmal | Prozessorarbeit zu bündeln steigert die Bildrate nicht, solange die Grafikkarte bremst |
 | 24 | Spiegel | Eine gemeinsame Rückansicht für alle Spiegel | **+0,8** |  | sichtbar | einmal | Zweite Kameraansichten kosten vor allem Grundlast, nicht Bildpunkte |
 | 47 | Spiegel | Eine gemeinsame Rückansicht für alle drei Spiegel (3 Durchgänge: 39,5/38,9/35,7; schlechteste 5 % von 33 auf 28 fps gefallen) | **+0,6** | 37,4 → 38,0 | sichtbar | mehrfach | Zweite Kameraansichten kosten vor allem Grundlast, nicht Bildpunkte |
@@ -226,6 +227,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor, 840 Weltpunkte x 12 Ausgabewerte bitgleich, jede Lage mit eigener Prüffarbe; Wirkung im Spiel offen
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor; im Spiel ungeprüft
 - **Unreal Engine 5.9.0:** 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
+- **Unreal Engine 5.9.0:** 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt, Blender nebenher
 - **Unreal Engine 5.9.0:** leere Geländewelt ohne Bewuchs, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
 - **Unreal Engine 5.9.0:** leere Welt, nur Gelände, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
 - **Unreal Engine 5.9.0:** nur das Gelände sichtbar, Wald, 4K mit DLAA, RTX 5090, ungepackte Fassung, Grundwert 56,6 fps

@@ -302,3 +302,10 @@ Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der 
 - **Was half:** neue Bäume in die VORHANDENEN Bauteile derselben Art setzen (keine zusätzlichen bewegten Bauteile, also kein Preis auf dem Rechenfaden), Felsen und Holz in einen eigenen Ordner, dazu die Wuchskarte nur als Datendatei ändern. 9.048 Bäume, 2.914 Blöcke, 758 Stück Holz auf acht Kacheln, gerechnet null Verstöße auf Trails und Sprüngen.
 - **Kennung je Kachel nur aus den eigenen Daten bilden.** Steckt eine gemeinsame Liste darin, gelten nach jeder kleinen Änderung alle Kacheln als veraltet.
 - **Sicherung immer frisch und mit Prüfsumme:** Eine alte Sicherung nach einem Neubau zurückzuspielen, zerstört den Neubau.
+
+## Hangboden wirkt verwaschen und in Streifen gezogen (02.01.2027, Unreal 5.9; Lösung gerechnet, im Spiel noch zu prüfen)
+- **Symptom:** Moos und Steinchen an Böschungen ab rund 20 Grad sehen verschmiert aus, im Flachen ist derselbe Boden scharf. Mit und ohne Bodenplatten gleich.
+- **Ursache:** Die großen Lagen werden an Hängen schräg projiziert, die später ergänzten Feinschichten aber weiter von oben (bis 1,5- bis 5-fach gestreckt an kleinen Flanken). Dazu verliert das lineare Mischen mehrerer Projektionen 27 bis 32 % Kontrast, und jenseits von 30 m gilt wieder nur die Sicht von oben.
+- **Abhilfe:** schmale Übergangszone (19 bis 26 Grad), dieselbe schräge Projektion auch für die Feinschichten, Kontrast nach dem Mischen wiederherstellen; Bodenplatten nach der wirklichen Dreiecksneigung sperren. Ausnahme: die Normale, die zur Geländeverschiebung gehört, bleibt von oben, sonst steht das Licht 4 bis 7 Grad falsch.
+- **Regel:** Jede neue Bodenschicht muss dieselbe Projektion benutzen wie die Lagen darunter.
+- **Wuchs- und Maskenkarten veralten still:** Nach jedem größeren Pflanzdurchgang prüfen, ob alle Flächen einen Eintrag haben. Bei uns fehlten 1.239 von 2.764 ha Wald in der Wuchskarte, dort wuchs kein Waldboden.

@@ -3171,5 +3171,22 @@
   "gewinn": 1.2,
   "beleg": "mess747_beide_0102_022824, Wald und Straße gleich",
   "nr": 188
+ },
+ {
+  "bereich": "Bäume",
+  "uebertragbar": "ja",
+  "engine": "Unreal Engine 5.9.0",
+  "datum": "02.01.2027",
+  "bild": "gleich",
+  "stand": "verworfen",
+  "massnahme": "Ferne Bäume jenseits der Bewegungsgrenze ohne Skelettmarke führen (gleiches Netz): Gipfel plus 2,1 fps, Tal, Wald und Fahrt ohne Gewinn, kurze Einbrüche eher stärker",
+  "prinzip": "Entlastet nur den Rechenfaden; bringt nichts, solange die Grafikkarte bremst",
+  "vorher": 58.7,
+  "nachher": 60.8,
+  "gewinn": 2.1,
+  "sicher": "zweimal",
+  "umgebung": "4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt, Blender nebenher",
+  "beleg": "fernruhe.txt, 02.01.2027, 04:41 bis 05:03",
+  "nr": 189
  }
 ]
