@@ -1126,3 +1126,9 @@ Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** 
 - **Symptom:** Drei Bilder mit 38 bis 54 ms, der Spielfaden wartet auf `EventWait/RenderAssetStreaming`.
 - **Ursache:** Nicht das Spiel. Nebenher rechneten Hilfsprogramme. In allen neun Messdateien mit mindestens 15,6 % freiem Prozessor gab es keinen solchen Ruckler, in allen drei mit weniger schon.
 - **Regel:** Vor jeder Messung `CPUUsage_Idle` ansehen; unter 17 % ist die Messung für Ruckler wertlos. `r.Streaming.FramesForFullUpdate 10` verkleinert das Paket je Bild (noch zu messen).
+
+## Junge Bäume wirken halb durchsichtig (Unreal 5.9, 02.01.2027; Ursache gelesen und gezählt, Abhilfe noch nicht gemessen)
+- **Symptom:** Eine junge Kiefer von 1,2 m steht aus 3 m Nähe wie ein Geist im Baumschatten, eine gleiche in der Sonne sieht normal aus. Es ist weder Kameraausblendung noch ein Wechsel der Detailstufe.
+- **Ursache:** Bäume unter 3 m waren beim Setzen ohne Schattenwurf (`cast_shadow=False`), 107.355 Stück. Ohne eigenen Schatten scheint der helle Boden durch die sehr dünnen Nadeln. Dazu ist im Stoff `DitheredLODTransition` an, obwohl die Netze nur eine Stufe haben.
+- **Abhilfe (Vorschlag):** Schattenwurf auch für kleine Bäume an (im Umkreis von 30 m im Mittel nur 9, geschätzt 0,01 bis 0,2 ms), `DitheredLODTransition` im Elternstoff aus; die Ausprägungen erben den Wert.
+- **Regel:** Schatten nie nach Baumhöhe abschalten, sondern nach Entfernung.
