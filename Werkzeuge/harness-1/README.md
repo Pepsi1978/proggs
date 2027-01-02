@@ -12,7 +12,7 @@
 | Ergebnisse verarbeiten | Programm prüft jede Antwort, starkes Modell prüft Bündel, Einbau gesammelt | Bündel fertig |
 | Auslastung regeln | Programm: je Anbieter, dazu ein Gesamtregler | dauernd |
 | Können steuern | Programm, Ziel 75 % gute Ergebnisse je Helfer | jedes geprüfte Ergebnis |
-| Ganzes prüfen | nächtliches Review auf Logikfehler, Engpässe, Wirtschaftlichkeit | einmal in 24 Stunden |
+| Ganzes prüfen und verbessern | stärkstes Modell mit dem Skill `harness-flaschenhals`: Fehler, Fehlalarme, Engpässe, Logikfehler, Verschwendung; verbessert auch sich selbst | einmal in 24 Stunden |
 
 ## Grundregeln
 1. **Nie beschäftigen.** Eine Aufgabe entsteht nur, wenn ihr Ergebnis ohnehin gebraucht wird. Fehlt Nützliches, bleiben Plätze leer.
@@ -25,15 +25,23 @@
 8. **Neue Modelle** nur über die Aufnahmeprüfung, danach 20 voll geprüfte echte Aufgaben je Fähigkeit.
 9. **Ein Teil, eine Zuständigkeit.** Streichen ist ein gutes Ergebnis.
 10. **Gelerntes übersteht jeden Neustart.**
+11. **Drei Vertrauensstufen:** bezahlte Modelle ohne Sandbox, einzelne mit Stichproben, kostenlose in der Sandbox, aber mit vollständigen Unterlagen. Programmtext aus Antworten läuft immer im Sandkasten (Erlaubnisliste, keine Sperrliste).
+12. **Nur neue Lagen unterbrechen die Leitung.** Dieselbe Meldung kommt erst nach einer Ruhezeit wieder, Auskünfte nie. Ein Alarm wird geschärft, nicht versteckt, und muss den echten Fehler danach noch finden.
+13. **Mehrere Harnesse nebeneinander:** Jeder Auftrag trägt die Nummer seines Harness. Gemeinsam sind nur das Wissen über die Modelle und die Steuerung der Kontingente.
 
 ## Gemessene Lehren
 - Der Engpass war nie die Zahl der Helfer, sondern die Zahl nützlicher Aufgaben: 28 % der Platzzeit waren belegt, aus 6.592 Aufträgen wurden fünf endgültig echte Fehler.
 - Ein Wächter, der das Tempo statt des Abstands zum Plan maß, meldete „passt“ bei 30 Punkten Rückstand.
+- 590 Meldungen unterbrachen die Leitung in 24 Stunden, 243 davon waren Wiederholungen. Ein Filter nach „neue Lage“ halbierte das, ohne eine neue Lage zu verlieren.
+- Von 50 Auftragspaketen waren 12 vollständig. Erst danach darf man über die Modelle urteilen.
+- Kleine Modelle lösen Ehrliches zuverlässig und folgen trotzdem fast immer einer Falle: Fangaufgaben gehören in jede Prüfung.
+- Ein Review mit unabhängiger Gegenprobe fand in der ersten Reparatur einer Lücke die nächste.
 - Ein Filter, der sperrt statt ersetzt, und eine feste Zeilengrenze erzeugten halbe Aufträge und damit unfaire Urteile über Modelle.
 
 ## Fundstellen
 | Baustein | Ort |
 |---|---|
 | Können der Modelle, Auftragsgröße, Aufnahmeprüfung | `Werkzeuge/ki-koennen` |
+| Tägliche Selbstprüfung | Skill `harness-flaschenhals` mit `massnahmen.json` |
 | Lehren zum Betrieb | `best-practices/gaming/unreal-agentenmanagement-und-leistung.md`, `best-practices/agents/` |
 | Bauplan, Verträge, Kern (Rechner mit dem Spielprojekt) | Projektordner `Zwischenspeicher/harness/`, Bauplan in `BAUPLAN.md`, Übersicht später in `zusammen/UEBERSICHT.md` |

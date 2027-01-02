@@ -12,7 +12,7 @@ FAEHIGKEITEN = {'ordnen': 'Listen und Tabellen ordnen', 'auswerten': 'Protokolle
                 'ursache': 'Schwierige Ursachen finden', 'kritisch': 'Falsche Wege und Unlösbares erkennen', 'planung': 'Planen und entwerfen', 'text': 'Deutsche Texte', 'bilder': 'Bilder verstehen', 'video': 'Videos auswerten', 'recherche': 'Internetrecherche', 'grafikprogramm': 'Grafikprogramme', 'automatisieren': 'Abläufe automatisieren',
                 'konfiguration': 'Einstellungen', 'zusammenbau': 'Ergebnisse einbauen', 'gestaltung': 'Gestaltung beurteilen', 'raumdaten': 'Raum- und Kartendaten', 'optimieren': 'Leistung optimieren', 'leiten': 'Andere anleiten'}
 ZIEL, BELEGT, HINWEIS = .75, 20, 5      # Trefferquote, ab der ein Modell geeignet ist · ab so vielen geprüften Ergebnissen gilt sie als belegt bzw. als Hinweis
-VERBOTEN = re.compile(r'[A-Z]:[/\\]|/Users/|@\w+\.|sk-[a-z]|\bFrank|https?://', re.I)
+VERBOTEN = re.compile(r'[A-Z]:[/\\]|/Users/|@\w+\.|\bsk-[a-z0-9]{2,}-|\bFrank|https?://', re.I)
 
 
 def lies():
@@ -33,23 +33,40 @@ def schreibe(d):
 def pruefe(z):
     if z['faehigkeit'] not in FAEHIGKEITEN: raise ValueError(f'Fähigkeit {z["faehigkeit"]} unbekannt. Es gibt: ' + ', '.join(FAEHIGKEITEN))
     if not 1 <= int(z['stufe']) <= 5 or not 0 <= z['gut'] <= z['geprueft']: raise ValueError(f'Stufe 1 bis 5 und gut <= geprüft: {z}')
+def gesperrt(f):      # lesen, ändern, schreiben nur einer zur Zeit
+    def h(*a, **k):
+        s = DATEI + '.sperre'; ab = time.time()
+        while True:
+            try: os.close(os.open(s, os.O_CREAT | os.O_EXCL)); break
+            except FileExistsError:
+                try: alt = time.time() - os.path.getmtime(s) > 60
+                except OSError: continue
+                if alt: os.path.exists(s) and os.remove(s)
+                elif time.time() - ab > 20: raise TimeoutError('Datenbank belegt')
+                time.sleep(.05)
+        try: return f(*a, **k)
+        finally: os.remove(s)
+    return h
+@gesperrt
 def setze(projekt, zeilen, modelle=None):
     """zeilen: [{modell, faehigkeit, stufe, geprueft, gut, uebung?, sekunden?, zuletzt?}] (uebung=True: Probe mit bekannter Lösung statt echter Arbeit) = Gesamtstand des Projekts; modelle: {Kennung: {name, anbieter, kostenlos, bilder, staerken[], schwaechen[], so_fragen[]}}"""
     for z in zeilen: pruefe(z)
     d = lies(); d['messwerte'] = [m for m in d['messwerte'] if m['projekt'] != projekt] + [dict(projekt=projekt, **z) for z in zeilen]
     for k, v in (modelle or {}).items():
-        a = d['modelle'].setdefault(k, {})
-        for f, w in v.items(): a[f] = list(dict.fromkeys(a.get(f, []) + w)) if isinstance(w, list) else w
+        a = d['modelle'].setdefault(k, {}); q = a.setdefault('quellen', {})[projekt] = {f: w for f, w in v.items() if isinstance(w, list)}; a.update({f: w for f, w in v.items() if not isinstance(w, list)})
+        for f in {f for x in a['quellen'].values() for f in x} | set(q): a[f] = list(dict.fromkeys(w for x in a['quellen'].values() for w in x.get(f, [])))      # je Projekt abgelegt: Aufgehobenes verschwindet wieder
     for z in zeilen: d['modelle'].setdefault(z['modell'], dict(name=z['modell']))
     return schreibe(d)
+@gesperrt
 def melde(modell, faehigkeit, stufe, gut, projekt='einzeln', grund=''):
     d = lies(); z = next((m for m in d['messwerte'] if (m['projekt'], m['modell'], m['faehigkeit'], m['stufe'], m.get('uebung', False)) == (projekt, modell, faehigkeit, int(stufe), False)), None)
     if not z: z = dict(projekt=projekt, modell=modell, faehigkeit=faehigkeit, stufe=int(stufe), geprueft=0, gut=0); d['messwerte'].append(z)
     z['geprueft'] += 1; z['gut'] += bool(gut); z['zuletzt'] = time.strftime('%d.%m.%Y'); pruefe(z); d['modelle'].setdefault(modell, dict(name=modell))
-    if grund and not gut: d['modelle'][modell].setdefault('schwaechen', []).append(grund[:160])
+    if grund and not gut: _eigen(d['modelle'][modell], 'schwaechen', grund[:160])
     schreibe(d); return z
 
 
+def _eigen(v, f, text): v.setdefault('quellen', {}).setdefault('einzeln', {}).setdefault(f, []).append(text); v[f] = list(dict.fromkeys(v.get(f, []) + [text]))
 def sicher(g, n, z=1.28):      # vorsichtige Quote (untere Grenze nach Wilson, 90 %): wenige Treffer zählen weniger als viele
     if not n: return 0.
     p = g / n; return (p + z * z / (2 * n) - z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n)
@@ -102,5 +119,5 @@ if __name__ == '__main__':
     if was == 'uebersicht': print(uebersicht())
     elif was == 'waehle' and len(a) >= 3: [print(f"{x['name']:26} {100 * x['quote']:3.0f} % von {x['geprueft']:4} · {x['beleg']}{' · geeignet' if x['geeignet'] else ' · Kandidat' if x['kandidat'] else ''}") for x in waehle(a[1], a[2], '--bilder' in a, '--kostenlos' in a, a[a.index('--projekt') + 1] if '--projekt' in a else None)] or print('noch keine Erfahrung')
     elif was == 'melde' and len(a) >= 5 and a[4] in ('gut', 'schlecht'): print(melde(a[1], a[2], a[3], a[4] == 'gut', a[5] if len(a) > 5 else 'einzeln', ' '.join(a[6:])))
-    elif was == 'notiz' and len(a) >= 4 and a[2] in ('staerke', 'schwaeche', 'so_fragen'): d = lies(); L = d['modelle'].setdefault(a[1], dict(name=a[1])).setdefault(dict(staerke='staerken', schwaeche='schwaechen').get(a[2], a[2]), []); L.append(' '.join(a[3:])[:200]); schreibe(d); print('eingetragen')
+    elif was == 'notiz' and len(a) >= 4 and a[2] in ('staerke', 'schwaeche', 'so_fragen'): d = lies(); _eigen(d['modelle'].setdefault(a[1], dict(name=a[1])), dict(staerke='staerken', schwaeche='schwaechen').get(a[2], a[2]), ' '.join(a[3:])[:200]); schreibe(d); print('eingetragen')
     else: print(__doc__)

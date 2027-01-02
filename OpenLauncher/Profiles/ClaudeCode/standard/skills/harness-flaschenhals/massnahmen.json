@@ -1,0 +1,8 @@
+{
+ "format": 1,
+ "massnahmen": [
+  {"id": "H01", "datum": "02.01.2027", "status": "offen", "ursache": "Dieselbe Lage wurde alle 15 bis 30 Minuten erneut gemeldet und unterbrach jedes Mal die Leitung", "aenderung": "meldefilter.py: neue Lagen sofort, dieselbe Lage erst nach einer Ruhezeit, Auskünfte nie", "messzahl": "stoerungen in bilanz.json", "vorher": 590, "erwartet": 300, "rueckweg": "mithoeren.py ohne meldefilter"},
+  {"id": "H02", "datum": "02.01.2027", "status": "offen", "ursache": "Helfer eines Workflows melden ihr Ende nur im journal.jsonl und galten als stumm; beendete Nebenläufe wurden tagelang gemeldet", "aenderung": "helferwacht.py: wf_fertig, VERWAIST nur sechs Stunden lang", "messzahl": "STUMM und VERWAIST als falsch beurteilt", "vorher": 9, "erwartet": 0, "rueckweg": "helferwacht_vor607.py"},
+  {"id": "H03", "datum": "02.01.2027", "status": "offen", "ursache": "Aufträge gingen mit halben Unterlagen hinaus (12 von 40 Funktionspaketen vollständig, 0 von 10 Datenpaketen)", "aenderung": "unterlagen.py prüft vor dem Versand auf Vollständigkeit", "messzahl": "Anteil echter Funde in der Codeprüfung", "vorher": 0.18, "erwartet": 0.5, "rueckweg": "alter Zuschnitt in aufgabenpool.py"}
+ ]
+}

@@ -26,6 +26,7 @@ class Groesse:
         w = s._w(modell, art); k = stufe(zeilen); v = w['s'].setdefault(str(k), []); v.append(int(bool(gut))); del v[:-20]; j = w['jetzt'] = k if w['jetzt'] is None else w['jetzt']
         a = w['s'].get(str(j), []); q = s.quote(a)
         if k == j and j > 0 and (len(a) >= 3 and not any(a[-3:]) or len(a) >= SICHER and q < ZIEL - .05): w['jetzt'] = j - 1      # drei Fehlschläge nacheinander oder Quote unter dem Ziel: halbieren
+        elif k < j and not gut and (len(v) >= 3 and not any(v[-3:]) or len(v) >= SICHER and s.quote(v) < ZIEL - .05): w['jetzt'] = max(0, k - 1)      # scheitert es schon an Kleinerem, ist Größeres erst recht zu viel
         elif k == j + 1 and len(v) >= SICHER and s.quote(v) >= ZIEL: w['jetzt'] = k
         if s.datei:
             with open(s.datei + '.neu', 'w', encoding='utf-8') as h: json.dump(s.d, h, ensure_ascii=False)
@@ -44,4 +45,5 @@ if __name__ == '__main__':      # Probe: erfundene Modelle mit bekannter wahrer 
                 if erst is None and j == soll: erst = n + 1
             e = STUFEN[g.d['m|a']['jetzt']]; treffer += e == soll; nah += abs(stufe(e) - stufe(soll)) <= 1; weg.append(erst or 80)
         weg.sort(); print(f'wahre Grenze {grenze:5} Zeilen, Start {bekannt or "groß"}: nach 80 Aufträgen genau {treffer / 60:.0%}, höchstens eine Stufe daneben {nah / 60:.0%}, gefunden nach {weg[30]} Aufträgen'); assert nah >= 57 and treffer >= 33, (treffer, nah)
+    g = Groesse(); g.zeilen('k', 'a', 8000); [g.melde('k', 'a', 1600, False) for _ in range(5)]; assert g.zeilen('k', 'a', 8000) < 1600      # Code-Review Nr. 20, Nr. 16
     g = Groesse(zufall=random.Random(1)); z0 = g.zeilen('neu', 'x', 8000); assert z0 == 3200; print('BESTANDEN, neues Modell beginnt mit', z0, 'Zeilen')
