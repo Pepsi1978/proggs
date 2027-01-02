@@ -22,9 +22,10 @@ def lies():
 def schreibe(d):
     for t in re.findall(r'"((?:[^"\\]|\\.)*)"', json.dumps(d, ensure_ascii=False)):
         if VERBOTEN.search(t): raise ValueError('nicht neutral: ' + t[:80])
+    d['messwerte'].sort(key=lambda m: (m['modell'], m['faehigkeit'], m['stufe'], m['projekt'], m.get('uebung', False)))      # erst ordnen, dann vergleichen: sonst gilt derselbe Stand in anderer Reihenfolge als neu
     alt = lies(); gleich = {k: v for k, v in alt.items() if k != 'stand'} == {k: v for k, v in d.items() if k != 'stand'}
     if gleich and os.path.exists(DATEI): return False      # nichts Neues: Datei nicht anfassen, sonst meldet Git dauernd Änderungen
-    d['stand'] = time.strftime('%d.%m.%Y, %H:%M'); d['messwerte'].sort(key=lambda m: (m['modell'], m['faehigkeit'], m['stufe'], m['projekt'], m.get('uebung', False)))
+    d['stand'] = time.strftime('%d.%m.%Y, %H:%M')
     with open(DATEI + '.neu', 'w', encoding='utf-8', newline='\n') as h: h.write('{\n' + f' "format": 1,\n "stand": {json.dumps(d["stand"])},\n "modelle": {{\n' + ',\n'.join(f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in sorted(d['modelle'].items())) + '\n },\n "messwerte": [\n' + ',\n'.join('  ' + json.dumps(m, ensure_ascii=False) for m in d['messwerte']) + '\n ]\n}\n')
     os.replace(DATEI + '.neu', DATEI); return True
 

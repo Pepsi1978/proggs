@@ -1,6 +1,6 @@
 # Was können die KI-Modelle?
 
-Stand 02.01.2027, 12:08 Uhr, 6069 geprüfte Ergebnisse aus 1 Projekt(en). Wird von `ki_koennen.py` geschrieben, nicht von Hand ändern.
+Stand 02.01.2027, 12:09 Uhr, 6070 geprüfte Ergebnisse aus 1 Projekt(en). Wird von `ki_koennen.py` geschrieben, nicht von Hand ändern.
 
 „geeignet“ heißt: mindestens 75 % der geprüften Ergebnisse waren gut. Ab 20 Ergebnissen gilt das als belegt, ab 5 als Hinweis, darunter zählt es nicht. Entscheidend ist echte Arbeit; wer nur in Übungen gut war, steht als Kandidat da. Stufe 1 ist leicht, 5 sehr schwer.
 
@@ -22,7 +22,7 @@ Stand 02.01.2027, 12:08 Uhr, 6069 geprüfte Ergebnisse aus 1 Projekt(en). Wird v
 | Querverweise prüfen | – | Nemotron 3.5 Super VL 100 % (5) | – |
 | Schwierige Ursachen finden | Gemini 4 Neon 100 % (16, nur Hinweis), Claude Fable 5.2 92 % (12, nur Hinweis) | – | – |
 | Planen und entwerfen | Gemini 4 Neon 100 % (6, nur Hinweis) | – | – |
-| Deutsche Texte | – | Inkling 2 Small 80 % (10) | GPT-6 Luna 70 % (23), Nemotron 3.5 Super VL 63 % (51), Nemotron 3.5 Lightning 67 % (21), Inkling 2 Mini 52 % (291), Nemotron 3 Ultra 60 % (20), GLM 5.3 67 % (6), Gemma 4 31B 60 % (10), GLM 5.3 Flash 62 % (8), Gemma 4 26B A4B 50 % (8), Qwen 4 35B 36 % (42) |
+| Deutsche Texte | – | Inkling 2 Small 80 % (10) | GPT-6 Luna 70 % (23), Nemotron 3.5 Super VL 63 % (51), Nemotron 3.5 Lightning 67 % (21), Inkling 2 Mini 52 % (292), Nemotron 3 Ultra 60 % (20), GLM 5.3 67 % (6), Gemma 4 31B 60 % (10), GLM 5.3 Flash 62 % (8), Gemma 4 26B A4B 50 % (8), Qwen 4 35B 36 % (42) |
 | Bilder verstehen | Gemini Helium 100 % (6, nur Hinweis) | – | – |
 | Internetrecherche | Kimi K3.2 Flash 100 % (10, nur Hinweis) | – | – |
 | Grafikprogramme | – | Inkling 2 Small 100 % (40), Inkling 2 Mini 100 % (28), Nemotron 3.5 Super VL 98 % (55), Gemma 4 31B 100 % (21), Nemotron 3.5 Lightning 91 % (55), Gemma 4 26B A4B 100 % (8), GLM 5.3 Flash 100 % (8), GLM 5.3 83 % (6) | Qwen 4 35B 26 % (43), Nemotron 3 Ultra 0 % (16, nur Hinweis) |
@@ -152,7 +152,7 @@ OpenCode, kostenlos.
 NVIDIA, kostenlos.
 - **Schwächen:** nur Text; 4 bis 5 min je Aufgabe
 - **So fragen:** höchstens 300 Zeilen
-- **Gemessen:** Deutsche Texte, Stufe 1 (Übung): 151 von 291 · Prüfprogramme schreiben, Stufe 1: 146 von 160 · Prüfprogramme schreiben, Stufe 2: 37 von 45 · Behauptungen prüfen und widerlegen, Stufe 1: 21 von 28 · Fehler in Programmcode finden, Stufe 3 (Übung): 25 von 25 · Prüfprogramme schreiben, Stufe 1 (Übung): 19 von 25 · Fehler in Programmcode finden, Stufe 2 (Übung): 20 von 20 · Prüfprogramme schreiben, Stufe 2 (Übung): 19 von 20 · Behauptungen prüfen und widerlegen, Stufe 1 (Übung): 15 von 15 · Grafikprogramme, Stufe 3 (Übung): 13 von 13 · Behauptungen prüfen und widerlegen, Stufe 2 (Übung): 12 von 12 · Fehler in Programmcode finden, Stufe 1 (Übung): 10 von 10 · Grafikprogramme, Stufe 2 (Übung): 10 von 10 · Prüfprogramme schreiben, Stufe 3 (Übung): 8 von 8 · Grafikprogramme, Stufe 1 (Übung): 5 von 5 · Behauptungen prüfen und widerlegen, Stufe 3 (Übung): 5 von 5 · Rechnen und Logik mit Daten, Stufe 2 (Übung): 3 von 3 · Kleine Programme schreiben, Stufe 2 (Übung): 2 von 2 · Deutsche Texte, Stufe 1: 0 von 2 · Größere Programme ändern, Stufe 3 (Übung): 0 von 1
+- **Gemessen:** Deutsche Texte, Stufe 1 (Übung): 152 von 292 · Prüfprogramme schreiben, Stufe 1: 146 von 160 · Prüfprogramme schreiben, Stufe 2: 37 von 45 · Behauptungen prüfen und widerlegen, Stufe 1: 21 von 28 · Fehler in Programmcode finden, Stufe 3 (Übung): 25 von 25 · Prüfprogramme schreiben, Stufe 1 (Übung): 19 von 25 · Fehler in Programmcode finden, Stufe 2 (Übung): 20 von 20 · Prüfprogramme schreiben, Stufe 2 (Übung): 19 von 20 · Behauptungen prüfen und widerlegen, Stufe 1 (Übung): 15 von 15 · Grafikprogramme, Stufe 3 (Übung): 13 von 13 · Behauptungen prüfen und widerlegen, Stufe 2 (Übung): 12 von 12 · Fehler in Programmcode finden, Stufe 1 (Übung): 10 von 10 · Grafikprogramme, Stufe 2 (Übung): 10 von 10 · Prüfprogramme schreiben, Stufe 3 (Übung): 8 von 8 · Grafikprogramme, Stufe 1 (Übung): 5 von 5 · Behauptungen prüfen und widerlegen, Stufe 3 (Übung): 5 von 5 · Rechnen und Logik mit Daten, Stufe 2 (Übung): 3 von 3 · Kleine Programme schreiben, Stufe 2 (Übung): 2 von 2 · Deutsche Texte, Stufe 1: 0 von 2 · Größere Programme ändern, Stufe 3 (Übung): 0 von 1
 
 ### Inkling 2 Small (`inkling`)
 NVIDIA, kostenlos.
