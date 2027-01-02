@@ -1,6 +1,6 @@
-# Harnes 1
+# Harness 1
 
-**Was das ist:** der erste eigene Multi-Agenten-Harness, entstanden am 02.01.2027 in einem 3D-Spielprojekt (Unreal Engine). Viele KI-Modelle aus Abos und kostenlosen Angeboten arbeiten gleichzeitig an kleinen, nützlichen Aufgaben; die wichtigen Schnittstellen besetzt das stärkste Modell. **Er ist die Vorlage für einen späteren allgemeinen Harness für Aufgaben aller Art.** „Nimm Harnes 1 als Vorbild“ meint: Aufbau, Regeln und Lehren von hier übernehmen, nur die Aufgabenfamilien und den Projektadapter neu schreiben.
+**Was das ist:** der erste eigene Multi-Agenten-Harness, entstanden am 02.01.2027 in einem 3D-Spielprojekt (Unreal Engine). Viele KI-Modelle aus Abos und kostenlosen Angeboten arbeiten gleichzeitig an kleinen, nützlichen Aufgaben; die wichtigen Schnittstellen besetzt das stärkste Modell. **Er ist die Vorlage für einen späteren allgemeinen Harness für Aufgaben aller Art.** „Nimm Harness 1 als Vorbild“ meint: Aufbau, Regeln und Lehren von hier übernehmen, nur die Aufgabenfamilien und den Projektadapter neu schreiben.
 
 **Stand:** im Aufbau. Der projektfreie Kern kommt in diesen Ordner, sobald er im Spielprojekt geprüft läuft. Was heute schon fertig und wiederverwendbar ist, steht unter „Fundstellen“.
 
