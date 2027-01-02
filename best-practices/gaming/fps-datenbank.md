@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 02.01.2027, 06:04 Uhr · 190 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 02.01.2027, 08:05 Uhr · 193 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -18,6 +18,7 @@
 | 185 | Boden | Fahrt durch den Wald (rund 30 km/h): Platten ab 2 m mit Scharfprüfung; schlechtestes 1 % rund 38 fps | **+13,2** | 36,9 → 50,1 | gleich | einmal | Eine Platte je Bild füllen, jede nur einmal rechnen |
 | 43 | Spiegel | Rückspiegel mit 12 Aufnahmen je Sekunde weich überblendet, unsichtbare Gläser gar nicht (Bergfahrt; +6,59 ± 0,54 ms, Karte 25,8 → 19,6 ms) | **+11,3** | 35,9 → 47,2 | kaum | mehrfach | Zweite Kameraansichten in festem, seltenerem Takt zeichnen |
 | 2 | Spiegel | Rückspiegel nur 4-mal je Sekunde, dazwischen die letzte Aufnahme auf die Bewegung umrechnen (Stand) | **+8,8** | 36,4 → 45,2 | gleich | mehrfach | Zwischen zwei Aufnahmen das alte Bild verschieben statt neu zu zeichnen |
+| 192 | Boden | Bodenplatten ab 2 m, Endstand mit dichtem Waldboden: Fahrt im Wald | **+8,6** | 39,8 → 48,4 | gleichwertig | einmal | Schweren Bodenstoff in Kacheln vorrechnen (Runtime Virtual Texture) ab 2 m |
 | 5 | Boden | Dasselbe in Fahrt | **+5,6** | 27,6 → 33,2 | kaum | mehrfach | Echtes Bodenrelief nur nah, fern nur als Bild |
 | 186 | Boden | Umsehen im Wald: Platten ab 2 m mit Scharfprüfung, Boden nach 0,1 s scharf; Tiefstwerte durch das Messwerkzeug verfälscht, werden neu gemessen | **+4,7** | 40,0 → 44,7 | gleich | einmal | Fehlt die feine Platte, den Punkt voll rechnen statt grob zeigen: kostet rund 3 fps gegen „grob zeigen“, das Bild bleibt scharf |
 | 3 | Spiegel | Dasselbe in Fahrt mit 60 km/h | **+4,2** | 28,5 → 32,7 | gleich | mehrfach | Zwischen zwei Aufnahmen das alte Bild verschieben statt neu zu zeichnen |
@@ -28,6 +29,7 @@
 | 170 | Gras | Böenwind aus wandernder Böenkarte statt altem Grasbewegungs-Code, bei 2, 5 und 9 m/s (zwölf Vergleiche, zwölfmal schneller, im Mittel 0,8 ms; Bewegung im Film noch nicht abgenommen) | **+0,8** | 33,7 → 34,5 | gleich | mehrfach | Eine gemeinsame Böenkarte abtasten statt je Halm mehrere Rauschfunktionen zu rechnen |
 | 187 | Licht | Spiegelung, Baumwind, Strahlenszene und Tiefenpyramide auf der Nebenschiene der Grafikkarte rechnen (async compute) | **+0,6** | 53,5 → 54,1 | gleich | einmal | Arbeiten, die nicht aufeinander warten, gleichzeitig statt nacheinander |
 | 98 | Pflanzen | Große Pflanzen- und Steinbauteile (1–4 km) in kleine Zellen rund um den Spieler aufgeteilt (Bildspeicher 10,5 → 3–5 GB, Videospeicher 22,9 → 19,3 GB, Bildrate gleich) | **+0,0** |  | gleich | einmal | Riesige Sammelgruppen halten alle Texturen in voller Schärfe fest; kleine Zellen sparen stark Grafikspeicher |
+| 193 | Pflanzen | Kahle Bikestrecke im Tal mit Wald, Findlingen und Waldboden gefüllt | **−1,3** | 58,1 → 56,8 | deutlich schöner | einmal | Nach dem Sprung an einen neuen Ort mindestens 60 s warten: direkt danach standen 48 statt 57 fps |
 | 190 | Pflanzen | Waldboden auf 1.239 ha bisher leerem Wald ergänzt (sechs Orte: 0 bis 5,6 fps weniger) | **−2,2** | 57,3 → 55,1 | deutlich schöner | einmal | Dichter Waldboden hat einen Preis, der je Ort stark schwankt: vor dem Ausrollen an mehreren Orten messen |
 
 ## 2. Gemessen und als Einstellung wählbar
@@ -211,6 +213,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 | 178 | Bäume | Bäume samt Schatten jenseits von 60 oder 90 m stillstellen (Menüzeile „Bäume bewegen sich bis“): Straße 51,8 gegen 52,4 und 53,5, Seeufer 53,8 gegen 54,2 und 54,0 fps | **+0,0** | 51,8 → 52,4 | gleich | mehrfach | Erst nachzählen, was sich überhaupt noch bewegt: Jenseits von 60 m waren es nur 3.167 von 1,64 Mio. Bäumen, die übrigen ruhten längst über die Bildgröße |
 | 75 | Schatten | Sonne anhalten, damit zwischengespeicherte Schatten halten (Fahrt 60 km/h, je 3: 33,2/32,8/33,2 gegen 34,9/30,8/33,2) | **−0,1** | 33,1 → 33,0 | gleich | mehrfach | Das Festhalten einer einzelnen Störquelle reicht nicht, solange Wind oder Bewegung den Speicher weiter leeren |
 | 76 | Schatten | Windbewegung im Sonnenschatten abschalten — Fehlkonfiguration als vermeintlicher Abstand (Schalter 0 gegen 100/2000/5000, Stand: 40,6/40,6 gegen 40,4/40,8 · 40,7/40,9 · 40,9/39,2) | **−0,1** | 40,6 → 40,5 | gleich | mehrfach | Vor einer Messreihe die Bedeutung jedes Schalters im Quelltext und seine Wirkung am Zielposten prüfen |
+| 191 | Boden | Bodenplatten ab 2 m in einer Kleinstadt mit leichtem Bodenstoff (9.554 statt 92.025 Shaderbefehle), der Zeichenfaden bremst | **−0,2** | 75,8 → 75,6 | am Steilhang schlechter | einmal | Bodenplatten lohnen nur bei einem schweren Bodenstoff und wenn die Grafikkarte bremst; die Normale muss in Weltrichtung in die Platte |
 | 96 | Pflanzen | Maskenweite 30 m für Bäume an vier Orten (2 Läufe: −0,51 und −0,05 fps; 0/4 Orte bestätigt, extreme Unruhe 9,5–13,0 fps danach) | **−0,3** |  | gleich | mehrfach | Einzelumstellungen im laufenden Betrieb können starke Nachwirkungen erzeugen und unbestätigte Werte liefern |
 | 53 | Bäume | Baumbündel zur Entlastung des Zeichenfadens, Insel (Grafikkarte bremst) | **−0,4** | 52,1 → 51,7 | gleich | einmal | Prozessorarbeit zu bündeln steigert die Bildrate nicht, solange die Grafikkarte bremst |
 | 77 | Schatten | Windbewegung im Sonnenschatten abschalten — Fehlkonfiguration (Schalter 0 gegen 2000, Fahrt 60 km/h, je 3: 34,2/31,1/32,4 gegen 32,3/32,1/30,8) | **−0,9** | 32,6 → 31,7 | gleich | mehrfach | Vor einer Messreihe die Bedeutung jedes Schalters im Quelltext und seine Wirkung am Zielposten prüfen |
