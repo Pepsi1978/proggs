@@ -66,6 +66,11 @@
 
 ---
 
+### A-GitHub — Code-Suche hat ein eigenes Kontingent: 10 Abfragen je Minute
+**Symptom:** „Abfragegrenze erreicht“ nach wenigen Abfragen, obwohl mit Schlüssel 5000 je Stunde gelten (Jarvis `repo_lesen`, 02.01.2027: elfte Suche in 34 s).
+**Ursache:** `/search/code` zählt in `x-ratelimit-resource: code_search` (Limit 10 je Minute), getrennt von `core` (5000/h) und `search` (30/min). Am 02.01.2027 live geprüft.
+**Fix:** Je Kontingent merken, wann es frei wird (`x-ratelimit-remaining: 0` steht schon in der letzten erfolgreichen Antwort), und bis `x-ratelimit-reset` warten, gerechnet gegen den `Date`-Kopf der Antwort statt gegen die Geräteuhr. Nur lange Sperren melden. Vorlage: `Jarvis/…/faehigkeit/GithubTakt.kt`.
+
 ## B — Retries & Idempotenz
 
 ### B1. 4xx (außer 429) wird retried → endlose Fehlversuche
