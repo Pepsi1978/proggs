@@ -38,6 +38,17 @@
 - Ein Review mit unabhängiger Gegenprobe fand in der ersten Reparatur einer Lücke die nächste.
 - Ein Filter, der sperrt statt ersetzt, und eine feste Zeilengrenze erzeugten halbe Aufträge und damit unfaire Urteile über Modelle.
 
+## Wie man so etwas baut (Lehren aus dem Bau am 02.01.2027)
+1. **Erst messen, dann bauen.** Zehn Minuten Bestandsaufnahme zeigten, dass nicht Helfer fehlten, sondern nützliche Aufgaben. Ohne diese Zahl wäre am falschen Ende gebaut worden.
+2. **Verträge vor Programmen.** Ein gemeinsamer Bauplan mit festen Feldern und Zuständen macht es möglich, dass mehrere Instanzen gleichzeitig an verschiedenen Teilen arbeiten. Neue Forderungen kommen nur dort hinein, mit Nummer.
+3. **Keine Schranke, wo keine nötig ist.** Der Zusammenbau wartete auf alle vier Teile, zwei lagen bis zu 47 Minuten fertig herum. Prüfen und Erweitern kann gleichzeitig mit dem Bauen laufen.
+4. **Zusammenbauen muss einer.** Dieser Schritt lässt sich nicht aufteilen, also alles Übrige davor oder daneben erledigen.
+5. **Ein anderes Modell prüfen lassen.** Ein zweites starkes Modell fand ohne Kenntnis der ersten Prüfung in elf Minuten 39 Befunde, die Erbauer hatten ihre Teile da schon als geprobt gemeldet.
+6. **Jede Reparatur gegenprüfen.** Die erste Reparatur des Sandkastens öffnete einen neuen Ausweg.
+7. **Auch die Prüfung prüfen.** Zweimal war nicht das Programm falsch, sondern die Probe.
+8. **Den Bau selbst überwachen,** mit einem Programm statt mit dem leitenden Modell.
+9. **In Stufen umschalten:** erst eine Aufgabenfamilie, messen, dann mehr; das Alte bleibt als Rückweg, nach einer Woche ehrliche Bilanz.
+
 ## Fundstellen
 | Baustein | Ort |
 |---|---|
