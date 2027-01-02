@@ -444,10 +444,10 @@ private fun SitzungEintrag(
         }
         // Die Zeit, nach der die Liste ordnet, steht vorn: bei laufenden Programmieraufträgen die feste Startzeit des ersten Auftrags
         // (so ist klar, welcher zuerst kam), bei beendeten die letzte Arbeit und dahinter der Start.
-        val wartet = !codet && programmiert[s.id]?.wartetAufFrank() == true
+        val wartet = programmiert[s.id]?.takeIf { !codet && it.wartetAufFrank() }?.wartet.orEmpty()
         val agent = s.id in mitAgent
         val gestartet = if (s.programmierung && s.auftragStart > 0) zeitKurz(s.auftragStart) else ""
-        val start = if (gestartet.isNotEmpty() && (codet || denkt || unklar || wartet || agent)) "$gestartet · " else ""
+        val start = if (gestartet.isNotEmpty() && (codet || denkt || unklar || wartet.isNotEmpty() || agent)) "$gestartet · " else ""
         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             if (start.isNotEmpty()) Text(start, color = f.textLeise, fontSize = 12.sp, maxLines = 1)
             Text(
@@ -456,7 +456,7 @@ private fun SitzungEintrag(
                     codet -> "Programmiert …" + (programmiert[s.id]?.app?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
                     denkt -> "Jarvis arbeitet …"
                     unklar -> "⚠️ " + de.frank.jarvis.faehigkeit.ProgrammierChat.NICHT_PRUEFBAR
-                    wartet -> "❓ Wartet auf deine Antwort"
+                    wartet.isNotEmpty() -> wartet
                     agent -> "Agent arbeitet …"
                     // Mit Startzeit dahinter: „zuletzt“ unterscheidet die letzte Arbeit vom Start.
                     else -> (if (gestartet.isNotEmpty()) "zuletzt " else "") + zeitKurz(s.geaendert) + (if (gestartet.isNotEmpty()) " · Start $gestartet" else "") + " · " + if (s.anzahl == 1) "1 Nachricht" else "${s.anzahl} Nachrichten"

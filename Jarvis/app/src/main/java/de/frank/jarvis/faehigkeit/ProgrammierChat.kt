@@ -174,9 +174,9 @@ object ProgrammierChat {
         return id
     }
 
-    /** Ob die Sitzung eines Auftrags gerade arbeitet, je Gespräch: für die drehende Anzeige unter der letzten Nachricht. [lokal]: am PC gestartet (lila). [wartet]: auf Franks Antwort. */
+    /** Ob die Sitzung eines Auftrags gerade arbeitet, je Gespräch: für die drehende Anzeige unter der letzten Nachricht. [lokal]: am PC gestartet (lila). [wartet]: worauf sie gerade wartet, als Satz für die Leiste (leer = auf nichts), gültig bis [wartetBis]. */
     data class Aktivitaet(val app: String, val arbeitet: Boolean, val zuletzt: Long, val schritt: String, val start: Long = 0L, val lokal: Boolean = false,
-                          val lage: String = "", val wartet: Boolean = false) {
+                          val lage: String = "", val wartet: String = "", val wartetBis: Long = 0L) {
         /**
          * Arbeitet sie noch? Ohne Lebenszeichen seit [STILL_MS] nicht mehr: eine geschlossene Sitzung meldet kein Zugende. Auch nicht,
          * wenn der Abgleich mit dem Server sie als beendet oder nicht überprüfbar führt ([lage]).
@@ -186,9 +186,9 @@ object ProgrammierChat {
         /** Als arbeitend geführt, aber Server oder Rechner gerade nicht erreichbar: weder „läuft“ noch „beendet“ zeigen. */
         fun nichtPruefbar() = arbeitet && lage == ProgrammierFaehigkeit.LAGE_UNKLAR
 
-        /** Steht an einer Rückfrage und arbeitet nach Franks Antwort weiter; nach einem Tag Stille gilt sie nicht mehr als offen. */
+        /** Steht an einer Rückfrage, einer Anmeldung oder Störung oder ihrem unbestätigten Start und arbeitet danach weiter (siehe Auftragsbuch.warten). */
         fun wartetAufFrank(jetzt: Long = System.currentTimeMillis()) =
-            wartet && lage != ProgrammierFaehigkeit.LAGE_BEENDET && jetzt - zuletzt < ProgrammierFaehigkeit.VERWAIST_MS
+            wartet.isNotEmpty() && lage != ProgrammierFaehigkeit.LAGE_BEENDET && jetzt < wartetBis
 
         /** Noch nicht zu Ende: arbeitet, wartet auf Frank oder ihr Stand ist gerade nicht prüfbar. Diese stehen in der Leiste unten. */
         fun laeuftNoch(jetzt: Long = System.currentTimeMillis()) = arbeitetJetzt(jetzt) || nichtPruefbar() || wartetAufFrank(jetzt)
@@ -217,6 +217,8 @@ object ProgrammierChat {
         val nachricht = GespeicherteNachricht(vonMir, text, art, kontext, anhaenge, zeit = zeit)
         if (runCatching { empfaenger?.invoke(gespraech, nachricht) }.getOrNull() == true) return true
         Gespraeche.anhaengen(context, gespraech, nachricht)
+        // Der Bericht eines Agenten kommt erst nach seinem Ende (nach dem Mailversand auch deutlich später): Die Leiste ordnet danach neu.
+        if (art == ART_AGENT) runCatching { de.frank.jarvis.abgleich.GedaechtnisAbgleich.beiGespraechen?.invoke() }
         return false
     }
 

@@ -1250,6 +1250,7 @@
     {"versionCode": 1241, "versionName": "1.8.1230", "stand": "31.12.2026, 16:17 Uhr", "notiz": "Startet „Hey Claude“ das Live-Gespräch, stört Jarvis dessen Aufbau nicht mehr durch zweite Klicks oder erneutes Öffnen, hört beim App-Wechsel nach zwei Sekunden auf zu suchen und gibt die Tastatur sofort wieder frei."},
     {"versionCode": 1242, "versionName": "1.8.1231", "stand": "31.12.2026, 23:03 Uhr", "notiz": "Unter Kontingente zeigt Jarvis bei Claude jetzt auch, wie viel vom Wochenlimit Fable verbraucht hat und wo das Wochenlimit nach der Fable-Zurücksetzung stünde."},
     {"versionCode": 1243, "versionName": "1.8.1232", "stand": "31.12.2026, 23:12 Uhr", "notiz": "Fable-Anzeige nach Prüfung verbessert: Verfall der Zurücksetzung auf die Minute, klarer Hinweis, falls sie schon eingelöst ist, eindeutiger Name auf Mac und Windows, keine doppelten oder fremden Limits."},
-    {"versionCode": 1244, "versionName": "1.8.1233", "stand": "02.01.2027, 01:22 Uhr", "notiz": "In der Gesprächsleiste stehen laufende Sitzungen und Arbeiten immer ganz unten (zuletzt gestartete zuunterst), beendete darüber nach ihrer letzten Arbeitszeit, auf Handy und Tablet gleich."}
+    {"versionCode": 1244, "versionName": "1.8.1233", "stand": "02.01.2027, 01:22 Uhr", "notiz": "In der Gesprächsleiste stehen laufende Sitzungen und Arbeiten immer ganz unten (zuletzt gestartete zuunterst), beendete darüber nach ihrer letzten Arbeitszeit, auf Handy und Tablet gleich."},
+    {"versionCode": 1245, "versionName": "1.8.1234", "stand": "02.01.2027, 01:33 Uhr", "notiz": "Auch Sitzungen, die auf deine Antwort, eine Anmeldung oder die Startbestätigung warten, stehen jetzt unten bei den laufenden und rücken nach deiner Antwort nicht mehr kurz nach oben."}
 ]
 }

@@ -1920,10 +1920,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val stand = standVomServer(frage.optString("status")) ?: return
         val eintrag = Auftragsbuch.zuFrage(app, frageId) ?: Auftragsbuch.finde(app, auftragId) ?: return
         val gespraech = eintrag.optString("gespraech")
-        Auftragsbuch.frageErledigt(app, frageId)
+        frageBeenden(frageId, stand, frage.optString("grund"))
         rueckfrageAnsageAbbrechen(frageId)
         if (stand in RueckfrageStand.BEANTWORTET_ALLE) rueckfrageMeldungWeg(eintrag.optString("id"), frageId)
-        aktivitaetMelden(Auftragsbuch.finde(app, eintrag.optString("id")) ?: eintrag)
         if (gespraech.isNotEmpty()) ProgrammierChat.rueckfrageStand(app, gespraech, frageId, stand, frage.optString("antwort"), frage.optString("grund"))
     }
 
@@ -1960,7 +1959,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                         Auftragsbuch.melde(app, eintrag.optString("id"), "frage", ProgrammierAbschluss.kuerzen(f.optString("schritt"), ProgrammierAbschluss.MAX_MELDUNG), "", frage)?.let { verteile(it, frage) }
                     }
                     daSchon && !wartet && jetzt - f.optLong("zeit") > 120 -> {
-                        Auftragsbuch.frageErledigt(app, frageId)
+                        frageBeenden(frageId, RueckfrageStand.VERWAIST, "")
                         rueckfrageAnsageAbbrechen(frageId)
                         ProgrammierChat.rueckfrageStand(app, gespraech, frageId, RueckfrageStand.VERWAIST)
                     }
@@ -1973,7 +1972,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             if (gespraech.isNotEmpty()) ProgrammierChat.rueckfrageStand(app, gespraech, frageId, stand, f.optString("antwort_text"), f.optString("grund"))
             if (stand in RueckfrageStand.BEANTWORTET_ALLE) rueckfrageMeldungWeg(eintrag.optString("id"), frageId)
             if (RueckfrageStand.endgueltig(stand)) {
-                Auftragsbuch.frageErledigt(app, frageId)
+                frageBeenden(frageId, stand, f.optString("grund"))
                 rueckfrageAnsageAbbrechen(frageId)
             }
         }
@@ -2554,12 +2553,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     private fun aktivitaetMelden(eintrag: JSONObject) {
+        val warten = Auftragsbuch.warten(eintrag)
         ProgrammierChat.setze(
             eintrag.optString("gespraech"),
             ProgrammierChat.Aktivitaet(eintrag.optString("app"), eintrag.optBoolean("arbeitet"), eintrag.optLong("aktiv", eintrag.optLong("zeit")), eintrag.optString("schritt"), eintrag.optLong("start"),
-                lokal = eintrag.optBoolean("lokal"), lage = eintrag.optString("lage"), wartet = eintrag.optString("stand") == "frage"),
+                lokal = eintrag.optBoolean("lokal"), lage = eintrag.optString("lage"), wartet = warten?.first.orEmpty(), wartetBis = warten?.second ?: 0L),
         )
         if (eintrag.optBoolean("arbeitet") && eintrag.optString("ziel") == ZIEL_PC) lageAbgleichStarten()
+    }
+
+    /** Eine Rückfrage ist erledigt: Auftragsbuch und Leiste zusammen auf den neuen Stand bringen. Eine längst erledigte ändert nichts. */
+    private fun frageBeenden(frageId: String, ausgang: String, grund: String) {
+        Auftragsbuch.frageErledigt(app, frageId, ausgang, grund)?.takeIf { Auftragsbuch.juengsterImGespraech(app, it) }?.let { aktivitaetMelden(it) }
     }
 
     /** Beim Start der App: die drehende Anzeige für Aufträge, die noch arbeiten, aus dem Auftragsbuch herstellen, danach mit dem Server abgleichen. */
@@ -2747,6 +2752,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         if (de.frank.jarvis.helfer.HelferAblauf.istLokaleFrage(frageId)) {
             val inhalt = (antworten.filter { it.isNotEmpty() } + listOf(text).filter { it.isNotEmpty() }).joinToString("; ")
             val gespraech = helferFragen.remove(frageId).orEmpty()
+            helferAnzeigeZurueck(gespraech)
             if (gespraech.isNotEmpty()) ProgrammierChat.rueckfrageStand(app, gespraech, frageId, RueckfrageStand.BEANTWORTET, inhalt)
             rueckfrageAnsageAbbrechen(frageId)
             return@withContext de.frank.jarvis.helfer.HelferAblauf.lokaleAntwort(app, frageId, inhalt)
@@ -2799,17 +2805,16 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             if (ausgang != null) {
                 de.frank.jarvis.helfer.HelferAblauf.fristErledigt(app, frageId)
                 stand(ausgang, json.optString("antwort_text").ifEmpty { if (ausgang in RueckfrageStand.BEANTWORTET_ALLE) "eine frühere Antwort" else "" }, grund)
-                Auftragsbuch.frageErledigt(app, frageId)
+                frageBeenden(frageId, ausgang, json.optString("grund"))
                 rueckfrageAnsageAbbrechen(frageId)
                 if (ausgang in RueckfrageStand.BEANTWORTET_ALLE) rueckfrageMeldungWeg(eintrag?.optString("id").orEmpty(), frageId)
             } else stand(RueckfrageStand.FEHLER, grund = grund)
             throw IllegalStateException(grund)
         }
-        Auftragsbuch.frageErledigt(app, frageId)
+        frageBeenden(frageId, if (freigeben) RueckfrageStand.AM_PC else RueckfrageStand.ANGENOMMEN, "")
         rueckfrageAnsageAbbrechen(frageId)
         // Erst jetzt: Eine leere oder nicht zugestellte Antwort darf die laufende Frist nicht beenden.
         de.frank.jarvis.helfer.HelferAblauf.fristErledigt(app, frageId)
-        eintrag?.let { Auftragsbuch.finde(app, it.optString("id"))?.let { e -> aktivitaetMelden(e) } }
         if (freigeben) {
             stand(RueckfrageStand.AM_PC, "", "freigegeben")
             return@withContext "Die Frage liegt jetzt am Rechner und in der Claude-App; beantworte sie dort."
@@ -3013,7 +3018,14 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     /** Eine von selbst entschiedene eigene Frage: Ansage und angehaltenes Vorlesen freigeben. */
-    fun helferFrageErledigt(frageId: String) { helferFragen.remove(frageId); rueckfrageAnsageAbbrechen(frageId) }
+    fun helferFrageErledigt(frageId: String) { helferFragen.remove(frageId)?.let(::helferAnzeigeZurueck); rueckfrageAnsageAbbrechen(frageId) }
+
+    /** Jarvis' eigene Frage im Gespräch ist erledigt: Die Anzeige folgt wieder dem jüngsten Auftrag dort (ohne Auftrag: nichts läuft). */
+    private fun helferAnzeigeZurueck(gespraech: String) {
+        if (gespraech.isEmpty()) return
+        Auftragsbuch.alleImGespraech(app, gespraech).lastOrNull()?.let { aktivitaetMelden(it) }
+            ?: ProgrammierChat.setze(gespraech, ProgrammierChat.Aktivitaet("", false, System.currentTimeMillis(), ""))
+    }
 
     /** Zeigt eine eigene Auswahlfrage von Jarvis im vorhandenen Vollbild. */
     fun helferFrageAnzeigen(frageId: String, bau: JSONObject, frage: JSONObject, zusatz: JSONObject) {
@@ -3021,6 +3033,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         helferFragen[frageId] = gespraech
         val eintrag = JSONObject().put("id", bau.optString("id")).put("app", "Helfer " + bau.optString("name")).put("gespraech", gespraech).put("schritt", "").put("auftrag", bau.optString("aufgabe"))
         verteileEinfach(eintrag, frage, false, ProgrammierChat.VON_JARVIS, zusatz)
+        val jetzt = System.currentTimeMillis()
+        ProgrammierChat.setze(gespraech, ProgrammierChat.Aktivitaet(eintrag.optString("app"), false, jetzt, "", wartet = "❓ Wartet auf deine Antwort", wartetBis = jetzt + VERWAIST_MS))
         de.frank.jarvis.speech.Vorleser.aktuell()?.anhalten(frageId, 0L)
         val kurz = frage.optJSONArray("fragen")?.optJSONObject(0)?.optString("question").orEmpty()
         rueckfrageVorn(eintrag, frage, kurz, zusatz)
@@ -3108,6 +3122,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 // Arbeitet die Sitzung? Nicht nach dem Zugende (info), am Ende, solange sie auf Frank wartet und nach einer
                 // Leerlauf-Meldung einer Sitzung vom PC (Anmeldung in Jarvis, wartet auf Eingabe, beendet).
                 .put("arbeitet", gueltig == "laeuft" && !leerlauf)
+            // Eine am Rechner gestartete Sitzung fragt nur dort; ihr Hook meldet das als Leerlauf mit genau diesem Anfang (jarvis_hook.py).
+            if (leerlauf && schritt.startsWith(WARTET_AM_PC)) eintrag.put("fragtAmPc", "pc") else eintrag.remove("fragtAmPc")
             // Eine frische Meldung der Sitzung bestätigt sie selbst, ein echter Stand (fertig, Rückfrage, Zugende …) ersetzt das Urteil
             // des Abgleichs auch nachgereicht: Ein früheres „beendet“ oder „nicht prüfbar“ gilt dann nicht mehr.
             if (!nachgereicht || gueltig != "laeuft") eintrag.remove("lage")
@@ -3223,6 +3239,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             if (eintrag.optString("stand") == "frage" || (hookBeginn > 0 && hookBeginn <= eintrag.optLong("ruheSeit"))) return null
             eintrag.put("aktiv", System.currentTimeMillis()).put("arbeitet", eintrag.optString("stand") !in GESPERRT)
             eintrag.remove("lage")
+            eintrag.remove("fragtAmPc")
             schreib(context, liste)
             return eintrag
         }
@@ -3258,13 +3275,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 }
         }
 
-        /** Aufträge der letzten zwei Stunden mit Gespräch, dazu nicht prüfbare und die mit offener Rückfrage (höchstens einen Tag alt). */
+        /** Je Gespräch der jüngste Auftrag (nur er bestimmt die Anzeige), wenn er aus den letzten zwei Stunden stammt, nicht prüfbar ist oder noch wartet ([warten]). */
         fun juengste(context: Context): List<JSONObject> {
             val liste = lies(context)
             val jetzt = System.currentTimeMillis()
-            return (0 until liste.length()).map { liste.getJSONObject(it) }
-                .filter { it.optString("gespraech").isNotEmpty() && (it.optLong("zeit") >= jetzt - 2 * 3_600_000L || it.optString("lage") == LAGE_UNKLAR ||
-                    (it.optString("stand") == "frage" && zuletzt(it) >= jetzt - VERWAIST_MS)) }
+            return (0 until liste.length()).map { liste.getJSONObject(it) }.filter { it.optString("gespraech").isNotEmpty() }
+                .groupBy { it.optString("gespraech") }.values.map { it.last() }
+                .filter { it.optLong("zeit") >= jetzt - 2 * 3_600_000L || it.optString("lage") == LAGE_UNKLAR || (warten(it)?.second ?: 0L) > jetzt }
         }
 
         /** Wird eine PC-Sitzung als arbeitend oder „nicht überprüfbar“ geführt (dann muss der Abgleich laufen)? */
@@ -3371,16 +3388,45 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         }
 
         @Synchronized
-        fun frageErledigt(context: Context, frageId: String) {
+        fun frageErledigt(context: Context, frageId: String, ausgang: String, grund: String): JSONObject? {
             val liste = lies(context)
+            var geaendert: JSONObject? = null
             for (i in 0 until liste.length()) {
                 val e = liste.getJSONObject(i)
-                if (e.optJSONObject("offeneFrage")?.optString("frage_id") == frageId) {
-                    e.remove("offeneFrage")
-                    if (e.optString("stand") == "frage") e.put("stand", "laeuft")
+                val amRechner = e.optString("fragtAmPc") == frageId
+                if (!amRechner && e.optJSONObject("offeneFrage")?.optString("frage_id") != frageId) continue
+                val wartete = amRechner || e.optString("stand") == "frage"
+                e.remove("offeneFrage")
+                e.remove("fragtAmPc")
+                geaendert = e
+                // Nur wenn sie wirklich noch wartete: Ein später Ausgang weckt keine inzwischen beendete Sitzung.
+                if (!wartete) continue
+                if (e.optString("stand") == "frage") e.put("stand", "laeuft")
+                when {
+                    ausgang == RueckfrageStand.AM_PC -> e.put("fragtAmPc", frageId)
+                    // Beantwortet oder ohne Antwort selbst entschieden: Sie arbeitet sofort weiter, nicht erst mit dem nächsten Puls.
+                    ausgang in RueckfrageStand.BEANTWORTET_ALLE || (ausgang == RueckfrageStand.ERLEDIGT && grund in listOf("abgelaufen", "leer")) ->
+                        e.put("arbeitet", true).put("aktiv", System.currentTimeMillis())
                 }
             }
-            schreib(context, liste)
+            if (geaendert != null) schreib(context, liste)
+            return geaendert
+        }
+
+        /**
+         * Worauf der Auftrag wartet (Satz für die Leiste) und bis wann das gilt, null = auf nichts. Er ist dann nicht zu Ende: Rückfrage in
+         * Jarvis oder am Rechner (höchstens einen Tag), Anmeldung, Störung und unbestätigter Start (so lange wie in [auftragOffen]).
+         */
+        fun warten(e: JSONObject): Pair<String, Long>? {
+            val stand = e.optString("stand")
+            return when {
+                stand == "frage" -> "❓ Wartet auf deine Antwort" to zuletzt(e) + VERWAIST_MS
+                e.optString("fragtAmPc").isNotEmpty() -> "❓ Wartet am Rechner auf deine Antwort" to zuletzt(e) + VERWAIST_MS
+                stand == STAND_ANMELDUNG -> "⚠️ Anmeldung am Rechner nötig" to zuletzt(e) + OFFEN_HOECHSTENS_MS
+                stand == STAND_STOERUNG -> "⚠️ Angehalten nach einem Fehler" to zuletzt(e) + OFFEN_HOECHSTENS_MS
+                stand == STAND_UNKLAR -> "⏳ Start noch nicht bestätigt" to zuletzt(e) + OFFEN_HOECHSTENS_MS
+                else -> null
+            }
         }
 
         /** Der Stand eines Auftrags in Worten, für alle Übersichten gleich. */
@@ -4350,6 +4396,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
         /** Stand eines Auftrags, dessen Start nach dem Senden ins Zeitlimit lief: vielleicht gestartet. Die erste Meldung der Sitzung ersetzt ihn. */
         const val STAND_UNKLAR = "unklar"
+
+        /** So beginnt die Meldung des Hooks, wenn eine am Rechner gestartete Sitzung dort auf eine Antwort wartet. */
+        private const val WARTET_AM_PC = "⏸️ Wartet am PC"
 
         /** Gesperrt, bis die Sitzung wieder arbeitet: nicht angemeldet („Login expired“) bzw. ein anderer API-Fehler. */
         const val STAND_ANMELDUNG = "anmeldung"
