@@ -1108,3 +1108,10 @@ Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** 
 **So prüft man es:** zuerst Systemprotokoll (nvlddmkm, Kernel-Power 41, WER 1001) und die eigene Messreihe zu Speicher und Temperatur, erst dann über Arbeitsspeicher reden. Tritt es erneut auf: Uhrzeit mit dem Ende des Testspiels vergleichen und je Versuch nur EINE Sache ändern (Treiber oder Spannung).
 
 **Nach hartem Ausschalten:** alle kurz vorher geschriebenen Dateien auf Nullbytes prüfen (hier 351 Dateien, keine beschädigt), dann Helfer und Dienste fortsetzen.
+
+## Import per Python dauert Minuten je Netz: set_material je Platz baut jedes Mal neu (Unreal 5.9, 02.01.2027, gemessen)
+- **Symptom:** Nach dem Einlesen einer FBX hängt der Editor 1 bis 3 Minuten an einem Haus mit rund 200.000 Dreiecken. Im Protokoll steht bis zu 14-mal hintereinander „Finished distance field build“ für dasselbe Netz.
+- **Ursache:** `mesh.set_material(i, stoff)` löst je Stoffplatz einen vollen Neubau samt Abstandsfeld aus. Bei zwölf Stoffen also zwölf Neubauten.
+- **Fix:** Liste `static_materials` holen, in allen Plätzen `material_interface` ändern und die Liste EINMAL mit `set_editor_property("static_materials", …)` zurückschreiben, danach die Zuordnung prüfen. Nur schreiben, wenn sich etwas ändert.
+- **Wirkung:** vorher 23 Netze in 12 Minuten, danach 134 Netze in 7 Minuten.
+- **Merksatz:** Bei jedem langsamen Import zuerst zählen, wie oft dasselbe Netz neu gebaut wird.
