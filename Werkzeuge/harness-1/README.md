@@ -29,6 +29,7 @@
 12. **Nur neue Lagen unterbrechen die Leitung.** Dieselbe Meldung kommt erst nach einer Ruhezeit wieder, Auskünfte nie. Ein Alarm wird geschärft, nicht versteckt, und muss den echten Fehler danach noch finden.
 13. **Mehrere Harnesse nebeneinander:** Jeder Auftrag trägt die Nummer seines Harness. Gemeinsam sind nur das Wissen über die Modelle und die Steuerung der Kontingente.
 14. **Wirtschaftlich ist Pflicht, keine Sonderausführung.** Ein Harness, der verschwendet, ist kein guter Harness. Je Aufgabe wählbar sind gründlich, schnell oder sparsam; eigene Harnesse gibt es nur für andere Arten von Arbeit.
+15. **Niemand prüft die eigene Arbeit.** Was ein Modell gebaut, erledigt oder beantwortet hat, prüft möglichst ein zweites, anderes Modell: verschieden, unabhängig, und bei Widerspruch entscheidet eine Probe, nicht der Rang.
 
 ## Gemessene Lehren
 - Der Engpass war nie die Zahl der Helfer, sondern die Zahl nützlicher Aufgaben: 28 % der Platzzeit waren belegt, aus 6.592 Aufträgen wurden fünf endgültig echte Fehler.
