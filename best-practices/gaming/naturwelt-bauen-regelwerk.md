@@ -296,3 +296,9 @@ Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der 
 - **Was half:** ein eigener Zusatz mit eigener Saat in ZUSAMMENHÄNGENDEN Flecken von 2 bis 12 m (Preiselbeere, Blaubeere, Heide auf Kuppen), innen dicht, am Rand ausfransend, dazwischen Moosgassen; Ferne mit weniger, aber größeren Büscheln bis 35 oder 60 m. Gerechnet 68 auf 27 % (normal) und 18 % (ultra), alte Pflanzen bleiben bitgleich stehen.
 - **Zielwert vorgeben:** Der erste Anlauf war sauber, senkte den Anteil aber nur um einen Prozentpunkt. Erst der Auftrag mit Zahl („höchstens 40 % offen, mindestens 35 m weit“) brachte sichtbare Wirkung.
 - **Preis beachten:** Im Bild sechs Orte mit 4K-Foto vorher und nachher; Zahl der Bauteile kostet zusätzlich Zeit auf dem Rechenfaden, nicht nur auf der Grafikkarte.
+
+## Kahle Gegend auffüllen, ohne neu zu bauen (02.01.2027, Unreal 5.9)
+- **Symptom:** Ein später angehängter Kartenteil (Bergland, 31 km Trails) bleibt kahl, weil ein Neubau der Kacheln spätere Durchgänge (Gras, Halme, Tauschlisten) löschen würde.
+- **Was half:** neue Bäume in die VORHANDENEN Bauteile derselben Art setzen (keine zusätzlichen bewegten Bauteile, also kein Preis auf dem Rechenfaden), Felsen und Holz in einen eigenen Ordner, dazu die Wuchskarte nur als Datendatei ändern. 9.048 Bäume, 2.914 Blöcke, 758 Stück Holz auf acht Kacheln, gerechnet null Verstöße auf Trails und Sprüngen.
+- **Kennung je Kachel nur aus den eigenen Daten bilden.** Steckt eine gemeinsame Liste darin, gelten nach jeder kleinen Änderung alle Kacheln als veraltet.
+- **Sicherung immer frisch und mit Prüfsumme:** Eine alte Sicherung nach einem Neubau zurückzuspielen, zerstört den Neubau.
