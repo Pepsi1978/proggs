@@ -41,7 +41,9 @@ data class GespeicherteNachricht(val vonMir: Boolean, val text: String, val art:
     /** Die E-Mail hinter „Erklären“ (nur Daten fürs Modell, eigenes Feld, damit Notizen in [kontext] sie nie überschreiben). */
     val mail: String = "",
     /** Dynamisches Antwortdesign: rohes A2UI-JSON (fehlt in alten Dateien, dann bleibt es beim Text). */
-    val darstellung: String = "")
+    val darstellung: String = "",
+    /** Nur unterwegs, nie gespeichert: wann die Meldung wirklich entstand (0 = jetzt), für nachgereichte nach Funkstille. */
+    val zeit: Long = 0L)
 
 /**
  * Jedes Gespräch mit Jarvis als eigene Datei unter `files/gespraeche/<id>.json`, damit Frank alte Gespräche in der
@@ -61,6 +63,12 @@ object Gespraeche {
 
     private fun ordner(context: Context) = File(context.applicationContext.filesDir, "gespraeche").apply { mkdirs() }
     private fun datei(context: Context, id: String) = File(ordner(context), "$id.json")
+
+    /**
+     * Wann zuletzt am Gespräch gearbeitet wurde, danach ordnet die Leiste: nie früher als der gespeicherte Stand [alt] und nie in der
+     * Zukunft. [zeit] liegt zurück, wenn eine Meldung nach Funkstille nachkommt (so steht die Session auf Handy und Tablet an derselben Stelle).
+     */
+    internal fun arbeitsstand(alt: Long, zeit: Long, jetzt: Long): Long = minOf(jetzt, maxOf(alt, zeit))
 
     fun neueId(): String = System.currentTimeMillis().toString(36) + (1000..9999).random()
 
@@ -165,8 +173,9 @@ object Gespraeche {
      * [kuerzenUm]: So viele Nachrichten hat Frank bewusst entfernt (etwa die verworfene Antwort bei „Erneut versuchen“).
      * [projekt]: gilt nur beim ersten Speichern; danach bleibt das Gespräch in seinem Projekt. [programmierung]: Gespräch eines
      * Programmierauftrags; einmal gesetzt (oder an den Meldungen erkannt), bleibt die Markierung bei jedem weiteren Speichern.
+     * [arbeitszeit]: wann gearbeitet wurde (Vorgabe jetzt); 0 = keine Arbeit am Gespräch (Daumen, Ablage-Verweis), der alte Stand bleibt.
      */
-    fun speichern(context: Context, id: String, erstellt: Long, nachrichten: List<GespeicherteNachricht>, kuerzenUm: Int = 0, projekt: String = "", programmierung: Boolean = false): Sitzung? {
+    fun speichern(context: Context, id: String, erstellt: Long, nachrichten: List<GespeicherteNachricht>, kuerzenUm: Int = 0, projekt: String = "", programmierung: Boolean = false, arbeitszeit: Long = Long.MAX_VALUE): Sitzung? {
         if (nachrichten.isEmpty()) return null
         return synchronized(sperre) {
             runCatching {
@@ -183,6 +192,7 @@ object Gespraeche {
                 val kiTitel = alt?.optString("kiTitel").orEmpty()
                 val titel = if (eigenerTitel) alt!!.optString("titel") else kiTitel.ifBlank { titelAus(nachrichten) }
                 val jetzt = System.currentTimeMillis()
+                val geaendert = if (alt == null && arbeitszeit <= 0) jetzt else arbeitsstand(alt?.optLong("geaendert") ?: 0L, arbeitszeit, jetzt)
                 val zuProjekt = if (alt != null) alt.optString("projekt") else projekt
                 val json = JSONObject()
                     .put("id", id)
@@ -191,7 +201,7 @@ object Gespraeche {
                     .put("kiTitel", kiTitel)
                     .put("kiTitelBei", alt?.optInt("kiTitelBei") ?: 0)
                     .put("erstellt", erstellt)
-                    .put("geaendert", jetzt)
+                    .put("geaendert", geaendert)
                     .apply { if (zuProjekt.isNotEmpty()) put("projekt", zuProjekt) }
                     .apply { if (programmierung || alt?.optBoolean("programmierung") == true) put("programmierung", true) }
                     // Der Start des ersten Auftrags bleibt bei jedem Speichern stehen.
@@ -228,7 +238,7 @@ object Gespraeche {
                     if (neu.isNotEmpty()) runCatching { de.frank.jarvis.faehigkeit.ProgrammierSpiegel.neueZeilen(context.applicationContext, id, neu) }
                 }
                 runCatching { de.frank.jarvis.gedaechtnis.CortexLernen.gespeichert(context, id, nachrichten, neuesGespraech = alt == null, programmierung = json.optBoolean("programmierung")) }
-                Sitzung(id, titel, erstellt, jetzt, nachrichten.size, zuProjekt, json.optBoolean("programmierung"), json.optLong("auftragStart"), json.optBoolean("favorit"))
+                Sitzung(id, titel, erstellt, geaendert, nachrichten.size, zuProjekt, json.optBoolean("programmierung"), json.optLong("auftragStart"), json.optBoolean("favorit"))
             }.onFailure { Log.w(TAG, "Gespräch nicht gespeichert", it) }.getOrNull()
         }
     }
@@ -329,7 +339,8 @@ object Gespraeche {
                     if (n.ausgabe > 0) put("ausgabe", n.ausgabe)
                     if (n.bereiche.isNotEmpty()) put("bereiche", n.bereiche); if (n.darstellung.isNotEmpty()) put("darstellung", n.darstellung)
                 })
-                j.put("geaendert", System.currentTimeMillis())
+                val jetzt = System.currentTimeMillis()
+                j.put("geaendert", arbeitsstand(j.optLong("geaendert"), if (n.zeit > 0) n.zeit else jetzt, jetzt))
                 if (n.art in PROGRAMMIER_ARTEN) j.put("programmierung", true)
                 schreiben(d, j)
                 true

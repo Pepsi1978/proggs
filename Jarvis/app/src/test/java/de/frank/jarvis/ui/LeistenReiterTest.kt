@@ -21,13 +21,29 @@ class LeistenReiterTest {
         assertTrue(l.gespraeche.intersect(l.programmierung.toSet()).isEmpty())
     }
 
-    @Test fun programmierungFestNachStartzeit() {
-        // Die älteste Session hat die jüngste Änderung: Sie bleibt trotzdem unten.
+    @Test fun beendeteNachLetzterArbeit() {
+        // Zuerst gestartet, aber zuletzt bearbeitet: steht unten (erster Eintrag), direkt vor den laufenden.
         val alt = Sitzung("alt", "alt", 100L, 9_000L, 5, programmierung = true, auftragStart = 110L)
         val mitte = Sitzung("mitte", "mitte", 200L, 300L, 5, programmierung = true)
         val neu = Sitzung("neu", "neu", 250L, 400L, 5, programmierung = true, auftragStart = 500L)
         val l = aufteilen(listOf(alt, mitte, neu), emptySet(), JETZT)
-        assertEquals(listOf("neu", "mitte", "alt"), l.programmierung.map { it.id })
+        assertEquals(listOf("alt", "neu", "mitte"), l.programmierung.map { it.id })
+    }
+
+    @Test fun laufendeUntenInStartreihenfolge() {
+        fun code(id: String, start: Long, zuletzt: Long) = Sitzung(id, id, start, zuletzt, 5, programmierung = true, auftragStart = start)
+        val alle = listOf(code("fertigSpaet", 100L, 900L), code("laeuftSpaet", 500L, 510L), code("fertigFrueh", 400L, 450L), code("laeuftFrueh", 200L, 800L))
+        val laufend = laufendeArbeiten(setOf("laeuftSpaet", "laeuftFrueh"), emptyMap(), emptyMap())
+        val l = aufteilen(alle, emptySet(), JETZT, laufend = laufend)
+        // Erster Eintrag = ganz unten.
+        assertEquals(listOf("laeuftSpaet", "laeuftFrueh", "fertigSpaet", "fertigFrueh"), l.programmierung.map { it.id })
+        assertEquals(listOf("laeuftSpaet", "laeuftFrueh"), gruppiert(l.programmierung, laufend.keys).first().second.map { it.id })
+    }
+
+    @Test fun laufendeAntwortUndAgentUnten() {
+        val alle = listOf(Sitzung("ruht", "r", 1L, 900L, 3), Sitzung("agent", "a", 2L, 100L, 3), Sitzung("antwort", "b", 3L, 200L, 3))
+        val l = aufteilen(alle, emptySet(), JETZT, laufend = laufendeArbeiten(emptySet(), mapOf("antwort" to 300L), mapOf("agent" to 400L)))
+        assertEquals(listOf("agent", "antwort", "ruht"), l.gespraeche.map { it.id })
     }
 
     @Test fun archivierteFehlenFavoritenUndOffenesBleiben() {

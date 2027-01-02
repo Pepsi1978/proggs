@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Code
@@ -200,18 +202,23 @@ private fun Leiste(
     var projektNeu by remember { mutableStateOf(false) }
     val projektIds = remember(vm.projekte) { vm.projekte.map { it.id }.toSet() }
     // Gespräche über 30 Tage und Programmier-Sessions über 10 Tage liegen im Archiv (Einstellungen → Archiv); das offene bleibt sichtbar.
-    val listen = remember(vm.sitzungen, projektIds, vm.sitzungId) { aufteilen(vm.sitzungen, projektIds, System.currentTimeMillis(), vm.sitzungId) }
-    val normale = listen.gespraeche
-    val anzahlJe = remember(vm.sitzungen) { vm.sitzungen.groupingBy { it.projekt }.eachCount() }
-    val gruppen = remember(normale) { gruppiert(normale) }
-    val programmierGruppen = remember(listen.programmierung) { gruppiert(listen.programmierung, ::startzeit) }
-    val projekt = if (projekte) vm.projekte.firstOrNull { it.id == projektOffen } else null
-    val imProjekt = remember(vm.sitzungen, projekt?.id) { projekt?.let { p -> vm.sitzungen.filter { it.projekt == p.id } }.orEmpty() }
-    // Zurück aus einem Projekt führt zur Projektliste, erst danach schließt die Leiste.
-    BackHandler(enabled = offen && projekt != null) { projektOeffnen(null) }
-    // Welche Gespräche gerade arbeiten: Programmier-Sitzungen (Claude Code) und Jarvis' eigene Antworten.
+    // Welche Gespräche gerade arbeiten: Programmier-Sitzungen (Claude Code), Jarvis' eigene Antworten und Hintergrund-Agenten.
     val programmiert by de.frank.jarvis.faehigkeit.ProgrammierChat.aktivitaet.collectAsState()
     val arbeitende = arbeitendeProgrammierungen()
+    val agenten = agentenGespraeche()
+    val antworten = vm.laufende.mapValues { it.value.beginn }
+    val laufend = remember(programmiert, arbeitende, agenten, antworten) { laufendeArbeiten(programmiert.filterValues { it.laeuftNoch() }.keys, antworten, agenten) }
+    // Beginnt oder endet eine Arbeit bei offener Leiste: neu laden, denn ihre letzten Meldungen gingen an der Liste vorbei direkt in die Datei.
+    LaunchedEffect(laufend.keys) { if (offen) { kotlinx.coroutines.delay(1_000); vm.sitzungenLaden() } }
+    val listen = remember(vm.sitzungen, projektIds, vm.sitzungId, laufend) { aufteilen(vm.sitzungen, projektIds, System.currentTimeMillis(), vm.sitzungId, laufend) }
+    val normale = listen.gespraeche
+    val anzahlJe = remember(vm.sitzungen) { vm.sitzungen.groupingBy { it.projekt }.eachCount() }
+    val gruppen = remember(normale, laufend) { gruppiert(normale, laufend.keys) }
+    val programmierGruppen = remember(listen.programmierung, laufend) { gruppiert(listen.programmierung, laufend.keys) }
+    val projekt = if (projekte) vm.projekte.firstOrNull { it.id == projektOffen } else null
+    val imProjekt = remember(vm.sitzungen, projekt?.id, laufend) { projekt?.let { p -> nachArbeit(vm.sitzungen.filter { it.projekt == p.id }, laufend) }.orEmpty() }
+    // Zurück aus einem Projekt führt zur Projektliste, erst danach schließt die Leiste.
+    BackHandler(enabled = offen && projekt != null) { projektOeffnen(null) }
     // Einmal je Liste statt in jedem Eintrag: Sonst liest jeder beim Scrollen neu sichtbare Eintrag das Auftragsbuch (Ruckeln).
     val lokale = lokaleGespraeche(vm)
     // Reiter mit mindestens einer arbeitenden Session, unabhängig vom gewählten Reiter: dort blinkt ein oranger Punkt.
@@ -248,9 +255,11 @@ private fun Leiste(
                     Icon(Icons.Rounded.Folder, null, tint = f.primaer, modifier = Modifier.padding(start = 4.dp).size(22.dp))
                     Text(projekt.name, Modifier.weight(1f).padding(start = 8.dp), color = f.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                // Neueste Session unten, über dem Knopf; ältere darüber.
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
-                    items(imProjekt, key = { it.id }) { s -> SitzungEintrag(vm, s, arbeitende, lokale, programmiert, SPINNER[bild], { aufWahl(s.id) }, { bearbeiten = s }) }
+                // Laufende unten, über dem Knopf; darüber die übrigen, die zuletzt bearbeitete zuunterst.
+                val rollen = rememberLazyListState()
+                UntenBleiben(rollen, imProjekt, offen, imProjekt.any { it.id in laufend })
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), rollen, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
+                    items(imProjekt, key = { it.id }) { s -> SitzungEintrag(vm, s, arbeitende, lokale, agenten.keys, programmiert, SPINNER[bild], { aufWahl(s.id) }, { bearbeiten = s }) }
                 }
                 if (imProjekt.isEmpty()) {
                     Text(
@@ -295,11 +304,13 @@ private fun Leiste(
                 val auftraege = reiter == LeistenReiter.PROGRAMMIERUNG
                 val liste = if (auftraege) listen.programmierung else normale
                 // Je Reiter eine eigene Liste: Die Scrollposition des einen gilt nicht für den anderen.
-                // Von unten nach oben: die neueste Session ganz unten über dem Knopf, ältere darüber; die Überschrift steht über ihrer Gruppe.
+                // Von unten nach oben: laufende ganz unten (zuletzt gestartete zuunterst), darüber die übrigen nach letzter Arbeit; die Überschrift steht über ihrer Gruppe.
                 key(reiter) {
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
+                    val rollen = rememberLazyListState()
+                    UntenBleiben(rollen, liste, offen, liste.any { it.id in laufend })
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), rollen, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
                         (if (auftraege) programmierGruppen else gruppen).forEach { (gruppe, eintraege) ->
-                            items(eintraege, key = { it.id }) { s -> SitzungEintrag(vm, s, arbeitende, lokale, programmiert, SPINNER[bild], { aufWahl(s.id) }, { bearbeiten = s }) }
+                            items(eintraege, key = { it.id }) { s -> SitzungEintrag(vm, s, arbeitende, lokale, agenten.keys, programmiert, SPINNER[bild], { aufWahl(s.id) }, { bearbeiten = s }) }
                             item(key = "g:$gruppe") {
                                 Text(gruppe.uppercase(), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp), color = f.textSchwach, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
                             }
@@ -400,7 +411,7 @@ private fun Leiste(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SitzungEintrag(
-    vm: AppViewModel, s: Sitzung, arbeitende: Set<String>, lokale: Set<String>, programmiert: Map<String, de.frank.jarvis.faehigkeit.ProgrammierChat.Aktivitaet>, zeichen: String,
+    vm: AppViewModel, s: Sitzung, arbeitende: Set<String>, lokale: Set<String>, mitAgent: Set<String>, programmiert: Map<String, de.frank.jarvis.faehigkeit.ProgrammierChat.Aktivitaet>, zeichen: String,
     aufWahl: () -> Unit, langDruck: () -> Unit,
 ) {
     val f = LocalFarben.current
@@ -431,8 +442,12 @@ private fun SitzungEintrag(
             // Eine Programmier-Sitzung (Claude Code) arbeitet: das laufende Claude-Symbol in Orange, vom PC gestartet in Lila.
             if (codet) Text(zeichen, Modifier.padding(start = 8.dp).width(24.dp), color = claudeFarbe, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
-        // Programmieraufträge: vorn die feste Startzeit des ersten Auftrags, damit bei mehreren sofort klar ist, welcher zuerst kam.
-        val start = if (s.programmierung && s.auftragStart > 0) zeitKurz(s.auftragStart) + " · " else ""
+        // Die Zeit, nach der die Liste ordnet, steht vorn: bei laufenden Programmieraufträgen die feste Startzeit des ersten Auftrags
+        // (so ist klar, welcher zuerst kam), bei beendeten die letzte Arbeit und dahinter der Start.
+        val wartet = !codet && programmiert[s.id]?.wartetAufFrank() == true
+        val agent = s.id in mitAgent
+        val gestartet = if (s.programmierung && s.auftragStart > 0) zeitKurz(s.auftragStart) else ""
+        val start = if (gestartet.isNotEmpty() && (codet || denkt || unklar || wartet || agent)) "$gestartet · " else ""
         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             if (start.isNotEmpty()) Text(start, color = f.textLeise, fontSize = 12.sp, maxLines = 1)
             Text(
@@ -441,8 +456,10 @@ private fun SitzungEintrag(
                     codet -> "Programmiert …" + (programmiert[s.id]?.app?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: "")
                     denkt -> "Jarvis arbeitet …"
                     unklar -> "⚠️ " + de.frank.jarvis.faehigkeit.ProgrammierChat.NICHT_PRUEFBAR
-                    // Mit Startzeit davor: „zuletzt“ unterscheidet die letzte Änderung vom Start.
-                    else -> (if (start.isNotEmpty()) "zuletzt " else "") + zeitKurz(s.geaendert) + " · " + if (s.anzahl == 1) "1 Nachricht" else "${s.anzahl} Nachrichten"
+                    wartet -> "❓ Wartet auf deine Antwort"
+                    agent -> "Agent arbeitet …"
+                    // Mit Startzeit dahinter: „zuletzt“ unterscheidet die letzte Arbeit vom Start.
+                    else -> (if (gestartet.isNotEmpty()) "zuletzt " else "") + zeitKurz(s.geaendert) + (if (gestartet.isNotEmpty()) " · Start $gestartet" else "") + " · " + if (s.anzahl == 1) "1 Nachricht" else "${s.anzahl} Nachrichten"
                 },
                 color = if (codet) claudeFarbe else if (denkt) f.primaer else f.textLeise, fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -508,6 +525,46 @@ internal fun arbeitendeProgrammierungen(): Set<String> {
     return remember(programmiert, takt) { programmiert.filterValues { it.arbeitetJetzt(takt) }.keys }
 }
 
+/** Gespräche, für die gerade ein Hintergrund-Agent arbeitet (oder auf Franks Entscheidung wartet), mit dem Beginn des ersten Auftrags. */
+@Composable
+private fun agentenGespraeche(): Map<String, Long> {
+    val laeufe by de.frank.jarvis.agent.Agenten.laeufe.collectAsState()
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val ids = laeufe.map { it.id }
+    val ergebnis by androidx.compose.runtime.produceState(emptyMap<String, Long>(), ids) {
+        value = if (ids.isEmpty()) emptyMap() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                de.frank.jarvis.agent.Vorgaenge.buch(app).liste().filter { it.offen && it.gespraech.isNotEmpty() }
+                    .groupBy { it.gespraech }.mapValues { (_, l) -> l.minOf { it.erstellt } }
+            }.getOrDefault(emptyMap())
+        }
+    }
+    return ergebnis
+}
+
+/**
+ * Alles, was noch läuft, je Gespräch mit seinem Beginn: Programmier-Sitzungen (ihr Start steht im Gespräch, siehe [startzeit]; hier 0),
+ * Jarvis' laufende Antworten und Hintergrund-Agenten. Egal, ob vom Handy oder am Rechner gestartet.
+ */
+internal fun laufendeArbeiten(programmierend: Set<String>, antworten: Map<String, Long>, agenten: Map<String, Long>): Map<String, Long> = HashMap<String, Long>().apply {
+    programmierend.forEach { put(it, 0L) }
+    (antworten.entries + agenten.entries).forEach { (id, seit) -> merge(id, seit) { a, b -> minOf(a, b) } }
+}
+
+/**
+ * Hält die Liste unten, wo die laufenden Arbeiten stehen: Rückt dort etwas nach, während sie ganz unten steht, bliebe sie sonst am
+ * bisherigen Eintrag hängen und die neue laufende Session läge unter dem Rand. Läuft etwas, steht sie beim Öffnen ganz unten.
+ */
+@Composable
+private fun UntenBleiben(rollen: LazyListState, liste: List<Sitzung>, offen: Boolean, laeuft: Boolean) {
+    val reihe = remember(liste) { liste.map { it.id } }
+    androidx.compose.runtime.DisposableEffect(reihe) {
+        if (!rollen.canScrollBackward) rollen.requestScrollToItem(0)
+        onDispose { }
+    }
+    LaunchedEffect(offen) { if (laeuft) rollen.scrollToItem(0) }
+}
+
 /** Wunsch, die Seitenleiste direkt auf einem Reiter zu öffnen (Programmierung-Knopf in der unteren Leiste). */
 internal object LeistenWunsch { var reiter by mutableStateOf<LeistenReiter?>(null) }
 
@@ -559,31 +616,42 @@ internal data class LeistenListen(val gespraeche: List<Sitzung>, val programmier
  * Verteilt die Gespräche auf die Reiter, jedes in genau einen der beiden: Programmiergespräche nur unter „Programmierung“
  * (auch die eines Projekts, die zusätzlich in ihrem Projekt stehen), alle übrigen unter „Gespräche“. Gespräche eines Projekts
  * stehen nur in dessen Bereich; eines mit unbekanntem Projekt (Datei verloren) bleibt unter „Gespräche“, damit es nirgends verschwindet.
- * Programmiergespräche stehen fest nach Startzeit, die zuletzt gestartete oben: Neue Meldungen in einer Session verschieben nichts.
+ * Reihenfolge in beiden: [nachArbeit]; [laufend] siehe [laufendeArbeiten]. Was läuft, fehlt nie, auch wenn es sonst im Archiv läge.
  */
-internal fun aufteilen(sitzungen: List<Sitzung>, projektIds: Set<String>, jetzt: Long, offen: String? = null): LeistenListen {
+internal fun aufteilen(sitzungen: List<Sitzung>, projektIds: Set<String>, jetzt: Long, offen: String? = null, laufend: Map<String, Long> = emptyMap()): LeistenListen {
     // Archivierte (ohne Stern: Gespräche über 30 Tage, Programmier-Sessions über 10 Tage) fehlen hier; sie stehen unter Einstellungen → Archiv.
-    val sichtbar = sitzungen.filter { it.id == offen || !it.archiviert(jetzt, projektIds) }
+    val sichtbar = sitzungen.filter { it.id == offen || it.id in laufend || !it.archiviert(jetzt, projektIds) }
     return LeistenListen(
-    gespraeche = sichtbar.filter { !it.programmierung && (it.projekt.isEmpty() || it.projekt !in projektIds) },
-    // Gleicher Start (alte Dateien ohne Zeitpunkte): nach Anlage und id, nie nach der letzten Änderung.
-    programmierung = sichtbar.filter { it.programmierung }.sortedWith(compareByDescending(::startzeit).thenByDescending { it.erstellt }.thenByDescending { it.id }),
+    gespraeche = nachArbeit(sichtbar.filter { !it.programmierung && (it.projekt.isEmpty() || it.projekt !in projektIds) }, laufend),
+    programmierung = nachArbeit(sichtbar.filter { it.programmierung }, laufend),
     )
+}
+
+/**
+ * Die Reihenfolge der Leiste, der erste Eintrag steht ganz UNTEN (die Listen zeichnen von unten nach oben). Zuerst alles, was noch läuft,
+ * die zuletzt gestartete Arbeit zuunterst; darüber die beendeten nach ihrer letzten Arbeit, die zuletzt bearbeitete direkt vor den laufenden.
+ * Gleiche Zeiten: nach Anlage und id, damit Handy und Tablet dieselbe Reihenfolge zeigen.
+ */
+internal fun nachArbeit(sitzungen: List<Sitzung>, laufend: Map<String, Long>): List<Sitzung> {
+    val (laeuft, beendet) = sitzungen.partition { it.id in laufend }
+    fun nach(zeit: (Sitzung) -> Long) = compareByDescending(zeit).thenByDescending { it.erstellt }.thenByDescending { it.id }
+    return laeuft.sortedWith(nach { if (it.programmierung) startzeit(it) else laufend[it.id]?.takeIf { seit -> seit > 0 } ?: it.geaendert }) + beendet.sortedWith(nach { it.geaendert })
 }
 
 /** Start einer Programmier-Session: der erste Auftrag, sonst die Anlage des Gesprächs. Neue Meldungen ändern ihn nicht. */
 internal fun startzeit(s: Sitzung): Long = s.auftragStart.takeIf { it > 0 } ?: s.erstellt
 
 /**
- * Heute, Gestern, Letzte 7 Tage, Letzte 30 Tage, Älter: so findet Frank ein Gespräch nach dem Gefühl für die Zeit. [zeit]: wonach
- * eingeordnet wird; die Liste muss schon absteigend danach sortiert sein, sonst stehen die Gruppen in falscher Reihenfolge.
+ * Läuft gerade ([laufend]), dann nach der letzten Arbeit Heute, Gestern, Letzte 7 Tage, Letzte 30 Tage, Älter: so findet Frank ein Gespräch
+ * nach dem Gefühl für die Zeit. Die Liste muss schon nach [nachArbeit] sortiert sein, sonst stehen die Gruppen in falscher Reihenfolge.
  */
-private fun gruppiert(sitzungen: List<Sitzung>, zeit: (Sitzung) -> Long = { it.geaendert }): List<Pair<String, List<Sitzung>>> {
+internal fun gruppiert(sitzungen: List<Sitzung>, laufend: Set<String>): List<Pair<String, List<Sitzung>>> {
     val heute = java.time.LocalDate.now()
     val zone = java.time.ZoneId.systemDefault()
     return sitzungen.groupBy { s ->
-        val tag = java.time.Instant.ofEpochMilli(zeit(s)).atZone(zone).toLocalDate()
+        val tag = java.time.Instant.ofEpochMilli(s.geaendert).atZone(zone).toLocalDate()
         when {
+            s.id in laufend -> "Läuft gerade"
             tag == heute -> "Heute"
             tag == heute.minusDays(1) -> "Gestern"
             tag.isAfter(heute.minusDays(7)) -> "Letzte 7 Tage"

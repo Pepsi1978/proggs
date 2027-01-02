@@ -1667,7 +1667,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     fun meldungVomServer(daten: JSONObject) {
         val auftragId = daten.optString("auftrag_id")
         if (daten.optString("signal") == "programmier_spiegel" || daten.optString("stand") == "spiegel") { spiegelEmpfangen(daten); return }
-        daten.optJSONObject("lokal")?.let { if (!lokaleSitzung(auftragId, it)) return }
+        daten.optJSONObject("lokal")?.let { if (!lokaleSitzung(auftragId, it, nachgereichtUm(daten))) return }
         if (daten.optString("stand") == "puls") {
             // Lebenszeichen: nur die drehende Anzeige auffrischen, keine Nachricht, keine Benachrichtigung. Ein gesperrter Auftrag
             // (Anmeldung, Störung) arbeitet nachweislich wieder, wenn der Puls eine Minute nach der Sperre kommt (ein früherer
@@ -1752,7 +1752,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val text = n.optString("text")
                 ProgrammierSpiegel.eingegangen(gespraech, text)
                 val anhaenge = n.optJSONArray("anhaenge")?.let { l -> (0 until l.length()).map { l.optString(it) } }.orEmpty()
-                if (!ProgrammierChat.poste(app, gespraech, text, n.optString("art", "antwort"), n.optString("kontext"), anhaenge, vonMir = n.optBoolean("mir")))
+                if (!ProgrammierChat.poste(app, gespraech, text, n.optString("art", "antwort"), n.optString("kontext"), anhaenge, vonMir = n.optBoolean("mir"), zeit = nachgereichtUm(d)))
                     ProgrammierSpiegel.eingangErledigt(gespraech, text)
             }
             "verlauf" -> if (ProgrammierSpiegel.verlaufAntwortErlaubt(app)) verlaufSpiegeln(erbitten = false)
@@ -1869,8 +1869,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
      * Beim ersten Lebenszeichen bekommt sie einen Eintrag im Auftragsbuch und ein eigenes Gespräch unter „Programmierung“;
      * die Nummer kommt fest aus ihrer session_id, dieselbe Sitzung landet also immer im selben Eintrag. false = Frank hat sie in
      * Jarvis entfernt: Dann bleibt sie weg, und der Relay erfährt es noch einmal (falls ihn die Entfernung nicht erreicht hatte).
+     * [relayZeit] > 0: nach Funkstille nachgereicht; dann gilt der Eingang beim Relay als Start, wie auf dem anderen Gerät.
      */
-    private fun lokaleSitzung(id: String, info: JSONObject): Boolean {
+    private fun lokaleSitzung(id: String, info: JSONObject, relayZeit: Long = 0L): Boolean {
         if (id.isBlank()) return false
         synchronized(lokalSperre) {
             if (id.uppercase() in entfernteLokale(app)) {
@@ -1881,9 +1882,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 val name = info.optString("name").ifBlank { "Sitzung" }
                 val rechner = info.optString("rechner")
                 val auftrag = info.optString("auftrag")
+                val start = System.currentTimeMillis().let { if (relayZeit > 0) minOf(relayZeit, it) else it }
                 // Dieselbe id auf Handy und Tablet (aus der Nummer der Sitzung): Franks Zeilen finden dort dasselbe Gespräch.
-                val gespraech = ProgrammierChat.lokalesGespraech(app, name, rechner, "pc" + id.lowercase())
-                Auftragsbuch.neu(app, id, name, ZIEL_PC, info.optString("link"), "💻 Gestartet auf dem PC", gespraech, auftrag)
+                val gespraech = ProgrammierChat.lokalesGespraech(app, name, rechner, "pc" + id.lowercase(), start)
+                Auftragsbuch.neu(app, id, name, ZIEL_PC, info.optString("link"), "💻 Gestartet auf dem PC", gespraech, auftrag, jetzt = start)
                 Logbuch.system("Sitzung vom PC erkannt", "$id: $name auf $rechner" + if (info.optBoolean("hook")) "" else " (nur mitlesen)")
             }
             Auftragsbuch.lokalMerken(app, id, info)
@@ -2555,7 +2557,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         ProgrammierChat.setze(
             eintrag.optString("gespraech"),
             ProgrammierChat.Aktivitaet(eintrag.optString("app"), eintrag.optBoolean("arbeitet"), eintrag.optLong("aktiv", eintrag.optLong("zeit")), eintrag.optString("schritt"), eintrag.optLong("start"),
-                lokal = eintrag.optBoolean("lokal"), lage = eintrag.optString("lage")),
+                lokal = eintrag.optBoolean("lokal"), lage = eintrag.optString("lage"), wartet = eintrag.optString("stand") == "frage"),
         )
         if (eintrag.optBoolean("arbeitet") && eintrag.optString("ziel") == ZIEL_PC) lageAbgleichStarten()
     }
@@ -2704,7 +2706,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 .put("aufgabe", RueckfrageAufgabe.aus(eintrag)).put("fragen", fragen).put("frei", frage.optBoolean("frei")).put("beantwortet", false)
                 .put("status", RueckfrageStand.OFFEN).put("bis", frage.optLong("bis")).put("eingang", System.currentTimeMillis() / 1000)
             zusatz?.keys()?.forEach { kontext.put(it, zusatz.opt(it)) }
-            ProgrammierChat.poste(app, gespraech, "❓ ${ProgrammierChat.VON_PROGRAMMIERER} · Rückfrage zu $appName: " + (if (frage.optBoolean("frei")) schritt.removePrefix("❓").trim() else kurz), "rueckfrage", kontext.toString())
+            ProgrammierChat.poste(app, gespraech, "❓ ${ProgrammierChat.VON_PROGRAMMIERER} · Rückfrage zu $appName: " + (if (frage.optBoolean("frei")) schritt.removePrefix("❓").trim() else kurz), "rueckfrage", kontext.toString(), zeit = eintrag.optLong("zeit"))
             if (benachrichtigen && !gespiegelt) rueckfrageVorn(eintrag, frage, kurz)
             // Rückfall (Review 21.11.2026): Ist die Frage nach einer Minute noch offen, war das Gerät des Auftrags wohl nicht erreichbar
             // (Akku leer, kein Netz); dann holt das Spiegelgerät sie nach vorn, statt sie still ablaufen zu lassen.
@@ -2727,10 +2729,10 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         // Abschlussbericht. Er bekommt eine eigene Art (volle Aktionsleiste) und bleibt ein Ganzes; alles andere ist Statusmeldung,
         // je Teil eine Zeile mit Symbol und Absender.
         if (letzter == "info") {
-            ProgrammierChat.poste(app, gespraech, ProgrammierChat.zeile(von, schritt, zeichen), ProgrammierChat.ART_BERICHT)
+            ProgrammierChat.poste(app, gespraech, ProgrammierChat.zeile(von, schritt, zeichen), ProgrammierChat.ART_BERICHT, zeit = eintrag.optLong("zeit"))
             return
         }
-        ProgrammierChat.zeilen(von, schritt, zeichen).forEach { ProgrammierChat.poste(app, gespraech, it, ProgrammierChat.ART_STATUS) }
+        ProgrammierChat.zeilen(von, schritt, zeichen).forEach { ProgrammierChat.poste(app, gespraech, it, ProgrammierChat.ART_STATUS, zeit = eintrag.optLong("zeit")) }
     }
 
     /**
@@ -3058,8 +3060,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
 
         @Synchronized
         fun neu(context: Context, id: String, app: String, ziel: String, link: String, schritt: String, gespraech: String, auftrag: String, stand: String = "laeuft",
-                ursprung: de.frank.jarvis.speech.SprachUrsprung? = null): JSONObject {
-            val jetzt = System.currentTimeMillis()
+                ursprung: de.frank.jarvis.speech.SprachUrsprung? = null, jetzt: Long = System.currentTimeMillis()): JSONObject {
             val eintrag = JSONObject().put("id", id).put("app", app).put("ziel", ziel).put("link", link).put("start", jetzt).put("gespraech", gespraech)
                 .put("auftrag", auftrag.take(1_500))
                 .put("stand", stand).put("schritt", schritt).put("zeit", jetzt).put("aktiv", jetzt).put("arbeitet", stand == "laeuft")
@@ -3257,12 +3258,13 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                 }
         }
 
-        /** Aufträge der letzten zwei Stunden mit Gespräch. */
+        /** Aufträge der letzten zwei Stunden mit Gespräch, dazu nicht prüfbare und die mit offener Rückfrage (höchstens einen Tag alt). */
         fun juengste(context: Context): List<JSONObject> {
             val liste = lies(context)
-            val grenze = System.currentTimeMillis() - 2 * 3_600_000L
+            val jetzt = System.currentTimeMillis()
             return (0 until liste.length()).map { liste.getJSONObject(it) }
-                .filter { it.optString("gespraech").isNotEmpty() && (it.optLong("zeit") >= grenze || it.optString("lage") == LAGE_UNKLAR) }
+                .filter { it.optString("gespraech").isNotEmpty() && (it.optLong("zeit") >= jetzt - 2 * 3_600_000L || it.optString("lage") == LAGE_UNKLAR ||
+                    (it.optString("stand") == "frage" && zuletzt(it) >= jetzt - VERWAIST_MS)) }
         }
 
         /** Wird eine PC-Sitzung als arbeitend oder „nicht überprüfbar“ geführt (dann muss der Abgleich laufen)? */

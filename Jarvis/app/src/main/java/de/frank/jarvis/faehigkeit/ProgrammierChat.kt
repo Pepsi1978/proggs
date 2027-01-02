@@ -163,20 +163,20 @@ object ProgrammierChat {
 
     /**
      * Gespräch für eine am PC oder Mac direkt gestartete Sitzung (nicht über Jarvis): unter „Programmierung“, Titel
-     * „Gestartet auf dem PC: <Name> (<Rechner>)“. Leer = ließ sich nicht anlegen.
+     * „Gestartet auf dem PC: <Name> (<Rechner>)“. Leer = ließ sich nicht anlegen. [start]: erstes Lebenszeichen, auch wenn es erst später ankam.
      */
-    fun lokalesGespraech(context: Context, name: String, rechner: String, id: String = Gespraeche.neueId()): String {
+    fun lokalesGespraech(context: Context, name: String, rechner: String, id: String = Gespraeche.neueId(), start: Long = System.currentTimeMillis()): String {
         if (Gespraeche.vorhanden(context, id)) return id
         val bei = if (rechner.isNotEmpty()) " ($rechner)" else ""
         val erste = GespeicherteNachricht(false, "💻 $VON_JARVIS · Gestartet auf dem PC$bei, nicht über Jarvis. Löschen entfernt die Sitzung nur aus Jarvis, am PC läuft sie weiter.", ART_STATUS)
-        Gespraeche.speichern(context, id, System.currentTimeMillis(), listOf(erste), programmierung = true) ?: return ""
+        Gespraeche.speichern(context, id, start, listOf(erste), programmierung = true, arbeitszeit = start) ?: return ""
         Gespraeche.umbenennen(context, id, LOKAL_TITEL + name + bei)
         return id
     }
 
-    /** Ob die Sitzung eines Auftrags gerade arbeitet, je Gespräch: für die drehende Anzeige unter der letzten Nachricht. [lokal]: am PC gestartet (lila). */
+    /** Ob die Sitzung eines Auftrags gerade arbeitet, je Gespräch: für die drehende Anzeige unter der letzten Nachricht. [lokal]: am PC gestartet (lila). [wartet]: auf Franks Antwort. */
     data class Aktivitaet(val app: String, val arbeitet: Boolean, val zuletzt: Long, val schritt: String, val start: Long = 0L, val lokal: Boolean = false,
-                          val lage: String = "") {
+                          val lage: String = "", val wartet: Boolean = false) {
         /**
          * Arbeitet sie noch? Ohne Lebenszeichen seit [STILL_MS] nicht mehr: eine geschlossene Sitzung meldet kein Zugende. Auch nicht,
          * wenn der Abgleich mit dem Server sie als beendet oder nicht überprüfbar führt ([lage]).
@@ -185,6 +185,13 @@ object ProgrammierChat {
 
         /** Als arbeitend geführt, aber Server oder Rechner gerade nicht erreichbar: weder „läuft“ noch „beendet“ zeigen. */
         fun nichtPruefbar() = arbeitet && lage == ProgrammierFaehigkeit.LAGE_UNKLAR
+
+        /** Steht an einer Rückfrage und arbeitet nach Franks Antwort weiter; nach einem Tag Stille gilt sie nicht mehr als offen. */
+        fun wartetAufFrank(jetzt: Long = System.currentTimeMillis()) =
+            wartet && lage != ProgrammierFaehigkeit.LAGE_BEENDET && jetzt - zuletzt < ProgrammierFaehigkeit.VERWAIST_MS
+
+        /** Noch nicht zu Ende: arbeitet, wartet auf Frank oder ihr Stand ist gerade nicht prüfbar. Diese stehen in der Leiste unten. */
+        fun laeuftNoch(jetzt: Long = System.currentTimeMillis()) = arbeitetJetzt(jetzt) || nichtPruefbar() || wartetAufFrank(jetzt)
     }
 
     /** Hinweis für eine Sitzung, deren Stand der Abgleich gerade nicht prüfen kann. */
@@ -205,9 +212,9 @@ object ProgrammierChat {
     /** Setzt die offene App: true = sie hat die Nachricht übernommen (Gespräch ist gerade offen). */
     @Volatile var empfaenger: ((gespraech: String, nachricht: GespeicherteNachricht) -> Boolean)? = null
 
-    /** true = die offene App hat die Nachricht übernommen, false = sie ging direkt in die Gesprächsdatei. */
-    fun poste(context: Context, gespraech: String, text: String, art: String, kontext: String = "", anhaenge: List<String> = emptyList(), vonMir: Boolean = false): Boolean {
-        val nachricht = GespeicherteNachricht(vonMir, text, art, kontext, anhaenge)
+    /** true = die offene App hat die Nachricht übernommen, false = sie ging direkt in die Gesprächsdatei. [zeit]: wann sie entstand (0 = jetzt). */
+    fun poste(context: Context, gespraech: String, text: String, art: String, kontext: String = "", anhaenge: List<String> = emptyList(), vonMir: Boolean = false, zeit: Long = 0L): Boolean {
+        val nachricht = GespeicherteNachricht(vonMir, text, art, kontext, anhaenge, zeit = zeit)
         if (runCatching { empfaenger?.invoke(gespraech, nachricht) }.getOrNull() == true) return true
         Gespraeche.anhaengen(context, gespraech, nachricht)
         return false

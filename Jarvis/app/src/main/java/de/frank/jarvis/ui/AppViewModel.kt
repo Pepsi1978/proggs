@@ -901,7 +901,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = gespraech.getOrNull(i) ?: return
         if (n.vonMir) return
         gespraech[i] = n.copy(bewertung = urteil)
-        sitzungSichern()
+        sitzungSichern(arbeitszeit = 0L)
         // Der Abschlussbericht stammt von der Programmier-Sitzung, nicht von Jarvis: Er lehrt Jarvis keinen Stil.
         if (urteil == 0 || n.art == de.frank.jarvis.faehigkeit.AstraPflicht.ART || n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_BERICHT || n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_AGENT) return
         val frage = (i - 1 downTo 0).firstOrNull { gespraech[it].vonMir }?.let { gespraech[it].text }.orEmpty()
@@ -4274,7 +4274,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         gespraech[i] = n.copy(anhaenge = n.anhaenge.map { if (it == pfad) u.pfad else it }, kontext = kontext)
                         geaendert = true
                     }
-                    if (geaendert) sitzungSichern()
+                    if (geaendert) sitzungSichern(arbeitszeit = 0L)
                 }
                 meldung = if (u.schonDa) "Lag schon in der Ablage: „${u.titel}“." else "In der Ablage gespeichert: „${u.titel}“."
             }.onFailure { e ->
@@ -4307,7 +4307,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         gespraech[i] = m.copy(kontext = "(Ergebnis von Hintergrundauftrag $id, in der Ablage als „${k.titel}“.)")
                         geaendert = true
                     }
-                    if (geaendert) sitzungSichern()
+                    if (geaendert) sitzungSichern(arbeitszeit = 0L)
                 }
                 meldung = if (k.schonDa) "Lag schon in der Ablage: „${k.titel}“." else "In der Ablage gespeichert: „${k.titel}“."
             }.onFailure { e ->
@@ -4344,7 +4344,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         // Dieselbe Modellwahl-Karte nur einmal (siehe kartenNachtragen).
                         if (n.art == de.frank.jarvis.faehigkeit.ProgrammierChat.ART_MODELLWAHL && kartenDa(n.kontext)) return@withLock
                         gespraech += Nachricht(n.vonMir, n.text, n.art, n.kontext, n.anhaenge)
-                        sitzungSichern()
+                        sitzungSichern(arbeitszeit = if (n.zeit > 0) n.zeit else Long.MAX_VALUE)
                     } else withContext(Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.anhaengen(getApplication(), id, n) }
                 }
             }
@@ -4364,7 +4364,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         val k = runCatching { org.json.JSONObject(gespraech[i].kontext) }.getOrNull() ?: return@withLock
                         if (!aenderung(k)) return@withLock
                         gespraech[i] = gespraech[i].copy(kontext = k.toString())
-                        sitzungSichern()
+                        sitzungSichern(arbeitszeit = 0L)
                     } else withContext(Dispatchers.IO) { de.frank.jarvis.data.Gespraeche.rueckfrageAendern(getApplication(), id, frageId, aenderung) }
                 }
             }
@@ -4710,8 +4710,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** [kuerzenUm]: so viele Nachrichten hat Frank eben bewusst entfernt; sonst überschreibt ein kürzerer Stand die Datei nie. */
-    private fun sitzungSichern(kuerzenUm: Int = 0) {
+    /**
+     * [kuerzenUm]: so viele Nachrichten hat Frank eben bewusst entfernt; sonst überschreibt ein kürzerer Stand die Datei nie.
+     * [arbeitszeit]: wann daran gearbeitet wurde (siehe Gespraeche.speichern); 0 = nur eine Randnotiz, der Platz in der Leiste bleibt.
+     */
+    private fun sitzungSichern(kuerzenUm: Int = 0, arbeitszeit: Long = Long.MAX_VALUE) {
         letzteAktivitaet = System.currentTimeMillis()
         val programmierung = sitzungProgrammierung && sitzungId == null
         sitzungProgrammierung = false
@@ -4723,7 +4726,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // Nur dieses eine Gespräch schreiben und in der Liste ersetzen, statt alle Dateien neu zu lesen.
             val neu = sicherung.withLock { withContext(Dispatchers.IO) {
-                de.frank.jarvis.data.Gespraeche.speichern(getApplication(), id, erstellt, stand, kuerzenUm, projekt, programmierung)?.let { n -> auftragStartNachtragen(n) }
+                de.frank.jarvis.data.Gespraeche.speichern(getApplication(), id, erstellt, stand, kuerzenUm, projekt, programmierung, arbeitszeit)?.let { n -> auftragStartNachtragen(n) }
             } }
             if (neu != null) sitzungen = listOf(neu) + sitzungen.filter { it.id != neu.id }
             if (neu != null) kiTitelBilden(id, stand)
