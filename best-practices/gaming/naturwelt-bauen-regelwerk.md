@@ -320,3 +320,10 @@ Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der 
 - **Ursache:** Frühere Korrekturen wurden nur am fertigen Modell gemacht, nie im Bauskript. Und das Spiel hat zwei Fassungen je Haus: Außenhülle für die Ferne, begehbare Fassung in der Nähe.
 - **Was half:** nur die geänderten Dreiecke in das vorhandene Modell tauschen (18 von 19 Hüllen unter 0,05 Quadratmeter Abweichung); immer beide Fassungen ändern; im Spiel aus der Nähe UND aus der Ferne ansehen.
 - **Regel:** Jede Korrektur am Modell gehört auch ins Bauskript, sonst nimmt sie der nächste Neubau zurück.
+
+## Häuser und Wege am Hang: feste Längen und feste Breiten (02.01.2027, gezählt; Korrektur noch im Spiel zu prüfen)
+- **Symptom:** Fallrohre, Geländerpfosten und Holzstapel enden in der Luft; Pflanzen wachsen mitten auf breiten Trails.
+- **Ursache:** Feste Längen am Hang. Das Modell kennt das Gelände nicht: Rohre endeten 15 bis 35 cm unter dem Haus, an 298 Häusern blieben über 25 cm Luft, höchstens 5,1 m. Der Trailschutz nahm überall 0,6 m halbe Breite an, die Sprungstrecken sind bis 3 m breit: 408 Teile auf der Spur.
+- **Was hilft:** Bauteile, die den Boden berühren sollen, tief genug ins Gelände ziehen (wie den Sockel); Schutzflächen aus der echten Breite je Querreihe rechnen, nie aus einer festen Zahl.
+- **Spiegelbildliche Teile** (Streben links und rechts) nie mit demselben Kreuzprodukt drehen: eine Seite kippt. Prüfung: beide Seiten müssen auf 2 mm spiegelgleich liegen.
+- **Prüfung ohne KI:** Unterkante jedes Bauteils gegen das Gelände an jedem Standort rechnen, Grenze 25 cm; Zahl der Teile auf jeder Trailspur muss 0 sein.
