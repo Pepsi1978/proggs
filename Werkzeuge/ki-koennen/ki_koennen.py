@@ -58,20 +58,20 @@ def waehle(faehigkeit, stufe, bilder=False, kostenlos=False, projekt=None):
     if faehigkeit not in FAEHIGKEITEN: raise ValueError('Fähigkeit unbekannt. Es gibt: ' + ', '.join(FAEHIGKEITEN))
     d = lies(); S = {}
     for m in d['messwerte']:
-        if m['faehigkeit'] == faehigkeit and m['stufe'] >= int(stufe) and (not projekt or m['projekt'] == projekt): s = S.setdefault(m['modell'], [0, 0, 0, 0]); i = 2 * bool(m.get('uebung')); s[i] += m['gut']; s[i + 1] += m['geprueft']
+        if m['faehigkeit'] == faehigkeit and m['stufe'] >= int(stufe) and (not projekt or m['projekt'] == projekt): s = S.setdefault(m['modell'], [0, 0, 0, 0, 0]); s[4] += bool(m.get('vorbehalt')) * m['geprueft']; i = 2 * bool(m.get('uebung')); s[i] += m['gut']; s[i + 1] += m['geprueft']
     L = []
-    for k, (g, n, ug, un) in S.items():
+    for k, (g, n, ug, un, vb) in S.items():
         v = d['modelle'].get(k, {}); ueb = n < HINWEIS and un >= HINWEIS
         if ueb: g, n = ug, un
         if bilder and not v.get('bilder') or kostenlos and not v.get('kostenlos') or faehigkeit in v.get('nie', []) or not n: continue
-        L.append(dict(modell=k, name=v.get('name', k), quote=round(g / n, 2), vorsichtig=round(sicher(g, n), 2), geprueft=n, uebung=f'{ug} von {un}' if un else '', beleg='nur Übung' if ueb else 'belegt' if n >= BELEGT else 'Hinweis' if n >= HINWEIS else 'zu wenig', geeignet=g / n >= ZIEL and n >= HINWEIS and not ueb, kandidat=ueb and g / n >= ZIEL))
+        L.append(dict(modell=k, name=v.get('name', k), quote=round(g / n, 2), vorsichtig=round(sicher(g, n), 2), geprueft=n, uebung=f'{ug} von {un}' if un else '', vorbehalt=not ueb and vb > n / 2, beleg='nur Übung' if ueb else 'belegt' if n >= BELEGT else 'Hinweis' if n >= HINWEIS else 'zu wenig', geeignet=g / n >= ZIEL and n >= HINWEIS and not ueb, kandidat=ueb and g / n >= ZIEL or not ueb and vb > n / 2 and g / n < ZIEL and un >= HINWEIS and ug / un >= ZIEL))
     return sorted(L, key=lambda x: (not x['geeignet'], not x['kandidat'], -x['vorsichtig']))
 
 
 def uebersicht():
     d = lies(); o = ['# Was können die KI-Modelle?', '', f'Stand {d["stand"]} Uhr, {sum(m["geprueft"] for m in d["messwerte"])} geprüfte Ergebnisse aus {len({m["projekt"] for m in d["messwerte"]})} Projekt(en). Wird von `ki_koennen.py` geschrieben, nicht von Hand ändern.', '',
-                     f'„geeignet“ heißt: mindestens {ZIEL:.0%} der geprüften Ergebnisse waren gut. Ab {BELEGT} Ergebnissen gilt das als belegt, ab {HINWEIS} als Hinweis, darunter zählt es nicht. Entscheidend ist echte Arbeit; wer nur in Übungen gut war, steht als Kandidat da. Stufe 1 ist leicht, 5 sehr schwer.'.replace('75%', '75 %'), '', '## Wer eignet sich wofür?', '', '| Fähigkeit | geeignet in echter Arbeit (Trefferquote, geprüfte Ergebnisse) | Kandidaten, bisher nur in Übungen gut | eher nicht |', '|---|---|---|---|']
-    w = lambda x: f'{x["name"]} {100 * x["quote"]:.0f} % ({x["geprueft"]}{", nur Hinweis" if x["beleg"] == "Hinweis" else ""})'
+                     f'„geeignet“ heißt: mindestens {ZIEL:.0%} der geprüften Ergebnisse waren gut. Ab {BELEGT} Ergebnissen gilt das als belegt, ab {HINWEIS} als Hinweis, darunter zählt es nicht. Entscheidend ist echte Arbeit; wer nur in Übungen gut war, steht als Kandidat da. „Unter Vorbehalt“ heißt: Das Modell hatte damals oft nicht alle nötigen Unterlagen, das Ergebnis ist kein Urteil und wird mit vollständigen Unterlagen wiederholt. Stufe 1 ist leicht, 5 sehr schwer.'.replace('75%', '75 %'), '', '## Wer eignet sich wofür?', '', '| Fähigkeit | geeignet in echter Arbeit (Trefferquote, geprüfte Ergebnisse) | Kandidaten (nur in Übungen gut oder zu wiederholen) | eher nicht |', '|---|---|---|---|']
+    w = lambda x: f'{x["name"]} {100 * x["quote"]:.0f} % ({x["geprueft"]}{", nur Hinweis" if x["beleg"] == "Hinweis" else ""}{", unter Vorbehalt" if x["vorbehalt"] else ""})'
     for f, n in FAEHIGKEITEN.items():
         L = waehle(f, 1)
         if L: o.append(f'| {n} | ' + (', '.join(w(x) for x in L if x['geeignet'])[:600] or '–') + ' | ' + (', '.join(w(x) for x in L if x['kandidat'])[:500] or '–') + ' | ' + (', '.join(w(x) for x in L if not x['geeignet'] and not x['kandidat'] and x['geprueft'] >= HINWEIS)[:400] or '–') + ' |')
