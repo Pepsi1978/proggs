@@ -145,3 +145,9 @@ Siehe auch: [100 fps im Wald](unreal-leistung-wald-100fps.md) · [Weltbau, Leist
 - **Messreihen von Unreal (csvprofile) bekommen unterwegs neue Spalten.** Kürzere Zeilen auffüllen statt verwerfen, sonst fehlen still 75 bis 98 % der Bilder. Folgen Füllvorgänge direkt aufeinander, je Vorgang nur ein Bild zählen, sonst wird der Preis dreifach gerechnet (5,4 statt 1,9 ms).
 - **Bewegte Schatten** (Liftsessel, Wolken) täuschen einer Schwarzprobe fehlenden Boden vor: Grenze über den größten bewegten Schatten legen und zusätzlich auf fehlende Struktur prüfen.
 - **Ungebündelte bewegte Bäume bremsen den Rechenfaden** (02.01.2027, gemessen): Unreal 5.9 fasst je Bild jedes Bauteil mit Skelett an, auch wenn es ruht, rund 0,4 Mikrosekunden je Bauteil; 13.000 Bauteile am Gipfel kosteten 6,2 ms. Bündeln je Art (Gipfel plus 2,3 fps, Bild gleich), ferne Bäume jenseits der Bewegungsgrenze ganz ohne Skelettmarke führen (gleiches Netz, kein zusätzlicher Grafikspeicher).
+
+## Abgeleitete Daten nach jedem Kartenbau neu rechnen (02.01.2027, gelesen im Spielprotokoll und behoben)
+- **Symptom:** Der Kartensprung in ein Gebiet endet an der Gebietsgrenze, Messungen laufen am falschen Ort; Navi, Karte und Verkehr fehlen dort. Nichts stürzt ab.
+- **Ursache:** Ein Umbau änderte das Verzeichnis der Kartenstücke. Das daraus abgeleitete Wegenetz trägt dessen Prüfsumme und schaltete sich still ab. Der Hinweis stand nur als Warnung im Spielprotokoll.
+- **Was half:** Netz neu rechnen (20 s). Vor jeder neuen Spielfassung vergleicht ein Programm jetzt die Prüfsummen und hält sonst an.
+- **Regel:** Nach jedem Bau das Spielprotokoll nach eigenen Warnungen durchsuchen, und jeder Messblock prüft nach dem Sprung den wirklichen Ort und verwirft falsche Orte.

@@ -1,6 +1,6 @@
 # fps-Datenbank: was in großen 3D-Welten wirklich Bilder bringt
 
-**Stand:** 02.01.2027, 05:07 Uhr · 189 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
+**Stand:** 02.01.2027, 06:04 Uhr · 190 Einträge · von selbst erzeugt aus `fps-datenbank.json` (Werkzeug `Werkzeuge/fps-datenbank/fps_db.py`), nicht von Hand ändern.
 **Zweck:** Für jede ausprobierte Maßnahme steht hier, wie viele ECHTE Bilder je Sekunde sie brachte, auch wenn es nur eines war oder gar keines. Gemessen nach dem [Leitfaden für fps-Tests](fps-tests-leitfaden.md), ohne Zwischenbilder. Gilt für jede Engine: Die Spalte „Prinzip“ kommt ohne Engine-Begriffe aus.
 **Lesehilfe:** Gewinne gelten für die genannte Ausgangslage und addieren sich nicht. Ein Gewinn von 1 fps bei 30 fps ist mehr Arbeit erspart (1,1 ms) als 1 fps bei 90 (0,1 ms).
 
@@ -28,6 +28,7 @@
 | 170 | Gras | Böenwind aus wandernder Böenkarte statt altem Grasbewegungs-Code, bei 2, 5 und 9 m/s (zwölf Vergleiche, zwölfmal schneller, im Mittel 0,8 ms; Bewegung im Film noch nicht abgenommen) | **+0,8** | 33,7 → 34,5 | gleich | mehrfach | Eine gemeinsame Böenkarte abtasten statt je Halm mehrere Rauschfunktionen zu rechnen |
 | 187 | Licht | Spiegelung, Baumwind, Strahlenszene und Tiefenpyramide auf der Nebenschiene der Grafikkarte rechnen (async compute) | **+0,6** | 53,5 → 54,1 | gleich | einmal | Arbeiten, die nicht aufeinander warten, gleichzeitig statt nacheinander |
 | 98 | Pflanzen | Große Pflanzen- und Steinbauteile (1–4 km) in kleine Zellen rund um den Spieler aufgeteilt (Bildspeicher 10,5 → 3–5 GB, Videospeicher 22,9 → 19,3 GB, Bildrate gleich) | **+0,0** |  | gleich | einmal | Riesige Sammelgruppen halten alle Texturen in voller Schärfe fest; kleine Zellen sparen stark Grafikspeicher |
+| 190 | Pflanzen | Waldboden auf 1.239 ha bisher leerem Wald ergänzt (sechs Orte: 0 bis 5,6 fps weniger) | **−2,2** | 57,3 → 55,1 | deutlich schöner | einmal | Dichter Waldboden hat einen Preis, der je Ort stark schwankt: vor dem Ausrollen an mehreren Orten messen |
 
 ## 2. Gemessen und als Einstellung wählbar
 | Nr. | Bereich | Maßnahme | fps | vorher → nachher | Bild | gemessen | Prinzip für jede Engine |
@@ -227,6 +228,7 @@ Ganz abgeschaltet, nur als Messung. Zeigt, wo sich Arbeit lohnt, nicht, was man 
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor, 840 Weltpunkte x 12 Ausgabewerte bitgleich, jede Lage mit eigener Prüffarbe; Wirkung im Spiel offen
 - **Unreal Engine 5.9:** ohne Spiel: echter Shader-Zwischencode auf dem Prozessor; im Spiel ungeprüft
 - **Unreal Engine 5.9.0:** 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
+- **Unreal Engine 5.9.0:** 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt über je 7 s im Stand
 - **Unreal Engine 5.9.0:** 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt, Blender nebenher
 - **Unreal Engine 5.9.0:** leere Geländewelt ohne Bewuchs, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder, echter Durchschnitt
 - **Unreal Engine 5.9.0:** leere Welt, nur Gelände, 4K mit DLAA, RTX 5090, ungepackte Fassung, ohne Zwischenbilder
