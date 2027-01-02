@@ -42,6 +42,7 @@
 | Baustein | Ort |
 |---|---|
 | Können der Modelle, Auftragsgröße, Aufnahmeprüfung | `Werkzeuge/ki-koennen` |
+| Starten, prüfen und wechseln beim Fortsetzen einer Sitzung | `Werkzeuge/harness-start` |
 | Tägliche Selbstprüfung | Skill `harness-flaschenhals` mit `massnahmen.json` |
 | Lehren zum Betrieb | `best-practices/gaming/unreal-agentenmanagement-und-leistung.md`, `best-practices/agents/` |
 | Bauplan, Verträge, Kern (Rechner mit dem Spielprojekt) | Projektordner `Zwischenspeicher/harness/`, Bauplan in `BAUPLAN.md`, Übersicht später in `zusammen/UEBERSICHT.md` |

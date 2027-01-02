@@ -1,0 +1,13 @@
+{
+ "1": {
+  "name": "Harness 1",
+  "wofuer": "3D-Spielprojekt mit Unreal, Vorbild für alle weiteren",
+  "starten": ["python", "-X", "utf8", "E:/SchwedischerSee/Werkzeug/startpruefung.py"],
+  "teil": "^  (läuft|NEU GESTARTET|FEHLT|STEHT|FÄLLIG|an|aus|PAUSE)  ",
+  "neu": "^  NEU GESTARTET",
+  "fehlt": "^  (FEHLT|STEHT|FÄLLIG) +",
+  "sitzung": "Mithören|Code-Review|Harness-Review|Regelprüfung",
+  "ohne": "Lehrenwächter",
+  "uebersicht": ["pythonw", "-X", "utf8", "E:/SchwedischerSee/Werkzeug/uebersicht/uebersicht.pyw"]
+ }
+}
