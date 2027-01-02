@@ -8,9 +8,9 @@
    "utf8",
    "E:/SchwedischerSee/Werkzeug/startpruefung.py"
   ],
-  "teil": "^  (läuft|NEU GESTARTET|FEHLT|STEHT|FÄLLIG|an|aus|PAUSE)  ",
-  "neu": "^  NEU GESTARTET",
-  "fehlt": "^  (FEHLT|STEHT|FÄLLIG) +",
+  "teil": "^  (?! |\\d+\\. |offene Befunde)(?P<zustand>.{14}) (?P<name>.{1,42})",
+  "gut": "läuft|NEU GESTARTET|LÄDT NEU|IN ORDNUNG|an|aus|AUS|PAUSE|wartet|bereit|geschlossen|WIRD GEPRÜFT",
+  "neu": "NEU GESTARTET|STARTET|LÄDT NEU",
   "sitzung": "Mithören|Code-Review|Harness-Review|Regelprüfung",
   "ohne": "Lehrenwächter",
   "weiter": "Schritte: 1. Dem Nutzer in einem Satz melden, dass Harness 1 läuft und womit du beginnst. 2. Monitor mithoeren.py starten (Text in E:/SchwedischerSee/CLAUDE.md und STAND_KURZ.md), mit CronList prüfen, ob die drei Zeitpläne aus Zwischenspeicher/cron_texte.md da sind, Fehlendes anlegen. 3. harness_start.py start 1 noch einmal ausführen: Erst wenn alle Teile laufen, gilt der Harness als einsatzbereit; Fehlendes beheben. 4. E:/SchwedischerSee/STAND_KURZ.md lesen und den Abschnitt „NACH DEM NEUSTART“ abarbeiten, danach die Liste OFFEN.",
@@ -21,6 +21,7 @@
    "E:/SchwedischerSee/Werkzeug/uebersicht/uebersicht.pyw",
    "--harness",
    "1"
-  ]
+  ],
+  "stand": null
  }
 }

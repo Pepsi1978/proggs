@@ -73,9 +73,11 @@ def sicher(g, n, z=1.28):      # vorsichtige Quote (untere Grenze nach Wilson, 9
 def waehle(faehigkeit, stufe, bilder=False, kostenlos=False, projekt=None):
     """Beste zuerst. Schwereres gekonnt zählt für Leichteres mit, Leichteres nie für Schwereres. Entscheidend sind Ergebnisse aus ECHTER Arbeit; gute Übungen allein machen ein Modell nur zum Kandidaten (am 02.01.2027 fanden kleine Modelle in Übungen fast jeden Fehler, in echtem Code kaum einen)"""
     if faehigkeit not in FAEHIGKEITEN: raise ValueError('Fähigkeit unbekannt. Es gibt: ' + ', '.join(FAEHIGKEITEN))
-    d = lies(); S = {}
+    d = lies(); S = {}; T = {}
     for m in d['messwerte']:
-        if m['faehigkeit'] == faehigkeit and m['stufe'] >= int(stufe) and (not projekt or m['projekt'] == projekt): s = S.setdefault(m['modell'], [0, 0, 0, 0, 0]); s[4] += bool(m.get('vorbehalt')) * m['geprueft']; i = 2 * bool(m.get('uebung')); s[i] += m['gut']; s[i + 1] += m['geprueft']
+        if m['faehigkeit'] == faehigkeit and m['stufe'] >= int(stufe) and (not projekt or m['projekt'] == projekt): s = T.setdefault(m['modell'], {}).setdefault(m['stufe'], [0, 0, 0, 0, 0]); s[4] += bool(m.get('vorbehalt')) * m['geprueft']; i = 2 * bool(m.get('uebung')); s[i] += m['gut']; s[i + 1] += m['geprueft']
+    for k, Z in T.items():      # Prüfung W08: Fehlschläge auf schwereren Stufen dürfen nie gegen die leichtere zählen; die Steuerung schiebt ja jedes Modell hoch, bis es scheitert. Genommen wird der Bereich ab der gefragten Stufe mit der besten vorsichtigen Quote
+        B = [[sum(v[i] for s, v in Z.items() if s <= t) for i in range(5)] for t in sorted(Z)]; e = [max(B, key=lambda b: (b[i + 1] >= HINWEIS, sicher(b[i], b[i + 1]))) for i in (0, 2)]; S[k] = [e[0][0], e[0][1], e[1][2], e[1][3], e[0][4]]
     L = []
     for k, (g, n, ug, un, vb) in S.items():
         v = d['modelle'].get(k, {}); ueb = n < HINWEIS and un >= HINWEIS

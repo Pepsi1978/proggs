@@ -1,7 +1,7 @@
 """Aufnahmeprüfung für neue KI-Helfer nach PRUEFPLAN.md. Projektfrei: Wie ein Modell gerufen wird, gibt der Aufrufer als Funktion mit.
 frager(text, bilder) → (antwort, sekunden, vermerk); vermerk leer = gut, „grenze“ am Anfang = Anbieter nimmt gerade nichts an
 pruefe(kennung, frager, ordner, …) → Ergebnis; bricht es ab, macht der nächste Aufruf mit demselben Ordner dort weiter (jede Antwort wird gespeichert)"""
-import glob, importlib.util, json, os, random, sys, threading, time
+import glob, importlib.util, json, os, random, re, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 HIER = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/') + '/'; sys.path[:0] = [HIER, HIER + '..']; import ki_koennen as kk, rahmen
 STUFEN = {1: 'leicht', 2: 'mittel', 3: 'schwer', 4: 'sehr schwer'}; GELOEST = .75; KURZ = ('kritisch', 'programm_klein', 'codepruefung', 'widerlegen', 'zeitablauf', 'rechnen', 'auswerten', 'text', 'anweisung')
@@ -22,6 +22,7 @@ class Lauf:
     def frage(s, name, aufgabe):
         """Antwort oder None, wenn der Anbieter dreimal nichts liefert: Das zählt nie als falsch"""
         if name in s.da: return s.da[name]
+        lang = 0
         for v in range(3):
             a, z, w = s.frager(aufgabe['text'], aufgabe.get('bilder') or [])
             with s.schloss: s.rufe += 1
@@ -32,6 +33,10 @@ class Lauf:
                     os.replace(s.p + '.neu', s.p)
                 return a
             with s.schloss: s.leer += not w
+            m = re.search(r'\((\d+) Zeichen gedacht', str(w)); lang += bool(m and int(m[1]) > 2000)
+            if lang == 2:      # Prüfung W12: Zweimal lange nachgedacht und nichts geliefert ist ein Ergebnis des Modells, kein stummer Anbieter (raumdaten, sehr schwer, stand sonst bei allen auf „offen“)
+                with s.schloss: s.da[name] = ''
+                return ''
             if v < 2: time.sleep((20 if str(w).lower().startswith('grenze') else 2) * (v + 1) * PAUSE)
         return None
     def merke(s, f, stufe, nr, a, t, p, g):
@@ -87,10 +92,11 @@ def pruefe(kennung, frager, ordner, name=None, auswahl=None, plaetze=4, saat=Non
 
 def start(stufe):
     """Startstufe in echter Arbeit (Skala 1 bis 5 der Datenbank): eine unter der Prüfung, denn Übungen fallen immer besser aus"""
-    return max(1, stufe - 1) if stufe else 0
+    return max(1, min(2, stufe - 1)) if stufe else 0      # höchstens 2: gemessen am 02.01.2027 an 504 Antworten sind die Stufen 2, 3 und 4 gleich schwer (87, 87, 89 % gelöst), „sehr schwer“ sagt also nicht mehr als „mittel“. Höher kommt ein Modell nur durch echte Arbeit; sobald die Stufen trennen, wieder stufe - 1
 def eintragen(r, eigenschaften=None):
     Z = [dict(modell=r['kennung'], faehigkeit=f, stufe=int(s), geprueft=n, gut=g, uebung=True, zuletzt=r['datum']) for f, e in r['faehigkeiten'].items() if f in kk.FAEHIGKEITEN for s, (g, n) in e['je_stufe'].items()]
-    return kk.setze('aufnahme-' + r['kennung'], Z, {r['kennung']: dict(name=r['name'], aufnahme=dict(datum=r['datum'], start={f: start(e['stufe']) for f, e in r['faehigkeiten'].items() if not e['offen']}), **(eigenschaften or {}))})
+    p = 'aufnahme-' + r['kennung']; d = kk.lies(); Z += [{k: v for k, v in m.items() if k != 'projekt'} for m in d['messwerte'] if m['projekt'] == p and m['faehigkeit'] not in r['faehigkeiten']]; alt = (d['modelle'].get(r['kennung'], {}).get('aufnahme') or {}).get('start') or {}      # Prüfung W09: eine Nachprüfung einzelner Fähigkeiten löschte sonst alle übrigen Ergebnisse
+    return kk.setze(p, Z, {r['kennung']: dict(name=r['name'], aufnahme=dict(datum=r['datum'], start={**alt, **{f: start(e['stufe']) for f, e in r['faehigkeiten'].items() if not e['offen']}}), **(eigenschaften or {}))})
 def nachgeprueft(r, schluessel, bestaetigt, K, ordner):
     """Urteil der Nachprüfung. Bestätigt: Das Modell hatte recht gegen die Musterlösung. Die Aufgabe zählt als gelöst, das Modell bekommt den Vermerk „besonders stark“, und die Aufgabenart muss berichtigt werden"""
     v = json.load(open(ordner.rstrip('/') + '/nachpruefen.json', encoding='utf-8'))[schluessel]; r['nachpruefen'] = [x for x in r['nachpruefen'] if x != schluessel]

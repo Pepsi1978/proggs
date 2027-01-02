@@ -14,7 +14,7 @@ def modell(koennen, sicher=.92, ausfall=0., r=None):      # löst Stufen bis „
     return f
 for wahr in range(5):
     Z = collections.Counter(); n = 0
-    for i in range(40): e = a.pruefe(f'm{wahr}', modell(wahr, r=random.Random(i)), f'{T}{wahr}_{i}', K=K, saat=i + 1); n += e['rufe']; Z.update(x['stufe'] for x in e['faehigkeiten'].values())
+    for i in range(40): e = a.pruefe(f'm{wahr}', modell(wahr, r=random.Random(i)), f'{T}{wahr}_{i}', K=K, saat=i + 1, plaetze=1); n += e['rufe']; Z.update(x['stufe'] for x in e['faehigkeiten'].values())
     treffer = Z[wahr] / sum(Z.values()); print(f'wahres Können {wahr}: erkannt {treffer:.0%}, Verteilung {dict(sorted(Z.items()))}, {n / 120:.1f} Anfragen je Fähigkeit'); assert treffer >= .75 and sum(v for k, v in Z.items() if abs(k - wahr) > 1) <= 4
 e = a.pruefe('stumm', lambda t, b: ('', 0., 'Grenze'), T + 'stumm', K=K); assert all(x['offen'] and not x['geprueft'] for x in e['faehigkeiten'].values()); print('Anbieter stumm: nichts wird als falsch gezählt')
 zahl = [0]; g = modell(4, 1.)
