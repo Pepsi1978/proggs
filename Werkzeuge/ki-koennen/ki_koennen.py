@@ -68,6 +68,14 @@ def waehle(faehigkeit, stufe, bilder=False, kostenlos=False, projekt=None):
     return sorted(L, key=lambda x: (not x['geeignet'], not x['kandidat'], -x['vorsichtig']))
 
 
+def ziel_stand():
+    """(erreicht, gewertet, [(Name, Fähigkeit, Quote, n)] unter dem Ziel): je Modell und Fähigkeit nur echte Arbeit ohne Vorbehalt, ab BELEGT Ergebnissen"""
+    d = lies(); S = {}
+    for m in d['messwerte']:
+        if not m.get('uebung') and not m.get('vorbehalt'): s = S.setdefault((m['modell'], m['faehigkeit']), [0, 0]); s[0] += m['gut']; s[1] += m['geprueft']
+    W = [(d['modelle'].get(k, {}).get('name', k), FAEHIGKEITEN[f], g / n, n) for (k, f), (g, n) in S.items() if n >= BELEGT]; return sum(q >= ZIEL for _, _, q, _ in W), len(W), sorted((x for x in W if x[2] < ZIEL), key=lambda x: x[2])
+
+
 def uebersicht():
     d = lies(); o = ['# Was können die KI-Modelle?', '', f'Stand {d["stand"]} Uhr, {sum(m["geprueft"] for m in d["messwerte"])} geprüfte Ergebnisse aus {len({m["projekt"] for m in d["messwerte"]})} Projekt(en). Wird von `ki_koennen.py` geschrieben, nicht von Hand ändern.', '',
                      f'„geeignet“ heißt: mindestens {ZIEL:.0%} der geprüften Ergebnisse waren gut. Ab {BELEGT} Ergebnissen gilt das als belegt, ab {HINWEIS} als Hinweis, darunter zählt es nicht. Entscheidend ist echte Arbeit; wer nur in Übungen gut war, steht als Kandidat da. „Unter Vorbehalt“ heißt: Das Modell hatte damals oft nicht alle nötigen Unterlagen, das Ergebnis ist kein Urteil und wird mit vollständigen Unterlagen wiederholt. Stufe 1 ist leicht, 5 sehr schwer.'.replace('75%', '75 %'), '', '## Wer eignet sich wofür?', '', '| Fähigkeit | geeignet in echter Arbeit (Trefferquote, geprüfte Ergebnisse) | Kandidaten (nur in Übungen gut oder zu wiederholen) | eher nicht |', '|---|---|---|---|']
