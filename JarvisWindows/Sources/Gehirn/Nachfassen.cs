@@ -10,13 +10,18 @@ public static class Nachfassen
     /// <summary>Über den 8 Sekunden, die der Relay selbst auf ein getrenntes Handy wartet.</summary>
     public static readonly TimeSpan Abstand = TimeSpan.FromSeconds(10);
 
+    /// <summary>So lange vor Ablauf der Frist geht die letzte Anfrage hinaus: Bei 20 Sekunden (`initialize`) bliebe sonst die halbe Frist ungenutzt.</summary>
+    public static readonly TimeSpan Schluss = TimeSpan.FromSeconds(3);
+
     /// <summary>Die erste gelungene Antwort gewinnt; frühere Anfragen laufen weiter, ein langsames Handy verliert also nichts. Die Frist gilt für alle
-    /// zusammen. Scheitern alle, kommt der Fehler der ersten, wie ohne Nachfassen.</summary>
-    public static async Task<T> Lauf<T>(Func<TimeSpan, CancellationToken, Task<T>> anfrage, TimeSpan frist, TimeSpan abstand, CancellationToken ct)
+    /// zusammen. Scheitert die erste (Absage, Verbindungsfehler, Frist), gilt ihr Fehler sofort: Störungen werden so schnell und mit demselben Text
+    /// erkannt wie ohne Nachfassen.</summary>
+    public static async Task<T> Lauf<T>(Func<TimeSpan, CancellationToken, Task<T>> anfrage, TimeSpan frist, TimeSpan abstand, TimeSpan schluss, CancellationToken ct)
     {
         using var ende = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var uhr = Stopwatch.StartNew();
         var alle = new List<Task<T>> { anfrage(frist, ende.Token) };
+        var zuletzt = TimeSpan.Zero;
         try
         {
             while (true)
@@ -24,11 +29,12 @@ public static class Nachfassen
                 ct.ThrowIfCancellationRequested();
                 var offen = alle.Where(t => !t.IsCompleted).Cast<Task>().ToList();
                 if (alle.FirstOrDefault(t => t.IsCompletedSuccessfully) is { } fertig) return await fertig.ConfigureAwait(false);
-                if (offen.Count == 0) return await alle[0].ConfigureAwait(false);
-                var naechste = abstand * alle.Count;
-                var takt = naechste < frist && uhr.Elapsed < frist ? Task.Delay(naechste > uhr.Elapsed ? naechste - uhr.Elapsed : TimeSpan.Zero, ende.Token) : null;
+                if (alle[0].IsCompleted) return await alle[0].ConfigureAwait(false);
+                var naechste = zuletzt + abstand < frist - schluss ? zuletzt + abstand : frist - schluss;
+                var takt = naechste > zuletzt ? Task.Delay(naechste > uhr.Elapsed ? naechste - uhr.Elapsed : TimeSpan.Zero, ende.Token) : null;
                 if (takt != null) offen.Add(takt);
                 if (await Task.WhenAny(offen).ConfigureAwait(false) != takt) continue;
+                zuletzt = naechste;
                 var rest = frist - uhr.Elapsed;
                 if (rest > TimeSpan.Zero && !ct.IsCancellationRequested) alle.Add(anfrage(rest, ende.Token));
             }

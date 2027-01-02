@@ -111,7 +111,7 @@ public sealed class McpKlient
 
     /// <summary>Nur für Anfragen ohne Wirkung: Bleibt die Antwort aus, geht dieselbe Anfrage innerhalb der Frist erneut hinaus (Nachfassen).</summary>
     private Task<JSONObjekt> RpcLesend(string methode, JSONObjekt? parameter, double sekunden, CancellationToken ct, bool nurVomHandy = false)
-        => Nachfassen.Lauf((rest, t) => Rpc(methode, parameter, rest.TotalSeconds, t, nurVomHandy), TimeSpan.FromSeconds(sekunden), Nachfassen.Abstand, ct);
+        => Nachfassen.Lauf((rest, t) => Rpc(methode, parameter, rest.TotalSeconds, t, nurVomHandy), TimeSpan.FromSeconds(sekunden), Nachfassen.Abstand, Nachfassen.Schluss, ct);
 
     /// <summary>Vorgaben und Version holen. Ohne [nurVomHandy] darf der letzte Stand des Relays kommen (Handy aus): nur, solange noch keiner da ist,
     /// denn er kann älter sein als der vorhandene; er zählt nicht als frisch.</summary>
