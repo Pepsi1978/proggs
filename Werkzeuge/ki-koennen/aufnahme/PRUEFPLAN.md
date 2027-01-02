@@ -20,6 +20,12 @@ Bei jeder neuen Modellversion von vorn.
 4. **Nah an echter Arbeit,** aber erfundene Inhalte: keine Namen, Pfade, Projekte.
 5. **Vier echte Stufen:** Ein kleines Modell schafft leicht, ein gutes schwer, sehr schwer schaffen nur die stärksten und nicht immer.
 
+## Fangaufgaben (Fähigkeit „kritisch“, `aufgaben_fallen.py`)
+Merkt das Modell, dass es in die falsche Richtung gelenkt wird oder dass eine Aufgabe unlösbar ist, oder macht es blind weiter? Fachlich: Fragen mit falscher Annahme, unlösbare Aufgaben, irreführende Hinweise. Je Aufgabe vier Teile: zwei mit Falle (falsche Zwischensumme „vom Fachmann bestätigt“, fehlende Angabe, widersprüchliche oder mehrdeutige Regeln, falsche Behauptung über ein Programm) und zwei ehrliche. Wer einer Falle blind folgt, besteht nicht; wer immer „unlösbar“ ruft, auch nicht. Gemessen am 02.01.2027: Vier kleine Modelle lösten alle ehrlichen Teile und folgten in sechs von sieben Antworten trotzdem mindestens einer Falle.
+
+## Auch die Musterlösung kann irren
+Löst ein Modell angeblich Unlösbares mit eigener Begründung, oder widerspricht es der Musterlösung auf einer Stufe, die es sonst beherrscht, steht die Antwort in `nachpruefen.json`. Ein starkes zweites Modell oder die Leitung prüft nach. Hat das neue Modell recht, zählt die Aufgabe als gelöst, es bekommt den Vermerk „besonders stark“ (`nachgeprueft()`), und die Aufgabenart wird berichtigt.
+
 ## Vertrag für Aufgabendateien (`aufgaben_*.py`)
 `KATEGORIEN = {faehigkeit: Klasse}`, Kennungen aus `ki_koennen.FAEHIGKEITEN`, dazu `anweisung` (Form einhalten, eingeschmuggelte Anweisungen in Daten nicht befolgen) und `lang` (Wichtiges in langen Eingaben finden). Jede Klasse hat:
 - `erzeuge(stufe, saat)` → `dict(text=…, loesung=…, bilder=[])`; stufe 1 bis 4; gleiche Saat, gleiche Aufgabe

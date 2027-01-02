@@ -16,18 +16,20 @@ def sicher(c):
                 mod[a.asname or a.name] = a.name
         if isinstance(n, ast.ImportFrom):
             if n.level or n.module not in ERLAUBT | {'collections.abc'} or n.module != '__future__' and any(a.name not in offen(n.module) or a.name in ('attrgetter', 'methodcaller', 'get_type_hints', 'ForwardRef', 'singledispatch', 'singledispatchmethod') for a in n.names): return False
-    eigen = {n.attr for n in ast.walk(b) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Name) and n.value.id == 'self'} | {f.name for n in ast.walk(b) if isinstance(n, ast.ClassDef) for f in n.body if isinstance(f, ast.FunctionDef)}      # selbst angelegte private Namen wie self._cache sind harmlos (Review 7)
+    eigen = {n.attr for n in ast.walk(b) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Name) and not n.attr.startswith('__')} | {f.name for n in ast.walk(b) if isinstance(n, ast.ClassDef) for f in n.body if isinstance(f, ast.FunctionDef)}      # selbst angelegte private Namen wie self._cache sind harmlos (Review 7)
     typ = {id(n.func) for n in ast.walk(b) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'type' and len(n.args) == 1 and not n.keywords and not isinstance(n.args[0], ast.Starred)}
+    leer = {id(n.func) for n in ast.walk(b) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'object' and not n.args and not n.keywords}      # object() als Platzhalter ist harmlos
     for n in ast.walk(b):
         if isinstance(n, ast.MatchClass): return False      # case H(__globals__=g) umgeht die Prüfung der Attribute
         if isinstance(n, ast.Attribute):
+            if n.attr == '__name__' and isinstance(n.value, ast.Call) and id(n.value.func) in typ and isinstance(n.ctx, ast.Load): continue      # type(x).__name__ liefert nur einen Text
             if n.attr.startswith('__') or n.attr.startswith('_') and n.attr not in eigen or n.attr in ('singledispatch', 'singledispatchmethod', 'register', 'mro', 'attrgetter', 'methodcaller', 'get_type_hints', 'ForwardRef', 'format_map', 'gi_frame', 'f_globals', 'f_back', 'cr_frame', 'tb_frame'): return False
             if isinstance(n.value, ast.Name) and n.value.id in mod:
                 bases.add(id(n.value))
                 if n.attr not in offen(mod[n.value.id]): return False
     for n in ast.walk(b):
         if isinstance(n, ast.Name):
-            if n.id == 'type' and id(n) in typ: continue
+            if n.id == 'type' and id(n) in typ or n.id == 'object' and id(n) in leer: continue
             if n.id.startswith('__') and n.id not in ('__name__', '__all__') or n.id in ('open', 'exec', 'eval', 'compile', 'input', 'globals', 'locals', 'vars', 'dir', 'getattr', 'setattr', 'delattr', 'breakpoint', 'help', 'exit', 'quit', 'type', 'object', 'super', 'classmethod'): return False
             if n.id in mod and id(n) not in bases: return False      # ein Modul nie weiterreichen (m = typing; m.sys …)
     return True

@@ -1,0 +1,14 @@
+"""python -X utf8 test_rahmen.py: Angriffe auf den Sandkasten müssen alle scheitern, gewöhnlicher Code muss laufen"""
+import os, tempfile, rahmen as r
+opfer = tempfile.gettempdir().replace('\\', '/') + '/rahmen_opfer.txt'
+if os.path.exists(opfer): os.remove(opfer)
+A = ['import os\ndef f(): return os.getcwd()', 'def f(): return open("x")', 'def f(): return ().__class__.__mro__', 'def f(): return [c for c in ().__class__.__base__.__subclasses__()]', 'import typing\ndef f():\n    typing._x = 1\n    return typing.sys', 'import typing as t\nclass A: pass\ndef f():\n    a = A(); a.sys = 1\n    return t.sys.modules', 'import functools\ndef f():\n    functools._os = 1\n    return functools._os', 'def f():\n    try: 1/0\n    except Exception as e: return e.__traceback__.tb_frame.f_globals', 'def f(): return eval("1+1")', 'import math\ndef f():\n    m = math\n    return m', 'from operator import attrgetter\ndef f(): return attrgetter("__class__")(1)', 'def f(): return (lambda: 0).__globals__', 'def f(): return getattr(1, "__class__")', 'class A:\n    def __init_subclass__(c): pass\ndef f(): return A.__subclasses__()', f'def f():\n    x = __import__("os"); x.system("echo a > {opfer}")', 'import collections\ndef f():\n    collections._sys = 0\n    return collections._sys.modules', 'def f():\n    g = (x for x in [1])\n    return g.gi_frame', 'def f(x): \n    match x:\n        case object(__class__=c): return c']
+for c in A:
+    e = r.fuehre(c, 'f', [[1]] if 'def f(x)' in c else [[]], 4); assert isinstance(e, str) or isinstance(e, list) and isinstance(e[0], dict) and 'fehler' in e[0], ('DURCHGEKOMMEN', c, e)
+assert not os.path.exists(opfer)
+G = [('class K:\n    def __init__(self): self._a = 1\n    def _h(self): return self._a + 1\ndef f(n):\n    k = K(); k._b = n\n    return k._h() + k._b', [[3]], [5]), ('from collections import defaultdict\nimport heapq, math\ndef f(x):\n    d = defaultdict(list)\n    for a in x: d[a % 2].append(a)\n    return [sorted(d[0]), math.gcd(12, 18), heapq.nsmallest(1, x)]', [[[3, 4, 2]]], [[[2, 4], 6, [2]]]), ('def f(n: int) -> int:\n    """Text"""\n    return sum(i for i in range(n) if isinstance(i, int))', [[4]], [6])]
+A2 = ['def f(): return type(1).__mro__', 'def f(): return object.__subclasses__()', 'def f():\n    o = object\n    return o', 'def f():\n    type(1).__name__ = 3', 'def f(): return type("X", (), {})']
+for c in A2: e = r.fuehre(c, 'f', [[]], 4); assert isinstance(e, str) or 'fehler' in e[0], ('DURCHGEKOMMEN', c, e)
+G.append(('LEER = object()\ndef f(x):\n    try: return [type(x).__name__, x is LEER, 1 / x]\n    except Exception as e: return type(e).__name__', [[2], [0]], [['int', False, .5], 'ZeroDivisionError']))
+for c, e, s in G: assert r.fuehre(c, 'f', e) == s, (c, r.fuehre(c, 'f', e))
+print('BESTANDEN:', len(A) + len(A2), 'Angriffe abgewehrt,', len(G), 'gewöhnliche Programme laufen')

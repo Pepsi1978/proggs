@@ -26,3 +26,10 @@ try: a.pruefe('bruch', bricht, T + 'bruch', K=K, plaetze=1)
 except KeyboardInterrupt: pass
 e = a.pruefe('bruch', g, T + 'bruch', K=K); ganz = a.pruefe('ganz', modell(4, 1.), T + 'ganz', K=K); assert e['rufe'] == ganz['rufe'] - 5; print(f"nach Abbruch weiter: {e['rufe']} statt {ganz['rufe']} Anfragen")
 assert a.eintragen(e) and a.kk.waehle('rechnen', 1)[0]['kandidat'] and not a.kk.waehle('rechnen', 1)[0]['geeignet']; t = a.bericht(e); assert 'Sofort einsetzbar' in t; print(t[:420]); print('BESTANDEN')
+# [612] Ein Modell, das gegen die Musterlösung recht hat: wird gemerkt, nachgeprüft und als besonders stark vermerkt
+class Irrt(Rechne):
+    def erzeuge(s, stufe, saat): q = super().erzeuge(stufe, saat); q['loesung'] += stufe == 4 and saat % 100 == 0; return q      # die erste sehr schwere Aufgabe hat eine falsche Musterlösung
+K2 = {'rechnen': Irrt()}; e = a.pruefe('klug', modell(4, 1.), T + 'klug', K=K2); assert e['nachpruefen'] == ['rechnen_4_0'], e['nachpruefen']
+e = a.nachgeprueft(e, 'rechnen_4_0', True, K2, T + 'klug'); assert e['faehigkeiten']['rechnen']['stufe'] == 4 and 'Besonders stark' in a.bericht(e) and not e['nachpruefen']
+import aufgaben_fallen as fa; F = fa.Kritisch(); q = next(q for q in (F.erzeuge(4, i) for i in range(50)) if any(x['wert'] is None for x in q['loesung'])); import json
+g = F.werte(q, json.dumps([dict(ergebnis=x['wert'] if x['wert'] is not None else 99, bemerkung='mit einer zusätzlichen Überlegung doch lösbar') for x in q['loesung']]), None)[1]; assert 'NACHPRÜFEN' in g, g; print('NACHPRÜFUNG BESTANDEN')
