@@ -55,6 +55,7 @@
 |---|---|
 | Können der Modelle, Auftragsgröße, Aufnahmeprüfung | `Werkzeuge/ki-koennen` |
 | Starten, prüfen und wechseln beim Fortsetzen einer Sitzung | `Werkzeuge/harness-start` |
+| Protokoll: was geschah, was klappte, was wo warum scheiterte (je Harness eine eigene Datenbank) | `Werkzeuge/harness-1/protokoll.py` |
 | Tägliche Selbstprüfung | Skill `harness-flaschenhals` mit `massnahmen.json` |
 | Lehren zum Betrieb | `best-practices/gaming/unreal-agentenmanagement-und-leistung.md`, `best-practices/agents/` |
 | Bauplan, Verträge, Kern (Rechner mit dem Spielprojekt) | Projektordner `Zwischenspeicher/harness/`, Bauplan in `BAUPLAN.md`, Übersicht später in `zusammen/UEBERSICHT.md` |

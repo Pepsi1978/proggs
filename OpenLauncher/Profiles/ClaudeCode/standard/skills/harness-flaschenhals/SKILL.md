@@ -15,7 +15,8 @@ Werkzeug im Projekt von Harness 1: `python -X utf8 E:/SchwedischerSee/Werkzeug/h
 ## 1. Messen (nur Programme, keine KI)
 1. `hw stand`; läuft ein anderes Review, dessen Ende abwarten. Dann `hw bereite`: spiegelt den Code, schreibt `bilanz.txt` (Meldungen und Fehlalarme), `grenzen.txt` (feste Zahlen ohne Herkunft) und druckt den Auftrag.
 2. `messen.py` (größter Engpass mit Zahl) und `fehlerwacht.py stand` (Fehlerarten mit verlorenen Minuten).
-3. Aus `massnahmen.json` daneben: jede offene Maßnahme gegen ihre Messzahl halten. Gewirkt → `wirkt`. Nach drei Nächten ohne Wirkung → zurücknehmen und Ursache neu suchen.
+3. Protokoll des Harness: `python -X utf8 ~/proggs/Werkzeuge/harness-1/protokoll.py <Harness-Ordner>/protokoll.sqlite` (höchstens 25 Zeilen). Zuerst **zurückgekehrte** Fehler: Die frühere Reparatur traf die Ursache nicht. Dann schwere, dann häufige. Fehlt eine Ursache, hier klären und eintragen. Nach jeder Reparatur `behoben(nr, was, massnahme)`, nach jeder Umstellung `aenderung(…)` mit Zahl vorher.
+4. Aus `massnahmen.json` daneben: jede offene Maßnahme gegen ihre Messzahl halten. Gewirkt → `wirkt`. Nach drei Nächten ohne Wirkung → zurücknehmen und Ursache neu suchen.
 
 ## 2. Betrieb: Was ging schief, was war Fehlalarm?
 Für jede Alarmart mit Wiederholungen oder Fehlalarm-Urteil, die teuersten zuerst:
