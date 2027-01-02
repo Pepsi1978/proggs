@@ -53,3 +53,10 @@ Ein fotorealistischer Boden mischt viele Lagen (Erde, Moos, Kies, Asphalt, Spure
 - Engine-Vorgabe von `r.GeneralPurposeTweak` ist 1: Als Entfernungsregler im Test heißt das „ab 1 m an“, wenn man es nicht abfängt. **In der Verkaufsfassung (Shipping, auch Test) ist der Regler herauskompiliert und steht fest auf 1 [Q, SceneRendering.cpp]:** Wer 1 als „aus“ behandelt, liefert das Spiel ohne Bodenplatten aus. Fürs fertige Spiel einen eigenen Materialwert (Material Parameter Collection) nehmen und die fps in der Shipping-Fassung nachmessen.
 - Schattenflecken im Wind lassen eine Schwarzprobe falsch anschlagen: nah großzügigere Grenze.
 - Grüne und rote Flecken in der Lupe stammen vermutlich von der Verdichtung (DXT); in echter Größe unsichtbar.
+
+## Füllen beschleunigen: nur einmal rechnen (02.01.2027, Unreal 5.9, gemessen)
+- **Befund:** Der Ausgang zum Kachelspeicher ruft einen großen eigenen Knoten je Kanal einmal auf, also viermal. Dazu meldet ein Stoff mit mehreren Leseplätzen nur jedes fünfte Bild Bedarf an. Beides zusammen gab Füllbilder von über 30 ms.
+- **Abhilfe:** Ergebnis des ersten Aufrufs in `static`-Variablen merken und den übrigen zurückgeben; eigener zweiter Knoten ohne Leseknoten am Ausgang. Füllshader 270.000 auf 86.000 Befehle, schlechtestes 1 % beim Umsehen 21 auf 37 fps.
+- **Falle Voraufruf:** `VirtualTextureMaterial.usf` ruft `CalcPixelMaterialInputs` auf, BEVOR die Weltposition gesetzt ist. Wer sich diesen Aufruf merkt, füllt jede Platte mit dem Boden vom Ort 0/0/0: überall glatt grau. Den ersten Aufruf mit Position 0 überspringen und nicht merken. Ein Vergleich „gleicher Ort“ statt eines Merkzeichens verhindert das Zusammenfassen durch den Übersetzer (390.000 Befehle).
+- **Falle Kopien des Stoffs:** Was eine Kopie hinter dem Merken noch einfärbt, fehlt den Platten, oder es wirkt im Übergang doppelt.
+- **Falle Eingangsname:** Der Eingang für die Stufenverschiebung heißt je nach Betriebsart „Mip Bias“ oder „Mip Level“, nicht `MipValue`; die Verbindung schlägt sonst still fehl.

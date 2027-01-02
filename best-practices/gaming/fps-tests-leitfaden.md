@@ -133,3 +133,11 @@ Nicht enthalten sind Ladezeiten und abgebrochene Bauten. **Ein Programm vor jede
 Ort · Uhrzeit · Wetter · Auflösung · Zwischenbilder aus · Fassung. Dann: wer bremst; Rangliste mit fps vorher und ohne die Ebene; was belegt und was vorläufig ist; die drei größten Posten mit Vorschlag; was nicht gemessen wurde.
 
 Siehe auch: [100 fps im Wald](unreal-leistung-wald-100fps.md) · [Weltbau, Leistung und Stabilität](unreal-weltbau-leistung-und-stabilitaet.md) · Fehler dazu in `bugs/gaming/unreal-engine.md`.
+
+## Lehren der Nacht 01./02.01.2027 (eigene Messungen)
+- **Erst das Foto, dann die Zahl.** Zahlen mit falschem Bodeninhalt sehen völlig normal aus: 45 fps mit überall grauem Boden. Vor jeder Meldung die Fotos des Laufs selbst ansehen, dazu eine Prüfung auf fehlende Struktur und fremde Farbe, nicht nur auf Schwarz.
+- **Der Vergleichswert „aus“ muss wirklich aus sein.** Ein abgeschalteter Kachelspeicher wurde im Hintergrund weiter gefüllt und drückte den Vergleich von 52 auf 27 fps; der Gewinn schien doppelt so groß. Prüfen, ob im Zustand „aus“ noch Arbeit der neuen Technik läuft.
+- **Auch direkt nach einer schnellen Drehung fotografieren** (0,1 bis 1,5 s). Im Stand scharfer Boden war dann noch sichtbar grob.
+- **Nach jedem Stoffbau** übersetzt ein nicht gekochtes Testspiel Füll- und Sondershader erst beim ersten Besuch, rund 50 s lang, und füllt so lange das graue Ersatzmuster ein. Ort aufsuchen, warten, Kachelspeicher leeren, dann fotografieren.
+- **fps aus dem Mittel der Bildzeiten**, dazu das schlechteste Prozent; der Median verdeckt Füllbilder.
+- **Bewegtes nur im Film abnehmen**, und Filme nie aus einzelnen hochaufgelösten Fotos zusammensetzen: Jedes Foto entsteht ohne die Glättung über mehrere Bilder, der Film flimmert.
