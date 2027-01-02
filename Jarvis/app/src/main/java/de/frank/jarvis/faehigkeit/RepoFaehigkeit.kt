@@ -6,7 +6,9 @@ import de.frank.jarvis.observability.Logbuch
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONArray
@@ -50,7 +52,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
             titel = "Repo lesen",
             beschreibung = "Jarvis: liest Franks Programm-Repo auf GitHub. aktion=projekte: alle Ordner und Dateien der obersten Ebene (jeder Ordner ist meist ein Projekt). " +
                 "aktion=dateien: alle Dateien eines Ordners mit Unterordnern (pfad; ohne pfad die oberste Ebene wie projekte). aktion=datei: Inhalt einer Datei (pfad; lange Dateien mit von_zeile weiterlesen). " +
-                "aktion=suche: Code-Suche im ganzen Repo oder unter pfad (anfrage). aktion=verlauf: die letzten Commits, auf Wunsch nur für pfad. aktion=prs: offene Pull Requests. " +
+                "aktion=suche: Code-Suche im ganzen Repo oder unter pfad (anfrage); GitHub erlaubt 10 Suchen je Minute, danach wartet der Aufruf bis zu gut einer Minute von selbst, also gezielt suchen. aktion=verlauf: die letzten Commits, auf Wunsch nur für pfad. aktion=prs: offene Pull Requests. " +
                 "Mit zweig liest du einen anderen Stand als main. Nur lesen: Ändern kann Jarvis im Repo nichts.",
             schema = schema(
                 "aktion" to text("Was gelesen wird.", listOf("projekte", "dateien", "datei", "suche", "verlauf", "prs")),
@@ -67,7 +69,8 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
     private suspend fun ausfuehren(arbeit: () -> String): Ergebnis = withContext(Dispatchers.IO) {
         abgelehnt.set(null)
         runCatching {
-            val text = arbeit()
+            // Unterbrechbar: Bricht der Aufrufer ab, endet auch das Warten auf die Abfragegrenze sofort.
+            val text = runInterruptible { arbeit() }
             // Ohne Schlüssel gelesen, weil GitHub ihn abgelehnt hat: Ergebnis liefern, den Schlüsselfehler aber melden und davor nennen.
             val f = abgelehnt.get()?.also { abgelehnt.set(null) }
             if (f == null) Ergebnis(text) else {
@@ -76,6 +79,7 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
             }
         }.getOrElse {
             abgelehnt.set(null)
+            if (it is CancellationException) throw it
             Ergebnis(if (it is GithubAbfrage.GithubFehler || it is Abbruch) it.message.orEmpty() else "GitHub ist nicht erreichbar: ${it.message ?: it.javaClass.simpleName}", fehler = true, ursache = it)
         }
     }
@@ -154,7 +158,8 @@ class RepoFaehigkeit(private val context: Context) : Faehigkeit {
     private fun ruf(pfad: String, roh: Boolean = false, akzeptiere: String? = null): String =
         GithubAbfrage.abfragen(CLIENT, pfad, token, akzeptiere ?: if (roh) GithubAbfrage.ROH else GithubAbfrage.JSON,
             // Die Code-Suche geht nur mit gültigem Schlüssel: dort kein Lesen ohne Schlüssel, der Fehler kommt direkt.
-            ohneSchluessel = if (pfad.startsWith("/search/")) null else { f -> abgelehnt.set(f) })
+            ohneSchluessel = if (pfad.startsWith("/search/")) null else { f -> abgelehnt.set(f) },
+            beiPause = { Logbuch.system("GitHub-Abfragegrenze", "wartet ${(it + 999) / 1000} s auf das nächste Kontingent") })
 
     /** Schlüsselfehler, nach dem in diesem Aufruf ohne Schlüssel gelesen wurde (je Thread, Aufrufe laufen parallel). */
     private val abgelehnt = ThreadLocal<GithubAbfrage.GithubFehler?>()

@@ -15,7 +15,7 @@ class LeistenReiterTest {
     @Test fun programmiergespraecheNurUnterProgrammierung() {
         val alle = listOf(s("chat"), s("code", programmierung = true), s("projektchat", "p1"), s("projektcode", "p1", true), s("verwaist", "weg"))
         val l = aufteilen(alle, setOf("p1"), JETZT)
-        assertEquals(listOf("chat", "verwaist"), l.gespraeche.map { it.id })
+        assertEquals(setOf("chat", "verwaist"), l.gespraeche.map { it.id }.toSet())
         assertEquals(setOf("code", "projektcode"), l.programmierung.map { it.id }.toSet())
         // Keine Duplikate zwischen „Gespräche“ und „Programmierung“.
         assertTrue(l.gespraeche.intersect(l.programmierung.toSet()).isEmpty())

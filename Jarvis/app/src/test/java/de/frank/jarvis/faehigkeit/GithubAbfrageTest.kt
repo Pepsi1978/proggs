@@ -157,6 +157,74 @@ class GithubAbfrageTest {
         assertEquals("GitHub verweigert das; dem Schlüssel fehlt vermutlich die Berechtigung.", fehler { abfrage(klassisch) }.message)
     }
 
+    // ---- Abfragegrenze abwarten (02.01.2027, 10:24:14: elfte Code-Suche in einer Minute) ----
+
+    private var zeit = 1_000_000_000_000L
+    private val pausen = mutableListOf<Long>()
+    private val takt = GithubTakt(uhr = { zeit }, warten = { zeit += it; pausen += it })
+    private fun datum() = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(java.time.Instant.ofEpochMilli(zeit).atZone(java.time.ZoneOffset.UTC))
+    private fun grenze(resetInS: Long) = MockResponse().setResponseCode(403).addHeader("Date", datum()).addHeader("x-ratelimit-remaining", "0")
+        .addHeader("x-ratelimit-reset", (zeit / 1000 + resetInS).toString()).setBody("{\"message\":\"API rate limit exceeded\"}")
+    private fun suche(token: String = klassisch) = GithubAbfrage.abfragen(client, "/search/code?q=x", token, basis = basis, takt = takt)
+
+    /** GitHub nachgebildet: je Minute zehn Code-Suchen, die Minute beginnt mit der ersten. Dreißig schnelle Suchen gelingen alle. */
+    @Test fun vieleSchnelleSuchenGelingenAlleOhneFehler() {
+        var beginn = 0L
+        var anzahl = 0
+        var abgelehnt = 0
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                if (zeit - beginn >= 60_000L) { beginn = zeit; anzahl = 0 }
+                anzahl++
+                val reset = ((beginn + 60_000L) / 1000).toString()
+                val kopf = MockResponse().addHeader("Date", datum()).addHeader("x-ratelimit-reset", reset).addHeader("x-ratelimit-remaining", maxOf(0, 10 - anzahl).toString())
+                return if (anzahl > 10) { abgelehnt++; kopf.setResponseCode(403).setBody("{}") } else kopf.setBody("{\"items\":[]}")
+            }
+        }
+        repeat(30) { assertEquals("{\"items\":[]}", suche()); zeit += 2_400L }
+        assertEquals("die Grenze wird abgewartet, nicht ausprobiert", 0, abgelehnt)
+        assertEquals(2, pausen.size)
+        assertTrue(pausen.toString(), pausen.all { it in 1_000L..61_000L })
+    }
+
+    @Test fun erreichteGrenzeWirdAbgewartetUndWiederholt() {
+        server.enqueue(grenze(26))
+        server.enqueue(MockResponse().setBody("{}"))
+        assertEquals("{}", suche())
+        assertEquals(listOf(27_000L), pausen)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun zweiteGrenzeMitRetryAfterWirdAbgewartet() {
+        server.enqueue(MockResponse().setResponseCode(429).addHeader("retry-after", "30").setBody(""))
+        server.enqueue(MockResponse().setBody("{}"))
+        assertEquals("{}", suche())
+        assertEquals(listOf(30_000L), pausen)
+    }
+
+    @Test fun langeSperreBleibtFehlerMitWartezeitUndFragtNichtWeiter() {
+        server.enqueue(grenze(40 * 60))
+        assertEquals("Die Abfragegrenze von GitHub ist erreicht. Wieder möglich in etwa 41 Minuten.", fehler { suche() }.message)
+        assertTrue(fehler { suche() }.message!!.startsWith("Die Abfragegrenze von GitHub ist erreicht"))
+        assertEquals("während der Sperre keine weitere Anfrage", 1, server.requestCount)
+        assertTrue(pausen.isEmpty())
+    }
+
+    @Test fun sperreDerSucheBetrifftWederDateienNochEinenNeuenSchluessel() {
+        server.enqueue(grenze(40 * 60))
+        fehler { suche() }
+        server.enqueue(MockResponse().setBody("[]"))
+        assertEquals("[]", GithubAbfrage.abfragen(client, "/repos/a/b/contents", klassisch, basis = basis, takt = takt))
+        server.enqueue(MockResponse().setBody("{}"))
+        assertEquals("{}", suche(fein))
+    }
+
+    @Test fun wartetInsgesamtHoechstensGutEineMinute() {
+        repeat(3) { server.enqueue(grenze(40)) }
+        assertTrue(fehler { suche() }.message!!.startsWith("Die Abfragegrenze von GitHub ist erreicht"))
+        assertTrue(pausen.sum() <= 65_000L)
+    }
+
     private fun fehler(block: () -> Unit): GithubAbfrage.GithubFehler =
         try { block(); fail("GithubFehler erwartet"); throw IllegalStateException() } catch (f: GithubAbfrage.GithubFehler) { f }
 }

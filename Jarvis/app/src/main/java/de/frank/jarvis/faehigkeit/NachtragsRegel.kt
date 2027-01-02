@@ -161,6 +161,18 @@ object NachtragsRegel {
     fun zustellbar(cloud: Boolean, stand: String): Boolean = !(cloud && stand in listOf("fertig", "fehler"))
 
     /**
+     * Muss ein Nachtrag warten, weil die Sitzung am Rechner gerade auf eine Antwort zu ihrer Rückfrage wartet? Dann hält Jarvis ihn und
+     * stellt ihn danach von selbst zu (bis 02.01.2027 wurde er als Fehler abgelehnt und ging verloren). Sofort senden darf er ihn nicht:
+     * Die Quittung des Hooks heißt „arbeitet wieder“, und Franks offene Rückfrage gälte in Jarvis als erledigt. Eine Rückfrage, deren Frist
+     * [bisS] (Sekunden) seit einer Minute vorbei ist, hält nichts mehr auf, auch wenn ihr Ausgang nie ankam; ohne Frist gilt sie einen Tag
+     * ab [eingangMs]. Die Cloud holt Nachträge selbst mit ihrer nächsten Meldung ab.
+     */
+    fun wartetAufAntwort(cloud: Boolean, stand: String, frage: Boolean, bisS: Long, eingangMs: Long, jetztMs: Long): Boolean {
+        val ende = if (bisS > 0) bisS * 1000 + 60_000L else eingangMs + 86_400_000L
+        return !cloud && stand == "frage" && frage && jetztMs < ende
+    }
+
+    /**
      * Bekommt ein neuer Auftrag ein eigenes Jarvis-Gespräch? Über das Plugin immer; in der App, wenn Frank ausdrücklich eine
      * neue Session will ([neu]) oder das Gespräch schon einen Auftrag hat: Ein neuer Auftrag hängt sich nie an einen alten.
      * [leer]: Das Gespräch begann mit genau diesem „Programmierer“-Auftrag ([ausLeeremGespraech]); dann ist es selbst die neue

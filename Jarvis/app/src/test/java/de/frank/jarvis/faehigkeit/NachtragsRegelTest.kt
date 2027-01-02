@@ -215,4 +215,21 @@ class NachtragsRegelTest {
         assertFalse(NachtragsRegel.ausdruecklich(NachtragsRegel.pruefWorte("Danke", null, "Soll das als Nachtrag in die laufende Sitzung?")))
         assertTrue(NachtragsRegel.ausdruecklich(NachtragsRegel.pruefWorte(ja, null, "Alles klar. Soll das als Nachtrag in die laufende Sitzung?")))
     }
+
+    /** Auftrag 74UY7 (27.12.2026, 13:57:58): Nachtrag acht Sekunden nach einer Rückfrage mit fünf Minuten Frist. */
+    @Test fun nachtragWartetNurSolangeDieRueckfrageWirklichOffenIst() {
+        val jetzt = 1_798_376_278_000L
+        val bis = jetzt / 1000 + 289
+        fun wartet(stand: String = "frage", frage: Boolean = true, cloud: Boolean = false, zeit: Long = jetzt, bisS: Long = bis) =
+            NachtragsRegel.wartetAufAntwort(cloud, stand, frage, bisS, jetzt - 8_000L, zeit)
+        assertTrue(wartet())
+        assertFalse("beantwortet, die Sitzung läuft wieder", wartet(stand = "laeuft"))
+        assertFalse("keine Rückfrage", wartet(frage = false))
+        assertFalse("fertige Sitzung mit alter Rückfrage", wartet(stand = "fertig"))
+        assertFalse("die Cloud holt selbst ab", wartet(cloud = true))
+        assertTrue("Frist gerade vorbei, Ausgang kommt noch", wartet(zeit = bis * 1000 + 30_000L))
+        assertFalse("Ausgang nie angekommen: hält nicht ewig", wartet(zeit = bis * 1000 + 60_000L))
+        assertTrue(wartet(bisS = 0L))
+        assertFalse(wartet(bisS = 0L, zeit = jetzt + 86_400_000L))
+    }
 }

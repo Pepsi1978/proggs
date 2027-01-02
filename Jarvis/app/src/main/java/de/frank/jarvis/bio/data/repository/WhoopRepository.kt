@@ -502,7 +502,8 @@ constructor(
         // Bedingung (token == null) und beendete die Schleife mit einer leeren Liste, als waere alles gut.
         while (true) {
             try {
-                val (records, next) = fetch(token)
+                val seite = token
+                val (records, next) = NetzWiederholung.lesen({ delay(it) }, { Diag.i(DiagnosticArea.WHOOP, TAG, "Whoop-Abruf ohne Antwort, zweiter Versuch: ${it.message}") }) { fetch(seite) }
                 out += records
                 token = next
                 attempt = 0

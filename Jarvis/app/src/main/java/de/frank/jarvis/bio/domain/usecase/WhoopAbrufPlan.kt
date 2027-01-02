@@ -127,7 +127,8 @@ object WhoopAbrufPlan {
         val mindest = when (anlass) {
             Anlass.AUTOMATIK, Anlass.OHNE_WHOOP -> MINDESTABSTAND_AUTOMATIK_MS
             Anlass.VORDERGRUND -> MINDESTABSTAND_VORDERGRUND_MS
-            Anlass.AUSDRUECKLICH -> MINDESTABSTAND_AUSDRUECKLICH_MS
+            // Nach einem Fehlschlag darf Frank gleich noch einmal tippen: Der Zugangs-Token ist dann meist noch gültig, getauscht wird nichts.
+            Anlass.AUSDRUECKLICH -> if (stand.fehlversuche > 0) MINDESTABSTAND_NACH_FEHLER_MS else MINDESTABSTAND_AUSDRUECKLICH_MS
         }
         // Eine Uhr, die zurückgestellt wurde (seitVersuch < 0), sperrt nicht dauerhaft.
         if (stand.letzterVersuchMs > 0L && seitVersuch in 0 until mindest) {
@@ -251,6 +252,7 @@ object WhoopAbrufPlan {
     const val MINDESTABSTAND_AUTOMATIK_MS = 30L * MINUTE
     const val MINDESTABSTAND_VORDERGRUND_MS = 30L * MINUTE
     const val MINDESTABSTAND_AUSDRUECKLICH_MS = 10L * MINUTE
+    const val MINDESTABSTAND_NACH_FEHLER_MS = 1L * MINUTE
 
     /** Wartezeiten, solange der neueste Schlaf noch nicht fertig berechnet ist: 30 min, 1 h, 2 h, 3 h. */
     val OFFEN_ABSTAENDE_MS = longArrayOf(30L * MINUTE, 1L * STUNDE, 2L * STUNDE, 3L * STUNDE)

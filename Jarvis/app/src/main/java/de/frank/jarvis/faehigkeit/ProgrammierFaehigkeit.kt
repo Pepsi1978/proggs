@@ -486,8 +486,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                     "„sag dem Programmierer noch …“, „schick einen Nachtrag an beide Sessions“) oder einem Vorschlag dazu zustimmt, auch im Sprachgespräch über Claude oder ChatGPT, " +
                     "die den Nachtrag nur weiterleiten. Gib die gemeinte Sitzung als auftrag_id an; sie gilt, auch wenn Frank die Nummer nicht selbst gesagt hat. Für mehrere " +
                     "Sitzungen („an beide“) rufe das Werkzeug je Sitzung einmal auf. Ohne Nachtragswunsch ist ein Programmierwunsch ein neuer Auftrag (programmieren); ist die Abgrenzung " +
-                    "oder die gemeinte Sitzung unklar, frag Frank kurz. Startet nie einen neuen Auftrag und nie eine neue Sitzung, auch nicht als Ersatz. Wartet die Sitzung auf eine Antwort zu ihrer Rückfrage " +
-                    "(frage_id), nimm stattdessen programmier_antwort. Das Ergebnis unterscheidet ehrlich: zugestellt, angenommen und eingereiht oder nicht zustellbar; " +
+                    "oder die gemeinte Sitzung unklar, frag Frank kurz. Startet nie einen neuen Auftrag und nie eine neue Sitzung, auch nicht als Ersatz. Die Antwort auf eine offene Rückfrage der Sitzung " +
+                    "(frage_id) gehört zu programmier_antwort; ein zusätzlicher Wunsch geht auch dann hierher, Jarvis stellt ihn nach der Rückfrage von selbst zu. Das Ergebnis unterscheidet ehrlich: zugestellt, angenommen und eingereiht oder nicht zustellbar; " +
                     "nicht zustellbar sagst du Frank offen, ohne Ersatzauftrag. Derselbe Nachtrag ein zweites Mal wird nicht doppelt zugestellt. " +
                     "Vor dem Senden bereitet Jarvis jeden Nachtrag selbst mit der KI zur fertigen Programmieranweisung auf (Franks Worte, Auftrag, frühere Nachträge, " +
                     "Gespräch) und zeigt genau den gesendeten Text im Gespräch der Session; scheitert das, geht nichts raus und Frank kann erneut senden. Meldet " +
@@ -1999,7 +1999,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         val ids = liste?.let { l -> (0 until l.length()).map { l.optString(it) }.toSet() } ?: return
         val grund = daten.optString("schritt").take(400)
         val auftragId = daten.optString("auftrag_id")
-        val neu = Auftragsbuch.setzeNachtraege(app, auftragId, ids, setOf("angenommen", "fehler", "nicht_zustellbar"), "nicht_zustellbar", grund)
+        val neu = Auftragsbuch.setzeNachtraege(app, auftragId, ids, setOf("angenommen", "fehler", GEHALTEN, "nicht_zustellbar"), "nicht_zustellbar", grund)
         if (neu.isEmpty()) return
         val e = Auftragsbuch.finde(app, auftragId) ?: return
         Logbuch.system("Nachtrag nicht zustellbar", "Auftrag ${e.optString("id")}: ${neu.joinToString { it.optString("id") }}: $grund")
@@ -2010,7 +2010,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     }
 
     private fun alsZugestellt(auftragId: String, ids: Set<String>, schritt: String, relayZeit: Long = 0L) {
-        val neu = Auftragsbuch.setzeNachtraege(app, auftragId, ids, setOf("angenommen", "fehler", "nicht_zustellbar"), "zugestellt")
+        val neu = Auftragsbuch.setzeNachtraege(app, auftragId, ids, setOf("angenommen", "fehler", GEHALTEN, "nicht_zustellbar"), "zugestellt")
         if (neu.isEmpty()) return
         // Ältere Hooks schicken den Nachtragstext auf 300 Zeichen gekappt mit (mitten im Wort): Jarvis nimmt dann nur die Nummern und
         // einen Anhang-Hinweis; der vollständige Wortlaut steht schon als „📨 Nachtrag … an den Programmierer:“ im Gespräch (NTHHG5).
@@ -2130,13 +2130,6 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             "Frag Frank, welche Sitzung er meint. " + Auftragsbuch.kandidatenText(app, ""), fehler = true)
         val id = eintrag.optString("id")
         val appName = eintrag.optString("app")
-        // Nur solange sie wirklich wartet: Eine im Terminal beantwortete oder verfallene Rückfrage bleibt als offeneFrage stehen
-        // und sperrte sonst jeden Nachtrag an diesen Auftrag für immer.
-        eintrag.optJSONObject("offeneFrage")?.takeIf { eintrag.optString("stand") == "frage" }?.let { frage ->
-            return Ergebnis("Die Sitzung von Auftrag $id ($appName) wartet gerade auf eine Antwort zu ihrer Rückfrage (frage_id ${frage.optString("frage_id")}): " +
-                Auftragsbuch.frageText(frage) + " Ist das die Antwort darauf, nimm programmier_antwort. Ist es ein zusätzlicher Wunsch, beantworte zuerst die Rückfrage " +
-                "und schick den Nachtrag danach. Nichts wurde gesendet.", fehler = true)
-        }
         val cloud = inDerCloud(eintrag.optString("ziel"))
         if (!NachtragsRegel.zustellbar(cloud, eintrag.optString("stand"))) {
             return Ergebnis("Nicht zustellbar: Die Cloud-Sitzung von Auftrag $id ($appName) ist beendet (${Auftragsbuch.standText(eintrag.optString("stand"))}) und lässt sich " +
@@ -2247,7 +2240,8 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             ?: return Ergebnis("Den Auftrag $id gibt es nicht mehr im Auftragsbuch. Nichts wurde gesendet.", fehler = true)
         val nummer = n.optString("id")
         if (doppelt && n.optString("stand") !in listOf("angenommen", "fehler")) {
-            return Ergebnis("Diesen Nachtrag hat Auftrag $id ($appName) schon (Nachtrag $nummer, ${n.optString("stand")}). Nichts wurde doppelt gesendet.",
+            val stand = if (n.optString("stand") == GEHALTEN) "wartet auf die Antwort zur Rückfrage" else n.optString("stand")
+            return Ergebnis("Diesen Nachtrag hat Auftrag $id ($appName) schon (Nachtrag $nummer, $stand). Nichts wurde doppelt gesendet.",
                 struktur = JSONObject().put("doppelt", true))
         }
         val zielGespraech = eintrag.optString("gespraech")
@@ -2270,6 +2264,18 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             anhaengeVerbraucht(nachtrag = true)
             return Ergebnis("Angenommen: Nachtrag $nummer für Auftrag $id ($appName) liegt bereit. Die Cloud-Sitzung bekommt ihn mit ihrer nächsten Fortschrittsmeldung; " +
                 "zugestellt ist er erst, wenn programmierauftraege das zeigt. Meldet sie sich nicht mehr, kommt er nicht an; eine neue Sitzung startet Jarvis nicht von selbst.")
+        }
+        // Frisch gelesen: Während der Aufbereitung kann eine Rückfrage dazugekommen oder erledigt sein.
+        Auftragsbuch.finde(app, id)?.takeIf { wartetAufAntwort(it) }?.let { jetzt ->
+            Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("angenommen", "fehler"), GEHALTEN)
+            anhaengeVerbraucht(nachtrag = true)
+            Logbuch.system("Nachtrag wartet auf Rückfrage", "Auftrag $id, Nachtrag $nummer")
+            statusZeile(jetzt, "⏳ Nachtrag $nummer wartet, bis die Rückfrage erledigt ist, und geht dann von selbst in die Sitzung.")
+            gehaltenZustellen(id, nummer)
+            val frage = jetzt.getJSONObject("offeneFrage")
+            return Ergebnis("Angenommen und vorgemerkt, noch nicht zugestellt: Nachtrag $nummer für Auftrag $id ($appName). Die Sitzung wartet gerade auf eine Antwort zu ihrer " +
+                "Rückfrage (frage_id ${frage.optString("frage_id")}): ${Auftragsbuch.frageText(frage)} Sobald sie beantwortet oder abgelaufen ist, stellt Jarvis den Nachtrag " +
+                "von selbst zu; nicht noch einmal senden. War der Text die Antwort auf diese Rückfrage, gib sie zusätzlich mit programmier_antwort weiter.")
         }
         val antwort = runCatching { anSitzung(id, nummer, text, anhaenge) }.getOrElse { fehler ->
             Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("angenommen"), "fehler")
@@ -2310,6 +2316,36 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
     @Volatile private var nachtragLauf: kotlinx.coroutines.Job? = null
     @Volatile private var nachtragPlan: kotlinx.coroutines.Job? = null
 
+    /** Wartet die Sitzung dieses Auftrags gerade auf eine Antwort zu ihrer Rückfrage ([NachtragsRegel.wartetAufAntwort])? */
+    private fun wartetAufAntwort(eintrag: JSONObject): Boolean {
+        val frage = eintrag.optJSONObject("offeneFrage")
+        return NachtragsRegel.wartetAufAntwort(inDerCloud(eintrag.optString("ziel")), eintrag.optString("stand"), frage != null, frage?.optLong("bis") ?: 0L,
+            frage?.optLong("eingang") ?: 0L, System.currentTimeMillis())
+    }
+
+    /** Gehaltene Nachträge, auf deren Rückfrage gerade [gehaltenZustellen] wartet. Nach einem Neustart leer: Dann stellt [nachtraegeAbgleichen] sie zu. */
+    private val gehaltene: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Stellt den gehaltenen Nachtrag zu, sobald die Rückfrage erledigt ist, gleich auf welchem Weg (Jarvis, Rechner, Frist). Kurzer
+     * Nachlauf: Am Rechner wird die Antwort dann gerade erst in den Dialog getippt; folgt sofort die nächste Rückfrage, wartet er weiter.
+     */
+    private fun gehaltenZustellen(id: String, nummer: String) {
+        if (!gehaltene.add(nummer)) return
+        baubereich.launch {
+            try {
+                val beginn = System.currentTimeMillis()
+                while (Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true) {
+                    while (Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true)
+                        kotlinx.coroutines.delay(if (System.currentTimeMillis() - beginn < 10 * 60_000L) 3_000L else 30_000L)
+                    kotlinx.coroutines.delay(GEHALTEN_NACHLAUF_MS)
+                }
+            } finally { gehaltene.remove(nummer) }
+            try { nachtraegeAbgleichen() } catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) { Logbuch.fehler("Gehaltenen Nachtrag zustellen", fehler) }
+            if (Auftragsbuch.offeneNachtraege(app).any { it.second.optString("stand") == "fehler" }) nachsendenPlanen()
+        }
+    }
+
     private fun nachtraegeImHintergrund() {
         if (nachtragLauf?.isActive == true) return
         nachtragLauf = baubereich.launch {
@@ -2330,15 +2366,19 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val nummer = n.optString("id")
             val alter = jetzt - n.optLong("zeit")
             if (alter > 7 * 86_400_000L) {
-                if (Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("angenommen", "fehler"), "nicht_zustellbar").isNotEmpty()) {
+                if (Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("angenommen", "fehler", GEHALTEN), "nicht_zustellbar").isNotEmpty()) {
                     Logbuch.system("Nachtrag nicht zustellbar", "Auftrag $id, Nachtrag $nummer: sieben Tage ohne Übergabe")
                     statusZeile(eintrag, "⚠️ Nachtrag $nummer ist nicht zustellbar: Die Sitzung hat ihn in sieben Tagen nicht abgeholt.")
                 }
                 continue
             }
+            // Solange die Sitzung auf eine Antwort wartet, geht nichts hinein (siehe NachtragsRegel.wartetAufAntwort); danach stellt
+            // gehaltenZustellen zu, nach einem Neustart der App dieser Abgleich.
+            if (nummer in gehaltene || Auftragsbuch.finde(app, id)?.let { wartetAufAntwort(it) } == true) continue
+            val gehalten = n.optString("stand") == GEHALTEN
             // Ein angenommener ist nur eine Stichprobe (frisch nicht gleich, dann höchstens alle zwei Minuten); ein gescheiterter
             // geht bei jeder Gelegenheit wieder, höchstens alle 15 Sekunden.
-            val fehlgeschlagen = n.optString("stand") == "fehler"
+            val fehlgeschlagen = gehalten || n.optString("stand") == "fehler"
             val pause = if (fehlgeschlagen) 15_000L else 120_000L
             if ((!fehlgeschlagen && alter < 60_000L) || jetzt - (nachtragGeprueft[nummer] ?: 0L) < pause) continue
             if (!fehlgeschlagen && (nachtragStichproben[nummer] ?: 0) >= 3) continue
@@ -2346,9 +2386,17 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             if (!fehlgeschlagen) nachtragStichproben.merge(nummer, 1, Int::plus)
             val senden = n.optJSONObject("senden") ?: continue
             val antwort = try { anSitzung(id, nummer, senden.optString("text"), senden.optJSONArray("anhaenge") ?: JSONArray()) }
-                catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) { continue }
+                catch (fehler: kotlinx.coroutines.CancellationException) { throw fehler } catch (fehler: Exception) {
+                    // Ab jetzt wie jeder gescheiterte: Jarvis schickt ihn nach.
+                    if (gehalten) Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf(GEHALTEN), "fehler")
+                    continue
+                }
             when {
                 antwort.optBoolean("zugestellt") -> alsZugestellt(id, setOf(nummer), "")
+                gehalten -> if (Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf(GEHALTEN), "angenommen").isNotEmpty()) {
+                    Logbuch.system("Nachtrag nach Rückfrage gesendet", "Auftrag $id, Nachtrag $nummer")
+                    statusZeile(eintrag, "📨 Die Rückfrage ist erledigt, Nachtrag $nummer ist jetzt an die Sitzung geschickt.")
+                }
                 n.optString("stand") == "fehler" -> {
                     Auftragsbuch.setzeNachtraege(app, id, setOf(nummer), setOf("fehler"), "angenommen")
                     Logbuch.system("Nachtrag nachgesendet", "Auftrag $id, Nachtrag $nummer")
@@ -2469,7 +2517,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         eintrag.optJSONObject("offeneFrage")?.takeIf { eintrag.optString("stand") == "frage" }?.let { frage ->
             return Ergebnis("Nichts wurde gesendet: Der Programmierer von Auftrag $id ($appName) wartet gerade selbst auf eine Antwort (Rückfrage, frage_id " +
                 "${frage.optString("frage_id")}): ${Auftragsbuch.frageText(frage)} Beantworte sie zuerst mit programmier_antwort (selbst, wenn sie sich aus dem Gespräch " +
-                "ergibt, sonst frag Frank kurz) und sprich ihn danach an.", fehler = true)
+                "ergibt, sonst frag Frank kurz) und sprich ihn danach an.", fehler = true, struktur = JSONObject().put("rueckfrage_offen", true))
         }
         val cloud = inDerCloud(eintrag.optString("ziel"))
         if (!NachtragsRegel.zustellbar(cloud, eintrag.optString("stand")))
@@ -3202,7 +3250,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         /** Wartet ein Nachtrag noch auf die Sitzung (angenommen oder zugestellt, nicht bearbeitet)? Dann arbeitet sie gleich weiter. */
         fun nachtragOffen(eintrag: JSONObject): Boolean {
             val l = eintrag.optJSONArray("nachtraege") ?: return false
-            return (0 until l.length()).any { l.optJSONObject(it)?.optString("stand") in listOf("angenommen", "zugestellt") }
+            return (0 until l.length()).any { l.optJSONObject(it)?.optString("stand") in listOf("angenommen", "zugestellt", GEHALTEN) }
         }
 
         /** Merkt die Ansage dauerhaft vor (überlebt einen Neustart); false = für diesen Abschluss schon geschehen. */
@@ -3531,7 +3579,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
             val l = eintrag.optJSONArray("nachtraege") ?: return null
             val jetzt = System.currentTimeMillis()
             return (l.length() - 1 downTo 0).mapNotNull { l.optJSONObject(it) }
-                .firstOrNull { it.optString("roh") == roh && jetzt - it.optLong("zeit") < 30 * 60_000L && it.optString("stand") in listOf("angenommen", "fehler") }
+                .firstOrNull { it.optString("roh") == roh && jetzt - it.optLong("zeit") < 30 * 60_000L && it.optString("stand") in listOf("angenommen", "fehler", GEHALTEN) }
                 ?.optString("aufbereitet")?.takeIf { it.isNotBlank() }
         }
 
@@ -3572,7 +3620,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         fun offeneNachtraege(context: Context): List<Pair<JSONObject, JSONObject>> = alle(context)
             .filter { !inDerCloud(it.optString("ziel")) }
             .flatMap { e -> e.optJSONArray("nachtraege")?.let { l -> (0 until l.length()).map { e to l.getJSONObject(it) } }.orEmpty() }
-            .filter { (_, n) -> n.optString("stand") in listOf("angenommen", "fehler") && !istNachricht(n.optString("id")) && n.has("senden") &&
+            .filter { (_, n) -> n.optString("stand") in listOf("angenommen", "fehler", GEHALTEN) && !istNachricht(n.optString("id")) && n.has("senden") &&
                 n.optString("geraet").ifEmpty { de.frank.jarvis.data.Geraet.kennung } == de.frank.jarvis.data.Geraet.kennung }
 
         /**
@@ -3609,7 +3657,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                         (if (still) " (VERALTET: seit über einer halben Stunde weder Fortschritt noch Lebenszeichen; ob die Sitzung noch lebt, zeigt programmierauftraege)" else "") + " · zuletzt " +
                         ZEIT.format(Instant.ofEpochMilli(e.optLong("zeit")).atZone(ZoneId.systemDefault())) + ": " + e.optString("schritt").replace('\n', ' ').take(200) +
                         (e.optJSONObject("offeneFrage")?.optString("frage_id")?.takeIf { it.isNotEmpty() }?.let { " · frage_id $it (Antwort mit programmier_antwort)" } ?: "") +
-                        (e.optJSONArray("nachtraege")?.let { l -> (0 until l.length()).count { l.optJSONObject(it)?.optString("stand") in listOf("angenommen", "zugestellt", "fehler") } }
+                        (e.optJSONArray("nachtraege")?.let { l -> (0 until l.length()).count { l.optJSONObject(it)?.optString("stand") in listOf("angenommen", "zugestellt", "fehler", GEHALTEN) } }
                             ?.takeIf { it > 0 }?.let { " · $it Nachtrag/Nachträge noch nicht bearbeitet" } ?: "")
                 }
         }
@@ -3670,6 +3718,7 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
                                 "zugestellt" -> "vom Programmierer empfangen, in Bearbeitung"
                                 "bearbeitet" -> "empfangen und bearbeitet"
                                 "fehler" -> "noch nicht beim Server, Jarvis schickt ihn nach"
+                                GEHALTEN -> "wartet auf die Antwort zur offenen Rückfrage, Jarvis stellt ihn danach von selbst zu"
                                 "nicht_zustellbar" -> "nicht zustellbar" + n.optString("grund").takeIf { it.isNotEmpty() }?.let { ": $it" }.orEmpty()
                                 else -> n.optString("stand")
                             }
@@ -3987,6 +4036,9 @@ class ProgrammierFaehigkeit(private val context: Context) : Faehigkeit {
         private const val NACHRICHT = "G"
         /** So lange wartet eine Frage auf die Antwort; darunter bleibt das Plugin-Zeitlimit (120 s) und das Live-Gespräch hängt nicht ewig. */
         private const val GESPRAECH_WARTEN_MS = 45_000L
+        /** Stand eines Nachtrags, der auf das Ende einer Rückfrage wartet und noch nicht beim Server ist. */
+        private const val GEHALTEN = "gehalten"
+        private const val GEHALTEN_NACHLAUF_MS = 8_000L
         private val gespraechsAntworten = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<String>>()
         internal fun istNachricht(nachtragId: String) = nachtragId.startsWith(NACHRICHT)
         private const val FRAGE_KOPF = "FRAGE VON JARVIS"

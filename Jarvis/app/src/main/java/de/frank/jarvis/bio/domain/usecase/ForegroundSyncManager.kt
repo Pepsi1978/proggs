@@ -161,7 +161,11 @@ class ForegroundSyncManager(
         val trainingAktiv = aktiv(QUELLE_TRAINING)
         val ergebnisse = coroutineScope {
             val body = async { if (waageAktiv) quelle { runCatchingCancellable { zeppBodyRepository.syncToCache() } } else null }
-            val wh = async { if (whoopAbfragen) quelle { whoop.syncLastDays(365) } else null }
+            val wh = async {
+                // Das Zeitlimit bricht den Abruf ab, ohne dass WhoopRepository den Fehlschlag verbuchen kann: hier nachholen. Sonst galt der
+                // Versuch als geglückt, Whoop stand danach ohne Störung da, und der Knopf blieb zehn Minuten wirkungslos (26.12.2026).
+                if (whoopAbfragen) quelle({ runCatchingCancellable { appSettings.aendereWhoopAbrufStand { WhoopAbrufPlan.nachFehler(it) } } }) { whoop.syncLastDays(365) } else null
+            }
             val ou = async { if (ouraVerbunden) quelle { oura.syncLastDays(365).map { it.values.sum() } } else null }
             val tr = async {
                 if (!trainingAktiv) null else quelle {
@@ -269,7 +273,9 @@ class ForegroundSyncManager(
             // Nur Verbindungsstörungen: mit der Ursache an die zentrale Einordnung (Netzunterbrechung ohne Meldung, Anbieterstörung mit Meldung).
             ergebnisse.filterNotNull().mapNotNull { it.exceptionOrNull() }.let { f -> f.isNotEmpty() && f.all { de.frank.jarvis.observability.NetzEinordnung.internetTransport(it) } } ->
                 de.frank.jarvis.observability.Logbuch.fehler("Biomarker ${DiagnosticArea.APP.displayName}", ergebnisse.filterNotNull().firstNotNullOf { it.exceptionOrNull() },
-                    "BioAbgleich: Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
+                    "BioAbgleich: Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}",
+                    // Whoop und Oura haben ihren Fehlschlag schon selbst gemeldet, außer das Zeitlimit hat sie abgebrochen: keine zweite Meldung.
+                    melden = ergebnisse.withIndex().any { (i, r) -> r?.exceptionOrNull()?.let { i > 1 || it is QuellenZeitlimit } == true })
             else -> Diag.w(DiagnosticArea.APP, "BioAbgleich", "Abgleich FERTIG mit Problemen ($reason): ${bericht.probleme.joinToString(" | ")}")
         }
         return bericht
@@ -335,9 +341,10 @@ class ForegroundSyncManager(
         )
     }.getOrElse { Diag.w(DiagnosticArea.APP, "BioAbgleich", "Fingerabdruck nicht lesbar", it); emptyMap() }
 
-    private suspend fun quelle(block: suspend () -> Result<Int>): Result<Int> =
+    /** [beiAblauf] läuft nur, wenn das Zeitlimit den Abruf beendet hat. Die übrigen Quellen laufen davon unberührt zu Ende. */
+    private suspend fun quelle(beiAblauf: suspend () -> Unit = {}, block: suspend () -> Result<Int>): Result<Int> =
         withTimeoutOrNull(QUELLEN_ZEITLIMIT_MS) { block() }
-            ?: Result.failure(java.io.IOException("Zeitüberschreitung nach ${QUELLEN_ZEITLIMIT_MS / 1000} Sekunden", java.net.SocketTimeoutException("Quelle antwortete nicht")))
+            ?: beiAblauf().let { Result.failure(QuellenZeitlimit("Zeitüberschreitung nach ${QUELLEN_ZEITLIMIT_MS / 1000} Sekunden", java.net.SocketTimeoutException("Quelle antwortete nicht"))) }
 
     private fun rang(a: WhoopAbrufPlan.Anlass?): Int = when (a) {
         WhoopAbrufPlan.Anlass.OHNE_WHOOP, null -> 0
@@ -353,6 +360,7 @@ class ForegroundSyncManager(
         fehler is de.frank.jarvis.bio.data.repository.WhoopAbruflimitException -> fehler.message ?: "Abruflimit erreicht (429)"
         fehler is HttpException -> "Serverfehler ${fehler.code()}"
         fehler is java.net.UnknownHostException -> "keine Internetverbindung"
+        fehler is java.io.InterruptedIOException -> "Dienst antwortet nicht (Zeitüberschreitung)"
         else -> fehler.message ?: fehler.javaClass.simpleName
     }
 
@@ -369,6 +377,9 @@ class ForegroundSyncManager(
     private suspend inline fun <T> runCatchingCancellable(crossinline block: suspend () -> T): Result<T> =
         try { Result.success(block()) } catch (c: CancellationException) { throw c } catch (e: Exception) { Result.failure(e) }
 }
+
+/** Eine Quelle hat ihr Zeitlimit im Abgleich überschritten und wurde abgebrochen. */
+private class QuellenZeitlimit(text: String, ursache: Throwable) : java.io.IOException(text, ursache)
 
 /** Whoop-Stand ohne Netz, für Jarvis und Anzeige (siehe [ForegroundSyncManager.whoopUebersicht]). */
 data class WhoopUebersicht(
