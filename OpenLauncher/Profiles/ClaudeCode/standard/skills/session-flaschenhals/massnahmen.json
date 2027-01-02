@@ -2127,6 +2127,20 @@
       "ruecknahme": "In check_file die Schleife über „log -30 --format=%H“ und in DEPLOY.md den Satz mit „scripts/cortex-deploy.sh deploy“ entfernen",
       "kosten": "1 Satz in DEPLOY.md, nur bei Bedarf gelesen",
       "status": "aktiv"
+    },
+    {
+      "id": "M111",
+      "titel": "Lauf-Wächter: Endzeile zählt nur als letzte Zeile der Ausgabe",
+      "datum": "2027-01-02T01:38",
+      "beleg": "Sitzung 87a20ec0: Tablet-Installation lief noch, minute.py meldete FERTIG, weil der Befehl vorher die Ausgabedatei der Handy-Installation samt „[exited with code 0]“ ausgab (1 Fehlurteil, 1 Zusatzprüfung)",
+      "ort": [
+        "Werkzeuge/lauf-waechter/minute.py"
+      ],
+      "messbar": false,
+      "pruefung": "FERTIG nur, wenn die Ausgabedatei mit „[exited with code N]“ endet oder kein Prozess mehr hineinschreibt",
+      "ruecknahme": "In ENDE das angehängte „\\s*\\Z“ entfernen",
+      "kosten": "keine",
+      "status": "aktiv"
     }
   ]
 }

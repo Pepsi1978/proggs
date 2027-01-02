@@ -40,7 +40,8 @@ DAEMON = re.compile(r'GradleDaemon|KotlinCompileDaemon|kotlin-daemon', re.I)
 # ohne CPU und ohne Ausgabe hieß das sonst „HÄNGER?“ (am Server geprüft 19.11.2026). flock <datei> <befehl> zählt nicht.
 WARTEN = re.compile(r'^(/bin/)?sleep \d|osascript|display dialog|zenity|Start-Sleep|timeout(\.exe)? /t|InstallFrage'
                     r'|^(/usr/bin/)?flock(\s+-\w+(\s+\d+)?)*\s+\d+$', re.I)
-ENDE = re.compile(r'^\[exited with code (-?\d+)\]', re.M)
+# Nur als letzte Zeile: Gibt der Lauf selbst eine ältere Ausgabedatei aus (cat), steht deren Endzeile mitten in der Datei.
+ENDE = re.compile(r'^\[exited with code (-?\d+)\]\s*\Z', re.M)
 
 # Windows: Befehlszeilen tragen den vollen Pfad („C:\…\usr\bin\sleep.exe" 80), Dialoge laufen im Prozess der Shell selbst
 # (MessageBoxTimeoutW in update-launcher.ps1 / rebuild-overlay.ps1) und sind nur am Fenstertitel erkennbar.
