@@ -2141,6 +2141,20 @@
       "ruecknahme": "In ENDE das angehängte „\\s*\\Z“ entfernen",
       "kosten": "keine",
       "status": "aktiv"
+    },
+    {
+      "id": "M112",
+      "titel": "Agentenkanal zum Power-PC: Zeitlimit heißt angekommen, Installationsweg vom Mac",
+      "datum": "2027-01-02T11:01",
+      "beleg": "Sitzung 8a907810: 2 Aufrufe von jarvis_windows_power_sprechen je 60 s im Zeitlimit; am Mac 9 von 17 Aufrufen in 30 Tagen (5 Sitzungen). Installationsweg war nicht dokumentiert",
+      "ort": [
+        "bugs/desktop/jarvis-relay-dns-sperradresse.md"
+      ],
+      "messbar": false,
+      "pruefung": "Nach einem Zeitlimit wird dieselbe Nachricht nicht erneut gesendet, sondern mit jarvis_windows_power_lesen nachgesehen; der Weg zur Installation wird nicht neu gesucht",
+      "ruecknahme": "Im Almanach den Abschnitt „Vom Mac aus mit dem Power-PC arbeiten“ entfernen, sobald das Handy vor dem Zeitlimit antwortet",
+      "kosten": "6 Zeilen, nur bei Bedarf gelesen",
+      "status": "aktiv"
     }
   ]
 }

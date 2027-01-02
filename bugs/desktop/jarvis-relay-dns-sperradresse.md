@@ -50,3 +50,13 @@ Wecker von JarvisWindows, `jarvis_hook.py`, `jarvis_anhaenge.py`, Dialogwächter
 IPv6, also 2 × 10 s = Frist von `initialize` → beim App-Start „Handy-Jarvis nicht erreichbar: Zeitüberschreitung der Anfrage.“.
 Seitdem gestaffelter Wettlauf (`JarvisWindows/Sources/Gehirn/Verbindungswettlauf.cs`, 250 ms), auch für Sprachdienste und Konsolen-Anmeldung:
 bei gleicher DNS-Antwort 2,2 s nach dem Start verbunden. Kein DoH-Rückfall: Liefert DNS nur Sperradressen, scheitert die Verbindung weiter.
+
+## Gleiche Meldung, andere Ursache: Anfrage auf toter Handyverbindung verloren (02.01.2027, JarvisWindows 1.0.103/1.0.104)
+Erkennen am Server: `docker logs --since <Zeit> jarvis-relay` zeigt „Handy getrennt/verbunden“ und dazu `tools/list -> 200 (75007 ms)`. Behoben im
+Client durch erneutes Anfragen (`Nachfassen.cs`); der Relay stellt verlorene Anfragen nach der Rückkehr des Handys weiterhin nicht neu zu.
+
+## Vom Mac aus mit dem Power-PC arbeiten (Logbuch lesen, JarvisWindows installieren)
+- `jarvis_windows_power_sprechen` läuft oft nach 60 s in „The operation timed out“ (9 von 17 Aufrufen). Die Nachricht ist trotzdem angekommen: nie
+  erneut senden, Antwort mit `jarvis_windows_power_lesen` holen, in derselben Runde andere Arbeit erledigen. Kleine Fragen antworten rechtzeitig.
+- Installieren: Agent holt das Repo und startet `publish.ps1 -Geraet power -ImHintergrund` losgelöst (Start-Process), denn die App beendet sich dabei.
+  Beleg: Im Relay-Protokoll erscheint `ua=JarvisWindows/<neue Version>` (02.01.2027: nach gut einer Minute).
