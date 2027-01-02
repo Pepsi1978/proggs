@@ -309,3 +309,14 @@ Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der 
 - **Abhilfe:** schmale Übergangszone (19 bis 26 Grad), dieselbe schräge Projektion auch für die Feinschichten, Kontrast nach dem Mischen wiederherstellen; Bodenplatten nach der wirklichen Dreiecksneigung sperren. Ausnahme: die Normale, die zur Geländeverschiebung gehört, bleibt von oben, sonst steht das Licht 4 bis 7 Grad falsch.
 - **Regel:** Jede neue Bodenschicht muss dieselbe Projektion benutzen wie die Lagen darunter.
 - **Wuchs- und Maskenkarten veralten still:** Nach jedem größeren Pflanzdurchgang prüfen, ob alle Flächen einen Eintrag haben. Bei uns fehlten 1.239 von 2.764 ha Wald in der Wuchskarte, dort wuchs kein Waldboden.
+
+## Kahle Einzelstellen bekommen eigenen Inhalt (02.01.2027, gezählt und gerechnet, im Spiel noch zu prüfen)
+- **Symptom:** Auch eine dicht bepflanzte Karte hat Strecken, an denen nichts den Blick hält.
+- **Vorgehen:** Detailatlas je Wegstück rechnen, die 30 ärmsten Stellen mit echter Vorbeikommwahrscheinlichkeit wählen, jeder EINEN eigenen Inhalt geben (Windwurf, Steinmauer, Biberplatz, Blumenwiese, Hexenring …), keiner doppelt. 25.948 Teile, 18 bis 35 Bauteile je Stelle, fast nur ruhende Netze, gerechnet höchstens 0,1 ms; Atlaswert in der Mitte 11 auf 52 %.
+- **Nebenfund zählt oft mehr als der Auftrag:** Dieselbe Zählung zeigte, dass der Waldboden auf 1.239 ha ganz fehlte.
+
+## Hausmodelle nachbessern, ohne alte Korrekturen zu verlieren (02.01.2027, gemessen)
+- **Symptom:** Nach einem Neubau aus den Bauskripten stimmen die Anbauten, aber Putzschürzen und Millimeterkorrekturen gegen Flimmern sind weg; nah am Haus erscheint trotzdem die alte Wand.
+- **Ursache:** Frühere Korrekturen wurden nur am fertigen Modell gemacht, nie im Bauskript. Und das Spiel hat zwei Fassungen je Haus: Außenhülle für die Ferne, begehbare Fassung in der Nähe.
+- **Was half:** nur die geänderten Dreiecke in das vorhandene Modell tauschen (18 von 19 Hüllen unter 0,05 Quadratmeter Abweichung); immer beide Fassungen ändern; im Spiel aus der Nähe UND aus der Ferne ansehen.
+- **Regel:** Jede Korrektur am Modell gehört auch ins Bauskript, sonst nimmt sie der nächste Neubau zurück.
