@@ -327,3 +327,9 @@ Bodenstoff, Geländeteile und Graskarten sind EIN Arbeitsschritt: Sicherung der 
 - **Was hilft:** Bauteile, die den Boden berühren sollen, tief genug ins Gelände ziehen (wie den Sockel); Schutzflächen aus der echten Breite je Querreihe rechnen, nie aus einer festen Zahl.
 - **Spiegelbildliche Teile** (Streben links und rechts) nie mit demselben Kreuzprodukt drehen: eine Seite kippt. Prüfung: beide Seiten müssen auf 2 mm spiegelgleich liegen.
 - **Prüfung ohne KI:** Unterkante jedes Bauteils gegen das Gelände an jedem Standort rechnen, Grenze 25 cm; Zahl der Teile auf jeder Trailspur muss 0 sein.
+
+## Liegendes Holz muss aufliegen, Pflanzen rücken statt verschwinden (02.01.2027, gezählt; Bild noch zu prüfen)
+- **Symptom:** Stämme und Äste liegen mit Luft darunter, Pflanzen wachsen aus blankem Fels und durch Stämme.
+- **Ursache:** Die Prüfung auf Luft unter dem Holz war mit „mal 0“ abgeschaltet, vermutlich wegen gebogener Äste. 66.023 Stämme lagen falsch auf.
+- **Regel Holz:** Eigene Biegung erlauben, wenn das Holz an zwei Stellen mit mindestens halber Länge Abstand aufliegt; dicke Stämme höchstens 8 cm Luft, freie Enden höchstens 12 cm. Erst tiefer setzen oder drehen, dann weglassen (808 von 66.000).
+- **Regel Pflanzen:** Beim Freihalten um Dinge nie nur löschen. Sperren mit Abstand machten kahle Ringe um jeden Stein. Pflanzen an den nächsten freien Platz rücken, die Zahl je 20-m-Feld muss gleich bleiben.

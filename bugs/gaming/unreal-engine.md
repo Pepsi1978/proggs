@@ -1115,3 +1115,14 @@ Reifen und Rahmen trugen lesbare Herstellernamen aus den Vorlagen. **Abhilfe:** 
 - **Fix:** Liste `static_materials` holen, in allen Plätzen `material_interface` ändern und die Liste EINMAL mit `set_editor_property("static_materials", …)` zurückschreiben, danach die Zuordnung prüfen. Nur schreiben, wenn sich etwas ändert.
 - **Wirkung:** vorher 23 Netze in 12 Minuten, danach 134 Netze in 7 Minuten.
 - **Merksatz:** Bei jedem langsamen Import zuerst zählen, wie oft dasselbe Netz neu gebaut wird.
+
+## Nanite liest nur vier UV-Sätze, alles darüber kommt als null an (Unreal 5.9, 02.01.2027; an 24 Trails bewiesen, Korrektur im Spiel noch zu prüfen)
+- **Symptom:** Ein Weg mit mehreren Bodenarten (Erde, Kies, Moos, Nadeln, je Punkt gemischt) sieht überall gleich aus, hier wie grauer Granit in voller Breite. Keine Warnung, kein Fehler. Ohne Nanite stimmt das Bild.
+- **Ursache:** Mischgewichte lagen in UV4 und UV5. Nanite gibt dem Stoff höchstens UV0 bis UV3, die übrigen Gewichte sind 0, und die Grundlage gewinnt überall.
+- **Fix:** Gewichte in vier UV-Sätze und die Punktfarbe packen (zwei kleine Werte je Zahl), danach die Netze neu einlesen. Oder Nanite für dieses Netz abschalten.
+- **Prüfung:** Vor jedem Nanite-Netz die Zahl der im Stoff benutzten UV-Sätze zählen; über vier = Halt. Ein Nachbau außerhalb der Engine, der UV4 und UV5 auf 0 setzt, muss dem Spielfoto gleichen: so beweist man die Ursache ohne Spielstart.
+
+## Lange „Ruckler“ im Messlauf: erst die eigene Nebenlast prüfen (02.01.2027, gemessen)
+- **Symptom:** Drei Bilder mit 38 bis 54 ms, der Spielfaden wartet auf `EventWait/RenderAssetStreaming`.
+- **Ursache:** Nicht das Spiel. Nebenher rechneten Hilfsprogramme. In allen neun Messdateien mit mindestens 15,6 % freiem Prozessor gab es keinen solchen Ruckler, in allen drei mit weniger schon.
+- **Regel:** Vor jeder Messung `CPUUsage_Idle` ansehen; unter 17 % ist die Messung für Ruckler wertlos. `r.Streaming.FramesForFullUpdate 10` verkleinert das Paket je Bild (noch zu messen).
