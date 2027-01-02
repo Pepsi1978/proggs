@@ -1,6 +1,6 @@
 {
  "format": 1,
- "stand": "02.01.2027, 12:09",
+ "stand": "02.01.2027, 12:11",
  "modelle": {
   "astra": {"name": "GPT-6.3 Astra", "anbieter": "OpenAI", "kostenlos": false, "bilder": true, "staerken": ["wertet Spielvideos aus"], "schwaechen": ["nur Videos, ohne Zeitlupe"], "so_fragen": ["Ein lückenloser Überblick ohne Zeitlupe, kein Kontrolldurchgang.", "höchstens Filmteile zu 45 s"], "nie": []},
   "deepseek": {"name": "DeepSeek V4.1 Flash", "anbieter": "OpenCode", "kostenlos": true, "bilder": false, "staerken": [], "schwaechen": ["nur kleine Stücke, nie großer Code"], "so_fragen": ["höchstens 300 Zeilen"], "nie": []},
@@ -235,7 +235,7 @@
   {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "pruefprogramm", "stufe": 3, "geprueft": 8, "gut": 8, "uebung": true, "sekunden": 87},
   {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "rechnen", "stufe": 2, "geprueft": 3, "gut": 3, "uebung": true},
   {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "text", "stufe": 1, "geprueft": 2, "gut": 0},
-  {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "text", "stufe": 1, "geprueft": 292, "gut": 152, "uebung": true, "sekunden": 62},
+  {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "text", "stufe": 1, "geprueft": 296, "gut": 154, "uebung": true, "sekunden": 62},
   {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "widerlegen", "stufe": 1, "geprueft": 28, "gut": 21, "sekunden": 237},
   {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "widerlegen", "stufe": 1, "geprueft": 15, "gut": 15, "uebung": true, "sekunden": 41},
   {"projekt": "3d-spiel", "modell": "mini", "faehigkeit": "widerlegen", "stufe": 2, "geprueft": 12, "gut": 12, "uebung": true, "sekunden": 118},
@@ -259,7 +259,7 @@
   {"projekt": "3d-spiel", "modell": "opus", "faehigkeit": "raumdaten", "stufe": 4, "geprueft": 3, "gut": 3},
   {"projekt": "3d-spiel", "modell": "opus", "faehigkeit": "widerlegen", "stufe": 4, "geprueft": 1, "gut": 1},
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "codepruefung", "stufe": 1, "geprueft": 3, "gut": 1},
-  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "codepruefung", "stufe": 1, "geprueft": 85, "gut": 27, "uebung": true, "sekunden": 197},
+  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "codepruefung", "stufe": 1, "geprueft": 86, "gut": 28, "uebung": true, "sekunden": 195},
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "fehlersuche", "stufe": 3, "geprueft": 4, "gut": 2, "uebung": true},
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "fehlersuche", "stufe": 4, "geprueft": 1, "gut": 0, "uebung": true},
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "grafikprogramm", "stufe": 1, "geprueft": 1, "gut": 0},
@@ -272,9 +272,9 @@
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "pruefprogramm", "stufe": 2, "geprueft": 16, "gut": 13, "uebung": true, "sekunden": 101},
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "pruefprogramm", "stufe": 3, "geprueft": 7, "gut": 5, "uebung": true, "sekunden": 1016},
   {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "rechnen", "stufe": 2, "geprueft": 3, "gut": 2, "uebung": true},
-  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "text", "stufe": 1, "geprueft": 42, "gut": 15, "uebung": true, "sekunden": 247},
-  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "widerlegen", "stufe": 1, "geprueft": 42, "gut": 9, "uebung": true, "sekunden": 258},
-  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "zeitablauf", "stufe": 1, "geprueft": 109, "gut": 24, "uebung": true, "sekunden": 197},
+  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "text", "stufe": 1, "geprueft": 43, "gut": 15, "uebung": true, "sekunden": 243},
+  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "widerlegen", "stufe": 1, "geprueft": 43, "gut": 9, "uebung": true, "sekunden": 253},
+  {"projekt": "3d-spiel", "modell": "qwen", "faehigkeit": "zeitablauf", "stufe": 1, "geprueft": 111, "gut": 25, "uebung": true, "sekunden": 195},
   {"projekt": "3d-spiel", "modell": "sol", "faehigkeit": "automatisieren", "stufe": 4, "geprueft": 3, "gut": 3},
   {"projekt": "3d-spiel", "modell": "sol", "faehigkeit": "bilder", "stufe": 3, "geprueft": 1, "gut": 1},
   {"projekt": "3d-spiel", "modell": "sol", "faehigkeit": "codepruefung", "stufe": 2, "geprueft": 1, "gut": 1},
@@ -376,7 +376,7 @@
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "grafikprogramm", "stufe": 2, "geprueft": 12, "gut": 12, "uebung": true, "sekunden": 44},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "grafikprogramm", "stufe": 3, "geprueft": 20, "gut": 20, "uebung": true, "sekunden": 78},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "grafikprogramm", "stufe": 4, "geprueft": 14, "gut": 14, "uebung": true, "sekunden": 116},
-  {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "grafikprogramm", "stufe": 5, "geprueft": 9, "gut": 9, "uebung": true, "sekunden": 2166},
+  {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "grafikprogramm", "stufe": 5, "geprueft": 10, "gut": 10, "uebung": true, "sekunden": 2006},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "programm_klein", "stufe": 2, "geprueft": 2, "gut": 2, "uebung": true},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "pruefprogramm", "stufe": 1, "geprueft": 259, "gut": 178, "sekunden": 369},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "pruefprogramm", "stufe": 1, "geprueft": 64, "gut": 58, "uebung": true, "sekunden": 49},
@@ -397,6 +397,6 @@
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "widerlegen", "stufe": 3, "geprueft": 7, "gut": 7, "sekunden": 178},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "widerlegen", "stufe": 3, "geprueft": 23, "gut": 23, "uebung": true, "sekunden": 258},
   {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "widerlegen", "stufe": 4, "geprueft": 11, "gut": 11, "uebung": true, "sekunden": 95},
-  {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "widerlegen", "stufe": 5, "geprueft": 12, "gut": 12, "uebung": true, "sekunden": 160}
+  {"projekt": "3d-spiel", "modell": "ultra", "faehigkeit": "widerlegen", "stufe": 5, "geprueft": 13, "gut": 13, "uebung": true, "sekunden": 185}
  ]
 }
