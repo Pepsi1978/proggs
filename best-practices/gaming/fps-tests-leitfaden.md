@@ -151,3 +151,9 @@ Siehe auch: [100 fps im Wald](unreal-leistung-wald-100fps.md) · [Weltbau, Leist
 - **Ursache:** Ein Umbau änderte das Verzeichnis der Kartenstücke. Das daraus abgeleitete Wegenetz trägt dessen Prüfsumme und schaltete sich still ab. Der Hinweis stand nur als Warnung im Spielprotokoll.
 - **Was half:** Netz neu rechnen (20 s). Vor jeder neuen Spielfassung vergleicht ein Programm jetzt die Prüfsummen und hält sonst an.
 - **Regel:** Nach jedem Bau das Spielprotokoll nach eigenen Warnungen durchsuchen, und jeder Messblock prüft nach dem Sprung den wirklichen Ort und verwirft falsche Orte.
+
+## RenderThreadTime zählt Warten mit (02.01.2027, gemessen und im Engine-Quelltext gelesen)
+- **Symptom:** In den Messwerten liegt der Zeichenfaden über der Grafikkarte, man hält den Prozessor für die Bremse.
+- **Ursache:** `RenderThreadTime` enthält das Warten auf die Verdeckungsabfragen der Grafikkarte (`Exclusive/RenderThread/EventWait/Visibility`), bei uns 4,7 bis 7,1 ms von 13,9 bis 16,6 ms.
+- **Regel:** Vor dem Urteil „Prozessor bremst“ immer die Spalten `EventWait` und `EventWait/Visibility` abziehen. Echte Arbeit war hier nur 9,3 bis 9,9 ms, die Grafikkarte 12 bis 16 ms.
+- **Ansatz (noch zu messen):** `r.NumBufferedOcclusionQueries 2` nimmt das Warten auf das Vorbild heraus.
